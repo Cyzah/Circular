@@ -13,9 +13,16 @@ class OpeningBatteryMorph {
     private val regularStarts = BooleanArray(SIDE_POINTS * 2)
     private var positionedPoints = FloatArray(0)
     private var positionedStarts = BooleanArray(0)
+    private var contentOutlineBuffer = EMPTY
+    private var rightExtensionBuffer = EMPTY
+    private var leftExtensionBuffer = EMPTY
+    private var movingOutlineBuffer = EMPTY
     @JvmField var points: FloatArray = regularPoints
     @JvmField var contourStarts: BooleanArray = regularStarts
     @JvmField val gapAnchor: FloatArray = FloatArray(2)
+    @JvmField var topContentOutline: FloatArray = EMPTY
+    @JvmField var topRightExtension: FloatArray = EMPTY
+    @JvmField var topLeftExtension: FloatArray = EMPTY
 
     private val openingRing = RingGeometry()
     @JvmField var strokeWidth: Float = 0f
@@ -91,10 +98,8 @@ class OpeningBatteryMorph {
             )
         }
         val morph = OpeningTechnologyClearance.shapeProgress(progress)
-        if (ring.hasContentCutouts()) {
-            this.openingRing.copyContentCutoutsFrom(ring)
-            if (!this.openingRing.valid()) this.openingRing.copyForTransferFrom(ring)
-        }
+        this.openingRing.copyContentCutoutsFrom(ring)
+        if (!this.openingRing.valid()) this.openingRing.copyForTransferFrom(ring)
         this.contourAtTarget = morph >= 1.0f
         this.totalLeft = targetLeft
         this.totalTop = targetTop
@@ -250,10 +255,64 @@ class OpeningBatteryMorph {
         } else if (ring.hasContentCutouts()) {
             positionActualContours(this.openingRing, ringX, ringY, ringUnitX, ringUnitY, morph)
         }
+        // The clipped terminals remain part of the same sampled band while it
+        // moves. Draw owners replace this source mask with their current glyphs.
+        projectTopContent(this.openingRing, ringX, ringY, ringUnitX, ringUnitY, morph)
         updateBounds()
         this.valid = java.lang.Float.isFinite(this.left) && java.lang.Float.isFinite(this.top)
                 && java.lang.Float.isFinite(this.right) && java.lang.Float.isFinite(this.bottom)
                 && this.right > this.left && this.bottom > this.top
+    }
+
+    fun setMovingTopContentOutline(outline: FloatArray) {
+        if (!valid || capsule || topContentOutline.isEmpty()) return
+        if (outline.isEmpty()) {
+            topContentOutline = EMPTY
+            return
+        }
+        if (outline.size < 6 || outline.size % 2 != 0 || outline.any { !it.isFinite() }) return
+        if (movingOutlineBuffer.size != outline.size) movingOutlineBuffer = FloatArray(outline.size)
+        System.arraycopy(outline, 0, movingOutlineBuffer, 0, outline.size)
+        topContentOutline = movingOutlineBuffer
+    }
+
+    private fun projectTopContent(ring: RingGeometry, x: Float, y: Float, ux: Float, uy: Float, morph: Float) {
+        val outline = ring.topContentOutline()
+        if (outline.isEmpty()) return
+        contentOutlineBuffer = project(outline, contentOutlineBuffer, x, y, ux, uy)
+        topContentOutline = contentOutlineBuffer
+        val right = ring.topContentExtension(true)
+        if (right.isNotEmpty()) {
+            rightExtensionBuffer = project(right, rightExtensionBuffer, x, y, ux, uy)
+            morphExtension(rightExtensionBuffer, morph)
+            topRightExtension = rightExtensionBuffer
+        }
+        val left = ring.topContentExtension(false)
+        if (left.isNotEmpty()) {
+            leftExtensionBuffer = project(left, leftExtensionBuffer, x, y, ux, uy)
+            morphExtension(leftExtensionBuffer, morph)
+            topLeftExtension = leftExtensionBuffer
+        }
+    }
+
+    private fun morphExtension(extension: FloatArray, progress: Float) {
+        if (progress <= 0f) return
+        val target = (SIDE_POINTS - 1) * 2
+        for (index in extension.indices step 2) {
+            extension[index] = Motion.mix(extension[index], targetPoints[target], progress)
+            extension[index + 1] = Motion.mix(extension[index + 1], targetPoints[target + 1], progress)
+        }
+    }
+
+    private fun project(
+        source: FloatArray, buffer: FloatArray, x: Float, y: Float, ux: Float, uy: Float
+    ): FloatArray {
+        val result = if (buffer.size == source.size) buffer else FloatArray(source.size)
+        for (index in source.indices step 2) {
+            result[index] = x + source[index] * ux
+            result[index + 1] = y + source[index + 1] * uy
+        }
+        return result
     }
 
     private fun positionActualContours(
@@ -375,6 +434,9 @@ class OpeningBatteryMorph {
     private fun reset() {
         this.points = regularPoints
         this.contourStarts = regularStarts
+        this.topContentOutline = EMPTY
+        this.topRightExtension = EMPTY
+        this.topLeftExtension = EMPTY
         this.regularStarts[SIDE_POINTS] = true
         this.valid = false
         this.contentAlpha = 0.0f
@@ -406,6 +468,7 @@ class OpeningBatteryMorph {
     }
 
     companion object {
+        private val EMPTY = FloatArray(0)
         const val SIDE_POINTS: Int = 65
         private fun sampleDistance(
             sample: Int,

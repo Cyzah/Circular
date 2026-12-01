@@ -169,7 +169,78 @@ class RingContentCutoutsTest {
         Assert.assertEquals(0f, ring.length, 0f)
     }
 
+    @Test
+    fun topOpeningFollowsAConcaveGlyphEdgeInsteadOfItsRectangle() {
+        val ring = circle()
+        topOutline(ring, floatArrayOf(30f, -10f, 90f, -10f, 90f, 10f, 75f, 20f, 90f, 30f, 90f, 40f, 30f, 40f))
+        // Intersection of the 50-unit circle with x = 105 - 1.5y.
+        val tip = rightTopIndex(ring)
+        Assert.assertEquals(83.885f, ring.contourPointX(tip), .03f)
+        Assert.assertEquals(14.077f, ring.contourPointY(tip), .03f)
+        Assert.assertEquals(55f, ring.bottomLeftAngle, 0f)
+        Assert.assertEquals(55f, ring.bottomRightAngle, 0f)
+    }
+
+    @Test
+    fun shapedTopSurvivesTransferAndDoesNotKeepMutableCallerArrays() {
+        val ring = circle()
+        val outline = floatArrayOf(42f, -20f, 78f, -20f, 78f, 30f, 42f, 30f)
+        topOutline(ring, outline)
+        val transfer = RingGeometry()
+        transfer.copyForTransferFrom(ring)
+        outline.fill(0f)
+        Assert.assertEquals(ring.length, transfer.length, .001f)
+        Assert.assertTrue(hasTopOutline(transfer))
+        val closed = RingGeometry()
+        closed.copyClosedTopFrom(transfer)
+        Assert.assertFalse(hasTopOutline(closed))
+    }
+
+    @Test
+    fun topContourCacheDoesNotInvalidateAnUnchangedFrame() {
+        val ring = circle()
+        val outline = floatArrayOf(42f, -20f, 78f, -20f, 78f, 30f, 42f, 30f)
+        topOutline(ring, outline)
+        val revision = ring.revision
+        topOutline(ring, outline.clone())
+        Assert.assertEquals(revision, ring.revision)
+        topOutline(ring, floatArrayOf(Float.NaN, 0f, 78f, 0f, 78f, 30f))
+        Assert.assertTrue(ring.valid())
+        Assert.assertFalse(hasTopOutline(ring))
+    }
+
+    @Test
+    fun capsuleTopContourUsesTheRenderedScaleAndKeepsTheLowerOpening() {
+        val ring = RingGeometry()
+        ring.setCapsule(240f, 104f, 22f, 30f, 8f, -60f, 34f, .5f)
+        topOutline(ring, floatArrayOf(-12f, 25f, 12f, 25f, 12f, 43f, -12f, 43f))
+        val tip = rightTopIndex(ring)
+        Assert.assertEquals(12f, ring.contourPointX(tip), .01f)
+        Assert.assertEquals(34f, ring.contourPointY(tip), .01f)
+        Assert.assertEquals(90f, ring.bottomLeftX, 0f)
+        Assert.assertEquals(150f, ring.bottomRightX, 0f)
+        Assert.assertTrue(hasTopOutline(ring))
+    }
+
     companion object {
+        private fun rightTopIndex(ring: RingGeometry): Int {
+            for (i in 1 until ring.contourPointCount()) if (ring.contourStartsAt(i)) return i - 1
+            throw AssertionError("Expected a visible opening between the two ring sides")
+        }
+
+        private fun topOutline(ring: RingGeometry, values: FloatArray) {
+            try {
+                RingGeometry::class.java.getMethod(
+                    "setTopContentOutline", FloatArray::class.java
+                ).invoke(ring, values)
+            } catch (missing: NoSuchMethodException) {
+                throw AssertionError("Top openings need the actual content silhouette", missing)
+            }
+        }
+
+        private fun hasTopOutline(ring: RingGeometry): Boolean =
+            RingGeometry::class.java.getMethod("hasTopContentOutline").invoke(ring) as Boolean
+
         @Throws(Exception::class)
         private fun calibrated(
             ring: RingGeometry?, moved: FloatArray, original: FloatArray?,

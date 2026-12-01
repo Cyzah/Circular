@@ -14,6 +14,10 @@ public final class ContentPixelReferenceTest {
         access.setAccessible(true);
         Unsafe unsafe = (Unsafe) access.get(null);
         IconPainter painter = (IconPainter) unsafe.allocateInstance(IconPainter.class);
+        RingContentOutline topContent = (RingContentOutline) unsafe.allocateInstance(RingContentOutline.class);
+        set(topContent, "parts", new java.util.ArrayList<>());
+        set(topContent, "cachedCount", -1);
+        set(painter, "topContent", topContent);
         IconState state = new IconState();
         float referenceUnit = .5f;
         for (int halfPixels : new int[] {1, -1, 8, -18}) {
@@ -46,6 +50,12 @@ public final class ContentPixelReferenceTest {
             // The legacy production entrypoint is the failing behavior under investigation.
             painter.drawPartMasked(canvas, 100, 100, outputUnit * 120, state, -1, false, 0, 1);
         }
+    }
+
+    private static void set(Object owner, String name, Object value) throws Exception {
+        Field field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(owner, value);
     }
 
     private static void requireClose(float expected, float actual, String label) {

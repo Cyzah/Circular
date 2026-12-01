@@ -11,6 +11,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryRingFrame
 import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
+import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
@@ -34,6 +35,8 @@ class IconSessionPainter {
     fun canvasRowShift(): Float {
         return canvasRowShift
     }
+
+    fun openingBatteryFrame(): OpeningBatteryMorph = this.batteryShape.opening
 
     @Throws(Throwable::class)
     fun paint(owner: IconSession, canvas: Canvas, nativeDraw: NativeDraw?) {
@@ -371,6 +374,9 @@ class IconSessionPainter {
                 this.batteryShape.solidBounds.width(), this.batteryShape.solidBounds.height(),
                 owner.module.morphValue()
             )
+            openingReadout.updateTopContent(
+                this.batteryShape.opening, SessionPaintGeometry.Companion.endpointRuler(owner)
+            )
             drawOpeningRing(owner, canvas)
         }
         if (frame.batteryShapeOwner) {
@@ -425,9 +431,7 @@ class IconSessionPainter {
         }
         if (!closingReadout.cutout()) {
             closingReadout.drawSource(
-                canvas, BatteryTransferConfig.chargedAreaTint(
-                    batteryTint(owner, frame.currentTextColor)
-                )
+                canvas, frame.currentTextColor
             )
         }
         closingReadout.drawTarget(
@@ -695,7 +699,7 @@ class IconSessionPainter {
             canvas.restoreToCount(save)
             try {
                 if (closingReadout.cutout()) {
-                    closingReadout.drawSource(canvas, BatteryTransferConfig.chargedAreaTint(batteryTint))
+                    closingReadout.drawSource(canvas, plainTint)
                 }
             } finally {
                 if (readoutLayer >= 0) canvas.restoreToCount(readoutLayer)

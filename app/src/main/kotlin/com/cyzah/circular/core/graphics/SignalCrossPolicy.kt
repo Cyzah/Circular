@@ -42,6 +42,28 @@ object SignalCrossPolicy {
         return min(down, up) <= contactRadius
     }
 
+    /** A round-capped signal bar must clear the full cross, not just its centre. */
+    @JvmStatic fun coversBar(
+        x: Float, top: Float, bottom: Float, centreX: Float, centreY: Float,
+        radius: Float, weight: Float
+    ): Boolean {
+        val contactRadius = radius + STROKE_WIDTH * max(0.01f, weight) / 2f
+        for (direction in -1..1 step 2) {
+            val x1 = centreX - ARM
+            val x2 = centreX + ARM
+            val y1 = centreY - direction * ARM
+            val y2 = centreY + direction * ARM
+            val intersectionY = centreY + direction * (x - centreX)
+            if (x >= x1 && x <= x2 && intersectionY >= top && intersectionY <= bottom) return true
+            val distance = min(
+                min(segmentDistance(x, top, x1, y1, x2, y2), segmentDistance(x, bottom, x1, y1, x2, y2)),
+                min(segmentDistance(x1, y1, x, top, x, bottom), segmentDistance(x2, y2, x, top, x, bottom))
+            )
+            if (distance <= contactRadius) return true
+        }
+        return false
+    }
+
     private fun segmentDistance(
         px: Float, py: Float,
         x1: Float, y1: Float, x2: Float, y2: Float

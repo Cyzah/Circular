@@ -1,6 +1,7 @@
 package com.cyzah.circular.core.graphics
 
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
@@ -75,8 +76,12 @@ class StackedOverlayRenderer {
     private val fontBounds = RectF()
     private val batteryEndpoint = RectF()
     private val endpointLabelBounds = RectF()
+    private val endpointSignalBounds = RectF()
     private var openingObstacle: OpeningBatteryMorph? = null
     private val openingSolidBounds = RectF()
+    private var openingContent: RingContentOutline? = null
+    private var openingTechnology: TechnologyRenderer? = null
+    private var openingPaint: Paint? = null
 
     fun clearBatteryObstacle() {
         this.batteryObstacle.setEmpty()
@@ -226,9 +231,9 @@ class StackedOverlayRenderer {
             centreBarsWhenLabelsHidden,
             numberPlacement
         )
-        if (!dual && textWidth > 0.0f) {
+        if (!dual) {
             this.barLeft = StackedSignals.Companion.singleRowBarLeft(
-                left, right, density, rtl, textWidth
+                left, right, density, rtl, textWidth, centreBarsWhenLabelsHidden
             )
         }
         this.labelLeft = StackedOverlayLayout.labelLeft(
@@ -240,6 +245,8 @@ class StackedOverlayRenderer {
 
         val signalWeight = AppearanceScale.ringWeight(ringWeightPercent)
         val radius = IconGeometry.dotRadius(ringWeightPercent) * unit
+        target.width.fill(0.0f)
+        target.height.fill(0.0f)
         val secondaryAlpha = IconGeometry.innerDotAlpha(signalMotion)
         val span = 4.0f / 3.0f
         target.centreRow = -1
@@ -281,7 +288,7 @@ class StackedOverlayRenderer {
                 ) / 255.0f
                 target.mergeFade[element] = false
             }
-        } else if (dualStyle == DualStyle.CAPSULE) {
+        } else if (dual && dualStyle == DualStyle.CAPSULE) {
             val capsuleRows = if (dual) StackedSignals.Companion.ROWS else 1
             for (element in 0..<StackedSignals.Companion.ELEMENTS) {
                 val row: Int = element / StackedSignals.Companion.BARS
@@ -360,12 +367,26 @@ class StackedOverlayRenderer {
                 target.mergeFade[dot] = dot == 3
             }
         } else {
+            val barWidth = IconGeometry.singleBarWidth(signalWeight)
+            val barBottom = IconGeometry.singleBarBottom(signalWeight)
             for (dot in 0..3) {
-                target.x[dot] = (trinityLeft
-                        + (IconGeometry.singleDotX(dot, signalWeight) * unit))
-                target.y[dot] = (trinityTop
-                        + (IconGeometry.singleDotY(dot, signalWeight) * unit))
-                target.radius[dot] = radius
+                val barTop = IconGeometry.singleBarTop(dot, signalWeight)
+                if (dualStyle == DualStyle.CAPSULE) {
+                    endpointPainter.capsuleSingleBarBounds(state, dot, this.endpointSignalBounds)
+                    target.x[dot] = trinityLeft + this.endpointSignalBounds.centerX() * capsuleUnit
+                    target.y[dot] = trinityTop + this.endpointSignalBounds.centerY() * capsuleUnit
+                    target.width[dot] = this.endpointSignalBounds.width() * capsuleUnit
+                    target.height[dot] = this.endpointSignalBounds.height() * capsuleUnit
+                    target.radius[dot] = target.width[dot] / 2.0f
+                } else {
+                    target.x[dot] = (trinityLeft
+                            + (IconGeometry.singleBarX(dot, signalWeight) * unit))
+                    target.y[dot] = (trinityTop
+                            + ((barTop + barBottom) / 2.0f * unit))
+                    target.radius[dot] = barWidth / 2.0f * unit
+                    target.width[dot] = barWidth * unit
+                    target.height[dot] = (barBottom - barTop + barWidth) * unit
+                }
                 target.alpha[dot] = if (bars[0] > dot) 1.0f else 0.188f
                 target.mergeFade[dot] = false
                 target.mergeFade[dot + 4] = false
@@ -651,6 +672,30 @@ class StackedOverlayRenderer {
             labelFrame.endpointAlpha = endpointAlpha
         }
         separateLabelRows(target.centreRow)
+        val openingFrame = this.openingObstacle
+        if (openingFrame != null && !openingFrame.capsule && dualStyle != DualStyle.DUO
+            && endpointPainter.swapContents && !wifiVisible
+        ) {
+            val content = openingContent ?: RingContentOutline().also { openingContent = it }
+            content.begin()
+            val row = target.centreRow
+            if (row in labels.indices) {
+                val labelFrame = labelFrames[row]
+                val label = labels[row]
+                if (labelFrame.visible && label != null) {
+                    if (labelFrame.endpointAlpha > 0f) appendOpeningLabel(
+                        endpointPainter, label, labelFrame.endpointX, labelFrame.baseline,
+                        labelFrame.size, compactEndpoint
+                    )
+                    if (labelFrame.hostAlpha > 0f) appendOpeningLabel(
+                        painter, label, labelFrame.x, labelFrame.baseline, labelFrame.size, false
+                    )
+                }
+            }
+            val clearanceUnit = if (technologyEndpointUnit.isFinite() && technologyEndpointUnit > 0f)
+                technologyEndpointUnit else unit
+            openingFrame.setMovingTopContentOutline(content.finish(RingContentOutline.TOP_CLEARANCE * clearanceUnit))
+        }
         for (row in labels.indices) {
             val labelFrame = this.labelFrames[row]
             if (!labelFrame.visible) {
@@ -669,6 +714,21 @@ class StackedOverlayRenderer {
                 )
             }
         }
+    }
+
+    private fun appendOpeningLabel(
+        painter: IconPainter, label: String, left: Float, baseline: Float, size: Float, compact: Boolean
+    ) {
+        val width = painter.measureTechnology(label, size, compact)
+        val content = openingContent ?: return
+        val technology = openingTechnology ?: TechnologyRenderer().also { openingTechnology = it }
+        val paint = openingPaint ?: Paint().also { openingPaint = it }
+        paint.set(painter.networkPaint)
+        paint.textSize = size
+        technology.appendOutline(
+            content, label, left + width / 2f, baseline, paint, paint,
+            painter.technologyWeightPercent, compact
+        )
     }
 
     private fun separateLabelRows(centreRow: Int) {

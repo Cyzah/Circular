@@ -88,6 +88,7 @@ internal fun BatteryLayoutScreen(state: SettingsState) {
 
 @Composable
 internal fun StatusColorsScreen(state: SettingsState) {
+    state.revision
     var colorKey by rememberSaveable { mutableStateOf<String?>(null) }
     val colors = listOf(
         Triple("充电", "charge_color", StatusColors.CHARGING),

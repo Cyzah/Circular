@@ -11,6 +11,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.CapsuleGeometry
 import com.cyzah.circular.core.graphics.geometry.CapsuleLayout
+import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.DisplayPolicy
@@ -33,6 +34,7 @@ class CapsuleStyleRenderer {
     private val topOpening = RectF()
     private val centerOpening = RectF()
     private val bottomOpening = RectF()
+    private val singleBarInk = RectF()
 
     private class CapsuleMetrics {
         @JvmField var wifi: Boolean = false
@@ -69,6 +71,8 @@ class CapsuleStyleRenderer {
         @JvmField var topY: Float = 0f
         @JvmField var bottomX: Float = 0f
         @JvmField var bottomY: Float = 0f
+        @JvmField var singleBarScale: Float = 1f
+        @JvmField var singleBarCentreY: Float = 0f
     }
 
     fun measure(owner: IconPainter, state: IconState) {
@@ -193,6 +197,13 @@ class CapsuleStyleRenderer {
         this.frame.centreY = this.frame.height / 2.0f
         this.frame.capInset = (IconPainter.Companion.CAPSULE_STROKE * owner.weight) / 2.0f
         this.frame.dotRadius = IconPainter.Companion.CAPSULE_DOT_R * owner.weight
+        // Fit the single-card SVG below the central readout and inside the 120-unit host.
+        this.frame.singleBarScale = min(max(0.01f, owner.weight) / 1.2f, this.frame.height / 100f)
+        val singleBottom = min(
+            this.frame.height + this.frame.dotRadius,
+            this.frame.height / 2f + 59.5f / max(0.0001f, this.frame.scale)
+        )
+        this.frame.singleBarCentreY = singleBottom - 12.5f * this.frame.singleBarScale
         this.frame.stepTop = ((2.0f * this.frame.dotRadius)
                 + IconPainter.Companion.CAPSULE_DOT_GAP_TOP)
         this.frame.stepBottom = ((2.0f * this.frame.dotRadius)
@@ -226,6 +237,13 @@ class CapsuleStyleRenderer {
                     - this.frame.capInset),
             maxHalf
         )
+        if (!state.dualSim()) {
+            val svgScale = this.frame.singleBarScale
+            this.frame.halfBottom = min(
+                19.56f * svgScale + IconPainter.Companion.CAPSULE_DOT_GAP_BOT + this.frame.capInset,
+                maxHalf
+            )
+        }
         this.frame.originalHalfTop = this.frame.halfTop
         this.frame.originalHalfBottom = this.frame.halfBottom
         this.frame.topX = localOffset(owner.contentX(0), this.frame.scale)
@@ -241,12 +259,24 @@ class CapsuleStyleRenderer {
                 IconPainter.Companion.CAPSULE_DOT_GAP_TOP
             )
         )
-        this.frame.halfBottom = adaptedSignalHalfGap(
-            this.frame.halfBottom, maxHalf,
-            (IconPainter.Companion.CAPSULE_DOTS - 1) * this.frame.stepBottom / 2.0f,
-            this.frame.dotRadius, this.frame.capInset, this.frame.bottomX, this.frame.bottomY,
-            IconPainter.Companion.CAPSULE_DOT_GAP_BOT
-        )
+        if (state.dualSim()) {
+            this.frame.halfBottom = adaptedSignalHalfGap(
+                this.frame.halfBottom, maxHalf,
+                (IconPainter.Companion.CAPSULE_DOTS - 1) * this.frame.stepBottom / 2.0f,
+                this.frame.dotRadius, this.frame.capInset, this.frame.bottomX, this.frame.bottomY,
+                IconPainter.Companion.CAPSULE_DOT_GAP_BOT
+            )
+        } else {
+            singleSignalLocalBounds(this.singleBarInk)
+            val clearance = this.frame.capInset + IconPainter.Companion.CAPSULE_DOT_GAP_BOT
+            val distance = max(0.0f, max(
+                this.singleBarInk.top - this.frame.height, this.frame.height - this.singleBarInk.bottom
+            ))
+            this.frame.halfBottom = if (distance >= clearance) 0.0f else min(
+                maxHalf, this.singleBarInk.width() / 2.0f
+                        + sqrt(max(0.0f, clearance * clearance - distance * distance))
+            )
+        }
     }
 
     fun reserveWidth(owner: IconPainter, state: IconState): Float {
@@ -296,6 +326,41 @@ class CapsuleStyleRenderer {
             owner.weight,
             scale(owner)
         )
+    }
+
+    /** Single-card bars in the exported 120-unit frame, including content offsets. */
+    fun singleBarBounds(owner: IconPainter, state: IconState, index: Int, out: RectF) {
+        measure(owner, state)
+        prepareFrame(owner, state)
+        singleBarLocalBounds(index, out)
+        val originX = CapsuleLayout.originX(
+            this.frame.width, this.frame.scale, owner.capsuleCentred, IconPainter.Companion.CAPSULE_SHIFT_X
+        )
+        val originY = 60.0f - this.frame.height * this.frame.scale / 2.0f
+        out.set(
+            originX + out.left * this.frame.scale, originY + out.top * this.frame.scale,
+            originX + out.right * this.frame.scale, originY + out.bottom * this.frame.scale
+        )
+    }
+
+    private fun singleBarLocalBounds(index: Int, out: RectF) {
+        val svgScale = this.frame.singleBarScale
+        val radius = 3.25f * svgScale
+        val referenceCentreY = IconGeometry.singleBarCentreY(1.2f)
+        val x = (this.frame.centreX + this.frame.bottomX
+                + (IconGeometry.singleBarX(index, 1.2f) - 60.0f) * svgScale)
+        val top = (this.frame.singleBarCentreY + this.frame.bottomY
+                + (IconGeometry.singleBarTop(index, 1.2f) - referenceCentreY) * svgScale)
+        val bottom = (this.frame.singleBarCentreY + this.frame.bottomY
+                + (IconGeometry.singleBarBottom(1.2f) - referenceCentreY) * svgScale)
+        out.set(x - radius, top - radius, x + radius, bottom + radius)
+    }
+
+    private fun singleSignalLocalBounds(out: RectF) {
+        val svgScale = this.frame.singleBarScale
+        val x = this.frame.centreX + this.frame.bottomX
+        val y = this.frame.singleBarCentreY + this.frame.bottomY
+        out.set(x - 19.56f * svgScale, y - 12.5f * svgScale, x + 19.56f * svgScale, y + 12.5f * svgScale)
     }
 
     fun drawWifiScale(owner: IconPainter, state: IconState): Float {
@@ -410,10 +475,18 @@ class CapsuleStyleRenderer {
         } else {
             top.setEmpty()
         }
-        rowOpeningBounds(
-            bottom, originX, originY, frame.firstBottom, frame.stepBottom,
-            frame.bottomX, frame.height + frame.bottomY
-        )
+        if (state.dualSim()) {
+            rowOpeningBounds(
+                bottom, originX, originY, frame.firstBottom, frame.stepBottom,
+                frame.bottomX, frame.height + frame.bottomY
+            )
+        } else {
+            singleSignalLocalBounds(bottom)
+            bottom.set(
+                originX + bottom.left * frame.scale, originY + bottom.top * frame.scale,
+                originX + bottom.right * frame.scale, originY + bottom.bottom * frame.scale
+            )
+        }
     }
 
     private fun rowOpeningBounds(
@@ -661,6 +734,25 @@ class CapsuleStyleRenderer {
             return
         }
         val dual = state.dualSim()
+        if (!dual) {
+            val bars = state.singleBars()
+            val cross = state.showMobileCross()
+            val crossX = this.frame.centreX + this.frame.bottomX
+            val crossY = this.frame.singleBarCentreY + this.frame.bottomY
+            for (bar in 0..3) {
+                singleBarLocalBounds(bar, this.singleBarInk)
+                val radius = this.singleBarInk.width() / 2.0f
+                if (cross && SignalCrossPolicy.coversBar(
+                        this.singleBarInk.centerX(), this.singleBarInk.top + radius, this.singleBarInk.bottom - radius,
+                        crossX, crossY, radius, owner.weight
+                    )
+                ) continue
+                owner.fill(tint, if (bars > bar) 255 else 48)
+                canvas.drawRoundRect(this.singleBarInk, radius, radius, owner.p)
+            }
+            if (cross) owner.drawSignalCross(canvas, tint, crossX, crossY)
+            return
+        }
         val topBars = if (dual) state.card1Bars() else 0
         val bottomBars = if (dual) state.card2Bars() else state.singleBars()
         val topCross = dual && state.card1Cross()
@@ -748,7 +840,7 @@ class CapsuleStyleRenderer {
                 drawBatteryDigits(
                     canvas,
                     owner,
-                    tint
+                    plainTint
                 )
             }
             drawWifiContent(canvas, owner, state, plainTint)

@@ -9,7 +9,6 @@ import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.RoundedWifiGeometry
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import kotlin.math.abs
-import kotlin.math.max
 
 class WifiGlyphRenderer {
     private val original: Array<Path?> = RoundedWifiGeometry.create()
@@ -18,6 +17,7 @@ class WifiGlyphRenderer {
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bounds = RectF()
+    private val pathBounds = RectF()
     private var weightPercent = -1
 
     fun setWeightPercent(percent: Int) {
@@ -30,6 +30,7 @@ class WifiGlyphRenderer {
         this.outlinePaint.setStyle(Paint.Style.STROKE)
         this.outlinePaint.setStrokeJoin(Join.ROUND)
         this.outlinePaint.setStrokeCap(Paint.Cap.ROUND)
+        this.bounds.setEmpty()
         for (index in original.indices) {
             this.weighted[index]!!.reset()
             this.weighted[index]!!.set(this.original[index]!!)
@@ -45,14 +46,9 @@ class WifiGlyphRenderer {
                     this.weighted[index]!!.set(this.original[index]!!)
                 }
             }
+            this.weighted[index]!!.computeBounds(this.pathBounds, true)
+            this.bounds.union(this.pathBounds)
         }
-        val expansion = scale * 3.5f
-        this.bounds.set(
-            39.0f - expansion,
-            42.0f - expansion,
-            expansion + 81.0f,
-            (max(0.0f, scale - 1.0f) * 3.5f) + 75.85f
-        )
     }
 
     fun bounds(): RectF {
@@ -76,6 +72,17 @@ class WifiGlyphRenderer {
             drawAtOrigin(canvas, tint, level, Motion.clamp(opacity))
         } finally {
             canvas.restoreToCount(save)
+        }
+    }
+
+    fun appendOutline(
+        outline: RingContentOutline, centreX: Float, centreY: Float, scale: Float
+    ) {
+        if (!scale.isFinite() || scale <= 0f) return
+        val x = centreX - bounds.centerX() * scale
+        val y = centreY - bounds.centerY() * scale
+        for (path in weighted) {
+            if (path != null) outline.addPath(path, weightPercent, x, y, scale, scale)
         }
     }
 

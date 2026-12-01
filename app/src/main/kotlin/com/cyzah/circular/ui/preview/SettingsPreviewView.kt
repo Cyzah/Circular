@@ -18,6 +18,7 @@ import com.cyzah.circular.core.graphics.IconPainter
 import com.cyzah.circular.core.graphics.OpeningBatteryReadout
 import com.cyzah.circular.core.graphics.OpeningBatteryRenderer
 import com.cyzah.circular.core.graphics.PainterConfigurator
+import com.cyzah.circular.core.graphics.RingContentOutline
 import com.cyzah.circular.core.graphics.StackedOverlayRenderer
 import com.cyzah.circular.core.graphics.StackedSignals
 import com.cyzah.circular.core.graphics.StatusFont
@@ -82,6 +83,7 @@ class SettingsPreviewView(
     private val row = PreviewRowGeometry()
     private val swappedWifi = SwappedWifiMotion()
     private val wifiTransferGlyphs = WifiGlyphRenderer()
+    private var openingWifiContent: RingContentOutline? = null
     private val stacked = StackedSignals()
     private val stackedTarget = StackedSignals.Target()
     private val stackedOverlay = StackedOverlayRenderer()
@@ -378,6 +380,7 @@ class SettingsPreviewView(
                     this.openingBattery.totalTop, this.openingBattery.totalWidth,
                     this.openingBattery.totalHeight, progress
                 )
+                this.openingReadout.updateTopContent(this.openingBattery, this.painter)
                 val save = canvas.save()
                 try {
                     this.openingRenderer.draw(
@@ -602,7 +605,7 @@ class SettingsPreviewView(
                 try {
                     closingReadout.drawSource(
                         canvas,
-                        BatteryTransferConfig.chargedAreaTint(this.previewBatteryTint)
+                        plainTint
                     )
                 } finally {
                     if (readoutLayer >= 0) canvas.restoreToCount(readoutLayer)
@@ -749,6 +752,18 @@ class SettingsPreviewView(
             DuoLayout.wifiAlpha(this.runtime.duoWifiProgress())
         else
             1.0f
+        if (this.openingBattery.valid && !this.openingBattery.capsule
+            && style != DualStyle.DUO && this.painter.swapContents
+        ) {
+            val content = this.openingWifiContent ?: RingContentOutline().also { this.openingWifiContent = it }
+            content.begin()
+            this.wifiTransferGlyphs.appendOutline(
+                content, frame.centreX, frame.centreY, frame.width() / glyphWidth
+            )
+            this.openingBattery.setMovingTopContentOutline(
+                content.finish(RingContentOutline.TOP_CLEARANCE * unit)
+            )
+        }
         this.wifiTransferGlyphs.drawCentred(
             canvas, tint, this.painter.wifiGlyphLevel(this.state),
             frame.centreX, frame.centreY, frame.width() / glyphWidth,

@@ -2,9 +2,11 @@ package com.cyzah.circular.core.graphics;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import com.cyzah.circular.core.graphics.geometry.IconGeometry;
+import com.cyzah.circular.core.graphics.geometry.RingGeometry;
 import com.cyzah.circular.core.network.IconState;
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement;
 import com.cyzah.circular.domain.settings.ContentOffsets;
@@ -23,14 +25,177 @@ public final class LayeredContentGroupingTest {
         Check[] checks = {LayeredContentGroupingTest::staticDotsShareTheBottomOffset,
                 LayeredContentGroupingTest::noServiceCrossesStayWithTheirRows,
                 LayeredContentGroupingTest::openingBoundsContainBothRowsAsOneBottomGroup,
-                LayeredContentGroupingTest::animationTargetsUseTheSameBottomGroup};
+                LayeredContentGroupingTest::animationTargetsUseTheSameBottomGroup,
+                LayeredContentGroupingTest::layeredBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::groupedBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::capsuleBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::duoBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::duoDoesNotReopenTheTopAfterTheNumberMovesInside,
+                LayeredContentGroupingTest::duoKeepsTheShiftedReadoutOutlineAcrossTheMidpoint,
+                LayeredContentGroupingTest::capsuleKeepsItsOriginalTopOpening};
         int failures = 0;
         for (Check check : checks) {
             try { check.run(); }
             catch (Throwable error) { failures++; error.printStackTrace(System.out); }
         }
         if (failures > 0) throw new AssertionError(failures + " layered grouping checks failed");
-        System.out.println("PASS layered static dots, opening bounds and animation targets share the bottom group");
+        System.out.println("PASS layered content grouping and neutral battery readouts across four styles");
+    }
+
+    private static void layeredBatteryNumbersKeepTheNeutralHostTint() throws Exception {
+        batteryNumbersKeepTheNeutralHostTint(DualStyle.LAYERED);
+    }
+
+    private static void groupedBatteryNumbersKeepTheNeutralHostTint() throws Exception {
+        batteryNumbersKeepTheNeutralHostTint(DualStyle.GROUPED);
+    }
+
+    private static void capsuleBatteryNumbersKeepTheNeutralHostTint() throws Exception {
+        batteryNumbersKeepTheNeutralHostTint(DualStyle.CAPSULE);
+    }
+
+    private static void duoBatteryNumbersKeepTheNeutralHostTint() throws Exception {
+        batteryNumbersKeepTheNeutralHostTint(DualStyle.DUO);
+    }
+
+    private static void duoDoesNotReopenTheTopAfterTheNumberMovesInside() throws Exception {
+        IconPainter painter = numberPainter(DualStyle.DUO);
+        DuoStyleRenderer renderer = (DuoStyleRenderer) field(painter, "duoRenderer");
+        Method prepare = DuoStyleRenderer.class.getDeclaredMethod("prepareRingGeometry",
+                IconState.class, float.class, float.class, float.class, float.class);
+        prepare.setAccessible(true);
+        for (float below : new float[] {.5f, .5001f, .75f, 1f}) {
+            prepare.invoke(renderer, state(), 0f, 20f, 1f - below, below);
+            if (painter.batteryRingGeometry.topHalfAngle != 0f) {
+                throw new AssertionError("DUO must keep the top closed after its number enters the ring: below="
+                        + below + " gap=" + painter.batteryRingGeometry.topHalfAngle);
+            }
+        }
+    }
+
+    /** Checks submitted ink primitives, not font rasterization in the host fixtures. */
+    private static void duoKeepsTheShiftedReadoutOutlineAcrossTheMidpoint() throws Exception {
+        IconPainter painter = numberPainter(DualStyle.DUO);
+        painter.textPaint.setTextSize(24);
+        painter.numberBounds.set(0, -24, 24, 0);
+        IconState state = state();
+        state.battery = 88;
+        Object renderer = field(painter, "duoRenderer");
+        Method outline = DuoStyleRenderer.class.getDeclaredMethod("topContentOutline",
+                IconState.class, float.class, float.class);
+        outline.setAccessible(true);
+        // below progress, vertical half-pixel offset, drawn baseline, submitted outlines
+        float[][] cases = {{.4999f, -40, 29.9912f, 1}, {.5f, -40, 30f, 1},
+                {.5001f, -40, 30.0088f, 1}, {.75f, 0, 92f, 0}, {1f, 0, 114f, 0},
+                {.75f, -48, 44f, 1}, {1f, -48, 66f, 1}};
+        for (float[] sample : cases) {
+            int offset = (int) sample[1];
+            painter.setContentOffsets(new ContentOffsets(0, offset, 0, 0, 0, offset));
+            outline.invoke(renderer, state, 24f, sample[0]);
+            java.util.List<?> parts = submittedParts(painter);
+            if (parts.size() != (int) sample[3]) {
+                throw new AssertionError("DUO must retain the ink outline while shifted digits reach the upper half; below="
+                        + sample[0] + " offset=" + offset + " expected parts=" + (int) sample[3]
+                        + " submitted parts=" + parts.size());
+            }
+            if (parts.isEmpty()) continue;
+            Object part = parts.get(0);
+            java.util.List<?> key = (java.util.List<?>) field(part, "key");
+            if (!Integer.valueOf(0).equals(key.get(0)) || !"88".equals(key.get(1))) {
+                throw new AssertionError("DUO must submit its actual battery digits");
+            }
+            close(48, (Float) field(part, "x"), "Shifted DUO digit left");
+            close(sample[2], (Float) field(part, "y"), "Shifted DUO digit baseline");
+        }
+    }
+
+    private static void capsuleKeepsItsOriginalTopOpening() throws Exception {
+        for (boolean dualSim : new boolean[] {false, true}) {
+        for (float weight : new float[] {.96f, 1.2f, 2.16f}) {
+            for (boolean cross : new boolean[] {false, true}) {
+                IconPainter painter = numberPainter(DualStyle.CAPSULE);
+                set(painter, "weight", weight);
+                set(painter, "capsuleAspect", 1.2f);
+                set(painter, "contentCutoutBounds", new float[16]);
+                set(painter, "originalContentBounds", new float[16]);
+                painter.setContentOffsets(new ContentOffsets(4, 7, 0, 0, 0, 0));
+                IconState state = state();
+                state.secondarySimPresent = dualSim;
+                state.battery = 88;
+                state.inService = !cross;
+                painter.batteryRingGeometry.setCircular(DualStyle.LAYERED, 10, 8, 110, 108, 25, 55, 9);
+                painter.batteryRingGeometry.setTopContentOutline(new float[] {35, -10, 85, -10, 85, 34, 35, 34});
+                CapsuleStyleRenderer renderer = (CapsuleStyleRenderer) field(painter, "capsuleRenderer");
+                renderer.updateRingGeometry(painter, state);
+                Object frame = field(renderer, "frame");
+                float centreX = (Float) field(frame, "centreX");
+                float topX = (Float) field(frame, "topX");
+                float halfTop = (Float) field(frame, "halfTop");
+                close(centreX + topX - halfTop, painter.batteryRingGeometry.topLeftX, "Capsule original top-left port");
+                close(centreX + topX + halfTop, painter.batteryRingGeometry.topRightX, "Capsule original top-right port");
+                if (!submittedParts(painter).isEmpty() || painter.batteryRingGeometry.hasTopContentOutline()) {
+                    throw new AssertionError("Capsule must retain its original top opening without glyph-shaped clipping");
+                }
+            }
+        }
+        }
+    }
+
+    private static java.util.List<?> submittedParts(IconPainter painter) throws Exception {
+        Object outline = field(painter, "topContent");
+        java.util.List<?> parts = (java.util.List<?>) field(outline, "parts");
+        return parts.subList(0, (Integer) field(outline, "count"));
+    }
+
+    private static void batteryNumbersKeepTheNeutralHostTint(DualStyle style) throws Exception {
+        for (int plain : new int[] {0xffffffff, 0xff000000}) {
+            for (float opacity : new float[] {1, .5f}) {
+                for (int condition = 0; condition < 4; condition++) {
+                    IconPainter painter = numberPainter(style);
+                    IconState state = state();
+                    state.battery = condition == 0 ? 5 : 88;
+                    state.charging = condition == 1;
+                    state.powerSave = condition == 2;
+                    state.performanceMode = condition == 3;
+                    Canvas canvas = new Canvas();
+                    int mask = 1 | IconPainter.MASK_HIDE_CENTRE | IconPainter.MASK_HIDE_SIGNALS
+                            | IconPainter.MASK_HIDE_WIFI | IconPainter.MASK_HIDE_TECHNOLOGY
+                            | IconPainter.MASK_HIDE_BATTERY_RING;
+                    painter.drawPartMasked(canvas, 0, 0, 120, state, plain, true, mask, opacity);
+                    int expectedColor = plain == 0xff000000 ? 0xcc000000 : 0xffffffff;
+                    int expectedAlpha = Math.round((plain == 0xff000000 ? 204 : 255) * opacity);
+                    if (canvas.textColors.size() != 1 || canvas.textColors.get(0) != expectedColor
+                            || canvas.textAlphas.get(0) != expectedAlpha) {
+                        throw new AssertionError(style + " battery number inherited a state/ring color: condition="
+                                + condition + " plain=" + Integer.toHexString(plain) + " opacity=" + opacity
+                                + " colors=" + canvas.textColors + " alpha=" + canvas.textAlphas);
+                    }
+                }
+            }
+        }
+    }
+
+    private static IconPainter numberPainter(DualStyle style) throws Exception {
+        IconPainter painter = painter(ContentOffsets.DEFAULT);
+        set(painter, "capsuleRenderer", new CapsuleStyleRenderer());
+        set(painter, "duoRenderer", new DuoStyleRenderer(painter, new DuoSignalRenderer()));
+        set(painter, "technologyRenderer", new TechnologyRenderer());
+        set(painter, "networkTextBounds", new Rect());
+        set(painter, "ring", new RectF(10, 8, 110, 108));
+        set(painter, "contentOpeningReference", new RingGeometry());
+        set(painter, "batteryRingGeometry", new RingGeometry());
+        Path bolt = new Path();
+        bolt.moveTo(8, 0);
+        bolt.lineTo(0, 13);
+        set(painter, "bolt", bolt);
+        set(painter, "capsuleAspect", 2.7f);
+        painter.setLowBatteryThreshold(20);
+        painter.setStatusColors(0xff19cdaa, 0xffff2626, 0xffffa500, 0xff2f80ed);
+        painter.setShowPercent(true);
+        painter.setGroupedDots(style == DualStyle.GROUPED);
+        painter.setCapsuleDual(style == DualStyle.CAPSULE);
+        painter.setDuoDual(style == DualStyle.DUO);
+        return painter;
     }
 
     private static void noServiceCrossesStayWithTheirRows() throws Exception {
@@ -114,6 +279,10 @@ public final class LayeredContentGroupingTest {
 
     private static IconPainter painter(ContentOffsets offsets) throws Exception {
         IconPainter painter = (IconPainter) UNSAFE.allocateInstance(IconPainter.class);
+        RingContentOutline topContent = (RingContentOutline) UNSAFE.allocateInstance(RingContentOutline.class);
+        set(topContent, "parts", new java.util.ArrayList<>());
+        set(topContent, "cachedCount", -1);
+        set(painter, "topContent", topContent);
         set(painter, "duoRenderer", UNSAFE.allocateInstance(DuoStyleRenderer.class));
         set(painter, "p", new Paint());
         set(painter, "duoSignals", new DuoSignalRenderer());

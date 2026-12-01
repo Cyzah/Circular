@@ -62,8 +62,8 @@ class StackedSignalsGeometryTest {
         )
 
         Assert.assertEquals(30.0f, shortestBarCentre, EPSILON)
-        Assert.assertEquals(38.816666f, width, EPSILON)
-        Assert.assertEquals(47.3f, StackedSignals.Companion.singleRowFillWidthPx(0.0f, density), EPSILON)
+        Assert.assertEquals(43.0004f, width, EPSILON)
+        Assert.assertEquals(35.9904f, StackedSignals.Companion.singleRowFillWidthPx(0.0f, density), EPSILON)
     }
 
     @Test

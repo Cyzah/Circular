@@ -30,6 +30,27 @@ object IconGeometry {
         return SignalSpacing.singleRingY(index, weightScale)
     }
 
+    /** 单卡信号.svg：39.12 × 25，6.5 单位圆头描边，底边沿用原单卡位置。 */
+    private val SINGLE_BAR_X = floatArrayOf(3.25f, 14.12f, 24.99f, 35.87f)
+    private val SINGLE_BAR_LENGTH = floatArrayOf(8f, 11f, 15f, 18.5f)
+
+    private fun singleBarScale(weightScale: Float): Float =
+        max(0.01f, weightScale) / DEFAULT_SIGNAL_WEIGHT
+
+    @JvmStatic fun singleBarWidth(weightScale: Float): Float = 6.5f * singleBarScale(weightScale)
+
+    @JvmStatic fun singleBarX(index: Int, weightScale: Float): Float =
+        60f + (SINGLE_BAR_X[max(0, min(3, index))] - 19.56f) * singleBarScale(weightScale)
+
+    @JvmStatic fun singleBarBottom(weightScale: Float): Float =
+        108f + SignalSpacing.radius(weightScale) - singleBarWidth(weightScale) / 2f
+
+    @JvmStatic fun singleBarTop(index: Int, weightScale: Float): Float =
+        singleBarBottom(weightScale) - SINGLE_BAR_LENGTH[max(0, min(3, index))] * singleBarScale(weightScale)
+
+    @JvmStatic fun singleBarCentreY(weightScale: Float): Float =
+        singleBarBottom(weightScale) - 9.25f * singleBarScale(weightScale)
+
     @JvmStatic @JvmOverloads
     fun innerDotX(index: Int, motion: Float, weightScale: Float = DEFAULT_SIGNAL_WEIGHT): Float {
         return 60.0f + ((SignalSpacing.innerX(index, weightScale) - 60.0f)

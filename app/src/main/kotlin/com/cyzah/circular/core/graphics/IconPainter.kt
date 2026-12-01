@@ -63,6 +63,7 @@ class IconPainter {
     @JvmField val contentOpeningReference: RingGeometry = RingGeometry()
     private val positionedRing = RingPathAdapter()
     private val positionedRingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    @JvmField val topContent = RingContentOutline()
     fun setContentOffsets(offsets: ContentOffsets?) {
         this.contentOffsets = if (offsets == null) ContentOffsets.DEFAULT else offsets
     }
@@ -99,7 +100,7 @@ class IconPainter {
             batteryRingGeometry.setContentCutouts(NO_CUTOUTS, 0f)
             return
         }
-        putCutout(0, top, tx, ty)
+        putCutout(0, if (batteryRingGeometry.hasTopContentOutline()) null else top, tx, ty)
         putCutout(4, center, cx, cy)
         putCutout(8, bottom, bx, by)
         putCutout(12, extra, ex, ey)
@@ -176,18 +177,21 @@ class IconPainter {
         if (!network.isEmpty()) network.offset(
             contentX(if (this.swapContents) 0 else 1), contentY(if (this.swapContents) 0 else 1)
         )
-        val radius = 4.9f * weight
+        val radius = if (state.dualSim()) 4.9f * weight else IconGeometry.singleBarWidth(weight) / 2f
         for (dot in 0..3) {
             val px =
-                if (state.dualSim() && !groupedDots) IconGeometry.outerDotX(dot, weight) else IconGeometry.singleDotX(
+                if (!state.dualSim()) IconGeometry.singleBarX(dot, weight)
+                else if (!groupedDots) IconGeometry.outerDotX(dot, weight) else IconGeometry.singleDotX(
                     dot, weight
                 )
             val py =
-                if (state.dualSim() && !groupedDots) IconGeometry.outerDotY(dot, weight) else IconGeometry.singleDotY(
+                if (!state.dualSim()) IconGeometry.singleBarTop(dot, weight)
+                else if (!groupedDots) IconGeometry.outerDotY(dot, weight) else IconGeometry.singleDotY(
                     dot, weight
                 )
             bottomOpeningBounds.union(
-                px - radius + contentX(2), py - radius + contentY(2), px + radius + contentX(2), py + radius + contentY(2)
+                px - radius + contentX(2), py - radius + contentY(2), px + radius + contentX(2),
+                (if (state.dualSim()) py else IconGeometry.singleBarBottom(weight)) + radius + contentY(2)
             )
         }
         if (state.dualSim() && !groupedDots) for (dot in 0..2) {
@@ -201,14 +205,63 @@ class IconPainter {
             currentDualStyle(), ring.left, ring.top, ring.right, ring.bottom, upper, lower, 7.5f * weight
         )
         flatOpeningBounds(state)
+        val outline = flatTopContentOutline(state)
         val tx = contentX(0)
         val ty = contentY(0)
         val bx = contentX(2)
         val by = contentY(2)
         batteryRingGeometry.setCircularOpenings(
-            currentDualStyle(), ring.left, ring.top, ring.right, ring.bottom, adaptedOpeningEdge(upper, true, true, topOpeningBounds, tx, ty), adaptedOpeningEdge(upper, true, false, topOpeningBounds, tx, ty), adaptedOpeningEdge(lower, false, true, bottomOpeningBounds, bx, by), adaptedOpeningEdge(lower, false, false, bottomOpeningBounds, bx, by), 7.5f * weight
+            currentDualStyle(), ring.left, ring.top, ring.right, ring.bottom,
+            if (outline.isNotEmpty()) 0f else adaptedOpeningEdge(upper, true, true, topOpeningBounds, tx, ty),
+            if (outline.isNotEmpty()) 0f else adaptedOpeningEdge(upper, true, false, topOpeningBounds, tx, ty),
+            adaptedOpeningEdge(lower, false, true, bottomOpeningBounds, bx, by),
+            adaptedOpeningEdge(lower, false, false, bottomOpeningBounds, bx, by), 7.5f * weight
         )
+        batteryRingGeometry.setTopContentOutline(outline)
         applyContentCutouts(topOpeningBounds, centerOpeningBounds, bottomOpeningBounds)
+    }
+
+    private fun flatTopContentOutline(state: IconState): FloatArray {
+        topContent.begin()
+        if (swapContents) {
+            prepareNetworkHeader(state)
+            if (state.showWifi()) {
+                wifiGlyphs.appendOutline(topContent, 60f + contentX(0),
+                    headerY - (if (state.dualSim()) 2f else 0f) + contentY(0), headerWifiScale)
+            } else {
+                val technology = state.centreTechnology()
+                if (technology.isNotEmpty()) technologyRenderer.appendOutline(
+                    topContent, technology, 60f + contentX(0),
+                    headerY - (networkTextBounds.top + networkTextBounds.bottom) / 2f + contentY(0),
+                    networkPaint, suffixPaint, technologyWeightPercent, compactTechnology
+                )
+            }
+        } else {
+            val digits = if (showPercent && state.battery >= 0) NUMBERS[min(100, state.battery)] else ""
+            val charge = state.charging && ChargeBoltPolicy.showBolt(currentDualStyle())
+            val savedSize = textPaint.textSize
+            val savedAlign = textPaint.textAlign
+            try {
+                textPaint.textAlign = Align.LEFT
+                val width = prepareBatteryReadout(digits, charge)
+                val total = width + (if (charge) 15f else 0f) + (if (charge && width > 0f) 4f else 0f)
+                var left = 60f - total / 2f + contentX(0)
+                if (charge) {
+                    topContent.addPath(bolt, weight, left, 2.5f + contentY(0),
+                        strokeWidth = max(0f, 2f * (weight - 1f)))
+                    left += 15f + (if (width > 0f) 4f else 0f)
+                }
+                if (width > 0f) {
+                    textPaint.numberBounds(digits, numberBounds)
+                    topContent.addText(digits, left + textPaint.leftPadding(),
+                        batteryReadoutBaseline(state, numberBounds) + contentY(0), textPaint)
+                }
+            } finally {
+                textPaint.textSize = savedSize
+                textPaint.textAlign = savedAlign
+            }
+        }
+        return topContent.finish(RingContentOutline.TOP_CLEARANCE)
     }
     fun wifiContentSlot(state: IconState): Int {
         return if (this.capsuleDual || (state.dualSim() && this.duoRenderer.enabled()))
@@ -276,6 +329,15 @@ class IconPainter {
     private fun flatBottomHalfGap(state: IconState, original: Float): Float {
         val x = contentX(2)
         val y = contentY(2)
+        if (!state.dualSim()) {
+            val radius = IconGeometry.singleBarWidth(weight) / 2f
+            return adaptedHalfGap(
+                original, false, IconGeometry.singleBarX(0, weight) - radius + x,
+                IconGeometry.singleBarTop(3, weight) - radius + y,
+                IconGeometry.singleBarX(3, weight) + radius + x,
+                IconGeometry.singleBarBottom(weight) + radius + y
+            )
+        }
         val radius = this.weight * 4.9f
         var left = 200f
         var upper = 200f
@@ -378,9 +440,9 @@ class IconPainter {
         this.swapContents = z
     }
     /**
-     * 双卡信号点的第二种样式：外观沿用单卡那四点，只是把四个点分成两组
+     * 双卡信号点的第二种样式：四个圆点分成两组
      * （左边两个 = 卡一、右边两个 = 卡二，每两点用亮度表示该卡信号强度），
-     * 四点间距与单卡一致、中间不额外撑开。单卡不受影响。
+     * 沿用四点间距、中间不额外撑开。单卡不受影响。
      */
     fun setGroupedDots(z: Boolean) {
         this.groupedDots = z
@@ -682,7 +744,7 @@ class IconPainter {
         i4 = 255
         f4 = 2.0f
         if (BatteryTransferPolicy.drawsBatteryRing(mask)) {
-            if (hasContentOffsets()) {
+            if (hasContentOffsets() || batteryRingGeometry.hasTopContentOutline()) {
                 drawPositionedRing(canvas, iconState, i2, i)
             } else {
                 stroke(if (iconState.battery == 0) i2 else i, 48, 7.5f)
@@ -741,7 +803,7 @@ class IconPainter {
                 f12 += f5 + (if (fMeasureText > 0.0f) 4 else 0)
             }
             if (fMeasureText > 0.0f) {
-                val numberTint = StatusColors.batteryNumberTint(i2)
+                val numberTint = StatusColors.batteryNumberTint(i)
                 this.textPaint.setColor(numberTint)
                 this.textPaint.setAlpha(
                     DisplayPolicy.paintAlpha(
@@ -916,6 +978,9 @@ class IconPainter {
     /** 胶囊里信号点的实际半径（已计入胶囊整体缩放）  */
     fun capsuleDotRadius(iconState: IconState): Float {
         return this.capsuleRenderer.dotRadius(this, iconState)
+    }
+    fun capsuleSingleBarBounds(iconState: IconState, index: Int, out: RectF) {
+        this.capsuleRenderer.singleBarBounds(this, iconState, index, out)
     }
     /** 双层 / 四点共用的环内 WiFi 起点，胶囊和 DUO 的形变也从这里出发。  */
     fun regularWifiY(): Float {
@@ -1131,7 +1196,10 @@ class IconPainter {
             } finally {
                 canvas2.restoreToCount(networkSave)
             }
-            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && !(iconState.dualSim() && this.groupedDots)) {
+            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && !iconState.dualSim()) {
+                drawSingleSignal(canvas2, iconState, i3)
+            }
+            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && iconState.dualSim() && !this.groupedDots) {
                 // 双卡：外侧四点 = 卡二（卡槽 1），内侧三点 = 卡一（卡槽 0）
                 // 双卡 = 两张卡都在（只有一张卡时，无论插在卡槽 0 还是 1，都按单卡绘制）
                 val zDual = iconState.dualSim()
@@ -1222,8 +1290,25 @@ class IconPainter {
             }
         }
     }
+    private fun drawSingleSignal(canvas: Canvas, state: IconState, tint: Int) {
+        val radius = IconGeometry.singleBarWidth(weight) / 2f
+        val bottom = IconGeometry.singleBarBottom(weight) + contentY(2)
+        val crossX = 60f + contentX(2)
+        val crossY = IconGeometry.singleBarCentreY(weight) + contentY(2)
+        val cross = state.showMobileCross()
+        val available = state.mobileKnown && state.simPresent && state.inService && !state.airplane
+        for (bar in 0..3) {
+            val x = IconGeometry.singleBarX(bar, weight) + contentX(2)
+            val top = IconGeometry.singleBarTop(bar, weight) + contentY(2)
+            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, crossX, crossY, radius, weight)) continue
+            fill(tint, if (available && state.mobileLevel > bar) 255 else 48)
+            pathBounds.set(x - radius, top - radius, x + radius, bottom + radius)
+            canvas.drawRoundRect(pathBounds, radius, radius, p)
+        }
+        if (cross) drawSignalCross(canvas, tint, crossX, crossY)
+    }
     /**
-     * 双卡「四点分组」样式：外观与单卡那四点相同，只是分成两组 ——
+     * 双卡「四点分组」样式：四个圆点分成两组 ——
      * 左边两个 = 卡一、右边两个 = 卡二，每张卡用自己的两点亮度表示 0~4 格
      * （第 1 点覆盖 0~2 格、第 2 点覆盖 2~4 格，半格用亮度体现，末档不亮时 25%）。
      * 

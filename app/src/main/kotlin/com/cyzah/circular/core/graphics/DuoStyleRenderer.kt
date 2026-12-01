@@ -206,7 +206,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         progress: Float,
         batteryBelowProgress: Float
     ) {
-        if (owner.hasContentOffsets()) {
+        if (owner.hasContentOffsets() || owner.batteryRingGeometry.hasTopContentOutline()) {
             owner.drawPositionedRing(canvas, state, batteryTint, statusTint)
             return
         }
@@ -473,7 +473,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
                 state,
                 digits,
                 digitsWidth,
-                batteryTint,
+                statusTint,
                 batteryBelowProgress
             )
         }
@@ -579,20 +579,28 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
                 )
             }
         }
+        // Once the readout is inside the ring, do not restore the legacy top
+        // opening when its glyph silhouette stops intersecting the upper band.
+        if (batteryBelowProgress >= .5f) {
+            this.preparedTopLeft = 0f
+            this.preparedTopRight = 0f
+        }
         this.preparedTopHalfAngle = (this.preparedTopLeft + this.preparedTopRight) / 2.0f
         this.preparedBottomHalfAngle = (this.preparedBottomLeft + this.preparedBottomRight) / 2.0f
+        val outline = topContentOutline(state, digitsWidth, batteryBelowProgress)
         this.owner.batteryRingGeometry.setCircularOpenings(
             DualStyle.DUO,
             this.owner.ring.left,
             this.owner.ring.top,
             this.owner.ring.right,
             this.owner.ring.bottom,
-            this.preparedTopLeft,
-            this.preparedTopRight,
+            if (outline.isNotEmpty()) 0f else this.preparedTopLeft,
+            if (outline.isNotEmpty()) 0f else this.preparedTopRight,
             this.preparedBottomLeft,
             this.preparedBottomRight,
             7.5f * weight
         )
+        owner.batteryRingGeometry.setTopContentOutline(outline)
         owner.applyContentCutouts(
             batteryOpening, wifiOpening, signalOpening, technologyOpening,
             batteryOffsetX(batteryBelowProgress), batteryOffsetY(batteryBelowProgress),
@@ -600,6 +608,25 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             contentOffset(owner.contentX(1), owner.contentX(2), progress),
             contentOffset(owner.contentY(1), owner.contentY(2), progress), owner.contentX(2), owner.contentY(2)
         )
+    }
+
+    private fun topContentOutline(state: IconState, digitsWidth: Float, below: Float): FloatArray {
+        owner.topContent.begin()
+        val digits = batteryDigits(state)
+        val baseline = batteryBaseline(below) + batteryOffsetY(below)
+        val reachesUpperHalf = baseline + owner.numberBounds.top - RingContentOutline.TOP_CLEARANCE <= owner.ring.centerY()
+        if (digits.isNotEmpty() && (below < .5f || reachesUpperHalf)) {
+            val savedAlign = owner.textPaint.textAlign
+            try {
+                owner.textPaint.textAlign = android.graphics.Paint.Align.LEFT
+                val left = 60f + batteryOffsetX(below) - DuoLayout.batteryReadoutWidth(digitsWidth, state.charging) / 2f
+                owner.topContent.addText(digits, left + owner.textPaint.leftPadding(),
+                    baseline, owner.textPaint)
+            } finally {
+                owner.textPaint.textAlign = savedAlign
+            }
+        }
+        return owner.topContent.finish(RingContentOutline.TOP_CLEARANCE)
     }
 
     private fun adaptOpening(bounds: RectF, dx: Float, dy: Float, topWeight: Float, bottomWeight: Float) {

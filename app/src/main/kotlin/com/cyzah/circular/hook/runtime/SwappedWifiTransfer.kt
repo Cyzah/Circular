@@ -2,6 +2,7 @@ package com.cyzah.circular.hook.runtime
 
 import android.graphics.Canvas
 import com.cyzah.circular.core.graphics.IconPainter
+import com.cyzah.circular.core.graphics.RingContentOutline
 import com.cyzah.circular.core.graphics.WifiGlyphRenderer
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.SwappedWifiMotion
@@ -16,6 +17,7 @@ import kotlin.math.min
 class SwappedWifiTransfer {
     private val motion = SwappedWifiMotion()
     private val transferGlyphs = WifiGlyphRenderer()
+    private var openingContent: RingContentOutline? = null
     private var diagnosticBucket = -1
     private var lastCentreX = 0f
     private var lastScale = 0f
@@ -191,6 +193,19 @@ class SwappedWifiTransfer {
                 0.0f,
                 owner.battery.getHeight().toFloat()
             )
+        if (this.controlCenterGlyph && targetReady) {
+            val opening = owner.renderer.openingBatteryFrame()
+            if (opening.valid && !opening.capsule
+                && SessionPaintGeometry.endpointRuler(owner).wifiContentSlot(owner.module.state) == 0
+            ) {
+                val content = openingContent ?: RingContentOutline().also { openingContent = it }
+                content.begin()
+                if (glyphAlpha > 0f) transferGlyphs.appendOutline(content, rendered.centreX, centreY, scale)
+                opening.setMovingTopContentOutline(content.finish(
+                    RingContentOutline.TOP_CLEARANCE * min(owner.batteryTransferProjection.ringUnitX, owner.batteryTransferProjection.ringUnitY)
+                ))
+            }
+        }
         if (this.controlCenterGlyph) {
             this.transferGlyphs.drawCentred(
                 canvas, tint, owner.painter.wifiGlyphLevel(owner.module.state),

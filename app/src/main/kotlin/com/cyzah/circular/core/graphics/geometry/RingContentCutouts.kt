@@ -25,10 +25,21 @@ class RingContentCutouts {
     private var sourceRevision = -1
     private var count = 0
     private var active = false
+    private var topContour: RingTopContour? = null
+    private var topOutline = FloatArray(0)
 
     fun deactivate() {
         active = false
+        topContour = null
+        topOutline = EMPTY
     }
+
+    fun topOutline(): FloatArray = topContour?.outline ?: EMPTY
+    fun topExtension(right: Boolean): FloatArray =
+        if (right) topContour?.rightExtension ?: EMPTY else topContour?.leftExtension ?: EMPTY
+
+    fun updateTopOutline(ring: RingGeometry, values: FloatArray): Boolean =
+        updatePrepared(ring, boxes, originalBoxes, padding, baseline, overlapAllowances, values)
 
     fun active(): Boolean {
         return active
@@ -81,13 +92,15 @@ class RingContentCutouts {
         return updatePrepared(
             ring, if (source.active) source.boxes else EMPTY,
             if (source.active) source.originalBoxes else EMPTY, source.padding,
-            if (source.active) source.baseline else null, source.overlapAllowances
+            if (source.active) source.baseline else null, source.overlapAllowances,
+            if (source.active) source.topOutline else EMPTY
         )
     }
 
     private fun updatePrepared(
         ring: RingGeometry, requested: FloatArray?, originals: FloatArray?,
-        pad: Float, snapshot: Baseline?, preparedAllowances: FloatArray?
+        pad: Float, snapshot: Baseline?, preparedAllowances: FloatArray?,
+        requestedOutline: FloatArray = topOutline
     ): Boolean {
         val values = if (requested == null) EMPTY else requested
         val originalValues = if (snapshot == null || originals == null) EMPTY else originals
@@ -96,7 +109,14 @@ class RingContentCutouts {
             baseline != snapshot || java.lang.Float.compare(padding, safePadding) != 0 || !originalBoxes.contentEquals(
                 originalValues
             )
-        if (sourceRevision == ring.baseRevision() && !calibrationChanged && boxes.contentEquals(values)) return false
+        val outline = if (RingTopContour.valid(requestedOutline)) requestedOutline else EMPTY
+        val outlineChanged = !topOutline.contentEquals(outline)
+        val baseChanged = sourceRevision != ring.baseRevision()
+        if (!baseChanged && !outlineChanged && !calibrationChanged && boxes.contentEquals(values)) return false
+        if (baseChanged || outlineChanged) {
+            topOutline = outline.clone()
+            topContour = if (outline.isEmpty()) null else RingTopContour(ring, outline)
+        }
         sourceRevision = ring.baseRevision()
         padding = safePadding
         boxes = values.clone()
@@ -119,7 +139,7 @@ class RingContentCutouts {
             }
         }
         count = 0
-        active = values.size >= 4
+        active = values.size >= 4 || topContour != null
         if (!active) return true
         val boundary = ring.rawContourBoundary()
         if (boundary > 0 && boundary < ring.baseLength()) {
@@ -163,6 +183,7 @@ class RingContentCutouts {
     }
 
     private fun visible(ring: RingGeometry, at: Float): Boolean {
+        if (topContour?.hides(at) == true) return false
         val px = ring.rawPointX(at)
         val py = ring.rawPointY(at)
         var i = 0

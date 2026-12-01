@@ -10,6 +10,153 @@ import org.junit.Test
 
 class OpeningBatteryMorphTest {
     @Test
+    fun offsetTopClearanceAndTerminalExtensionsFollowTheWholeMovingContour() {
+        val ring = circular()
+        ring.setTopContentOutline(floatArrayOf(95f, 40f, 120f, 40f, 120f, 60f, 95f, 60f))
+        val frame = OpeningBatteryMorph()
+        for (progress in floatArrayOf(.0799f, .08f, .1599f, .16f, .1601f, .3f, .5f, .6499f, .65f, .5f, .16f, .08f, .0799f)) {
+            update(frame, ring, progress)
+            Assert.assertTrue(frame.valid)
+            Assert.assertTrue(
+                "Moving the contour must not restore round caps inside the content at $progress",
+                frame.topContentOutline.isNotEmpty()
+            )
+            Assert.assertTrue(frame.topRightExtension.isNotEmpty())
+            Assert.assertTrue(frame.topLeftExtension.isNotEmpty())
+            for (extension in arrayOf(frame.topRightExtension, frame.topLeftExtension)) {
+                var attached = false
+                for (index in frame.points.indices step 2) {
+                    if (abs(frame.points[index] - extension[0]) < .001f
+                        && abs(frame.points[index + 1] - extension[1]) < .001f
+                    ) attached = true
+                }
+                Assert.assertTrue("Clipping extensions must stay attached at $progress", attached)
+            }
+        }
+    }
+
+    @Test
+    fun shapedTopClearanceAndExtensionsAreProjectedExactlyAndReusedBeforeTheGapOpens() {
+        val ring = circular()
+        ring.setTopContentOutline(floatArrayOf(35f, -10f, 85f, -10f, 85f, 34f, 35f, 34f))
+        val frame = sample(ring, 0f)
+        Assert.assertTrue(frame.valid)
+        val sources = arrayOf(ring.topContentOutline(), ring.topContentExtension(true), ring.topContentExtension(false))
+        val projected = arrayOf(frame.topContentOutline, frame.topRightExtension, frame.topLeftExtension)
+        for (part in sources.indices) {
+            Assert.assertTrue(sources[part].isNotEmpty())
+            Assert.assertNotSame(sources[part], projected[part])
+            Assert.assertEquals(sources[part].size, projected[part].size)
+            for (index in sources[part].indices step 2) {
+                Assert.assertEquals(12f + sources[part][index] * .8f, projected[part][index], .0001f)
+                Assert.assertEquals(-7f + sources[part][index + 1] * 1.1f, projected[part][index + 1], .0001f)
+            }
+        }
+        val sourceX = ring.topContentOutline()[0]
+        frame.topContentOutline[0] += 9f
+        Assert.assertEquals(sourceX, ring.topContentOutline()[0], 0f)
+        update(frame, ring, .0001f)
+        Assert.assertSame(projected[0], frame.topContentOutline)
+        Assert.assertEquals(12f + sourceX * .8f, frame.topContentOutline[0], .0001f)
+        Assert.assertTrue(frame.topRightExtension.isNotEmpty())
+        Assert.assertTrue(frame.topLeftExtension.isNotEmpty())
+        for (extension in arrayOf(frame.topRightExtension, frame.topLeftExtension)) {
+            var endpointFound = false
+            for (index in frame.points.indices step 2) {
+                if (abs(frame.points[index] - extension[0]) < .001f
+                    && abs(frame.points[index + 1] - extension[1]) < .001f
+                ) endpointFound = true
+            }
+            Assert.assertTrue("Clipped terminal extension must attach to the sampled opening contour", endpointFound)
+        }
+    }
+
+    @Test
+    fun shapedTopMetadataSurvivesMotionAndClearsWhenTheSourceChangesOrBecomesInvalid() {
+        val ring = circular()
+        ring.setTopContentOutline(floatArrayOf(35f, -10f, 85f, -10f, 85f, 34f, 35f, 34f))
+        val frame = sample(ring, 0f)
+        for (progress in floatArrayOf(.1601f, .65f, 1f)) {
+            update(frame, ring, progress)
+            Assert.assertTrue(frame.topContentOutline.isNotEmpty())
+            val source = frame.topContentOutline.clone()
+            val moving = FloatArray(source.size) { source[it] + if (it % 2 == 0) 17f else -9f }
+            frame.setMovingTopContentOutline(moving)
+            Assert.assertArrayEquals(moving, frame.topContentOutline, 0f)
+            moving[0] += 5f
+            Assert.assertNotEquals(moving[0], frame.topContentOutline[0])
+            update(frame, ring, progress)
+            Assert.assertArrayEquals(source, frame.topContentOutline, 0f)
+        }
+        update(frame, ring, .16f)
+        val reversed = frame.topContentOutline.clone()
+        frame.setMovingTopContentOutline(floatArrayOf(1f, 2f, Float.NaN, 4f, 5f, 6f))
+        Assert.assertArrayEquals(reversed, frame.topContentOutline, 0f)
+        val capsule = RingGeometry()
+        capsule.setCapsule(240f, 104f, 18f, 34f, 7.5f, 20f, 30f, .7f)
+        update(frame, capsule, .3f)
+        frame.setMovingTopContentOutline(reversed)
+        Assert.assertTrue(frame.topContentOutline.isEmpty())
+        update(frame, ring, 0f)
+        Assert.assertTrue(frame.topContentOutline.isNotEmpty())
+        val plain = RingGeometry()
+        plain.setCircular(DualStyle.LAYERED, 10f, 8f, 110f, 108f, 0f, 20f, 7.5f)
+        update(frame, plain, 0f)
+        Assert.assertTrue(frame.topContentOutline.isEmpty())
+        Assert.assertTrue(frame.topRightExtension.isEmpty())
+        Assert.assertTrue(frame.topLeftExtension.isEmpty())
+        Assert.assertEquals(OpeningBatteryMorph.SIDE_POINTS * 4, frame.points.size)
+        update(frame, ring, 0f)
+        frame.update(null, 0f, 0f, 1f, 1f, 0f, 0f, 100f, 50f, 0f)
+        Assert.assertFalse(frame.valid)
+        frame.setMovingTopContentOutline(reversed)
+        Assert.assertTrue(frame.topContentOutline.isEmpty())
+        Assert.assertTrue(frame.topRightExtension.isEmpty())
+        Assert.assertTrue(frame.topLeftExtension.isEmpty())
+    }
+
+    @Test
+    fun movingTopMaskReplacesTheClipOutlineWhileSourceExtensionsStayAttached() {
+        val ring = circular()
+        ring.setTopContentOutline(floatArrayOf(95f, 30f, 120f, 30f, 120f, 70f, 95f, 70f))
+        for (progress in floatArrayOf(.16f, .1601f, .3f, .5f, .6499f)) {
+            val frame = sample(ring, progress)
+            val sourcePoints = frame.points.clone()
+            val sourceRightExtension = frame.topRightExtension.clone()
+            val sourceLeftExtension = frame.topLeftExtension.clone()
+            val movingOutline = floatArrayOf(35f, 28f, 78f, 28f, 78f, 58f, 35f, 58f)
+            for (index in movingOutline.indices step 2) {
+                movingOutline[index] = 12f + movingOutline[index] * .8f
+                movingOutline[index + 1] = -7f + movingOutline[index + 1] * 1.1f
+            }
+            frame.setMovingTopContentOutline(movingOutline)
+            Assert.assertArrayEquals("The renderer clips the moving glyph; it keeps the source centerline",
+                sourcePoints, frame.points, 0f)
+            Assert.assertArrayEquals(sourceRightExtension, frame.topRightExtension, 0f)
+            Assert.assertArrayEquals(sourceLeftExtension, frame.topLeftExtension, 0f)
+            Assert.assertArrayEquals(movingOutline, frame.topContentOutline, 0f)
+            for (extension in arrayOf(frame.topRightExtension, frame.topLeftExtension)) {
+                var attached = false
+                for (index in frame.points.indices step 2) {
+                    if (abs(frame.points[index] - extension[0]) < .001f
+                        && abs(frame.points[index + 1] - extension[1]) < .001f
+                    ) attached = true
+                }
+                Assert.assertTrue("The extension bridging the source port remains attached at $progress", attached)
+            }
+            movingOutline[0] += 5f
+            Assert.assertNotEquals(movingOutline[0], frame.topContentOutline[0])
+            update(frame, ring, progress)
+            val restored = ring.topContentOutline()
+            for (index in restored.indices step 2) {
+                Assert.assertEquals(12f + restored[index] * .8f, frame.topContentOutline[index], .001f)
+                Assert.assertEquals(-7f + restored[index + 1] * 1.1f, frame.topContentOutline[index + 1], .001f)
+            }
+            Assert.assertArrayEquals(sourcePoints, frame.points, 0f)
+        }
+    }
+
+    @Test
     fun movedContentStartsFromEveryActualVisibleContourWithoutMirroringIt() {
         val ring: RingGeometry = circular()
         ring.setContentCutouts(floatArrayOf(95f, 30f, 120f, 85f), 5f)

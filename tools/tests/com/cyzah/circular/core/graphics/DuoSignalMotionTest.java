@@ -123,6 +123,10 @@ public final class DuoSignalMotionTest {
 
     private static Canvas render(float progress, float wifi, boolean rtl, boolean opening) throws Exception {
         IconPainter painter = (IconPainter) UNSAFE.allocateInstance(IconPainter.class);
+        RingContentOutline topContent = (RingContentOutline) UNSAFE.allocateInstance(RingContentOutline.class);
+        set(topContent, "parts", new java.util.ArrayList<>());
+        set(topContent, "cachedCount", -1);
+        set(painter, "topContent", topContent);
         set(painter, "duoRenderer", UNSAFE.allocateInstance(DuoStyleRenderer.class));
         set(painter, "networkPaint", new Paint());
         set(painter, "textMetrics", new Paint.FontMetrics());

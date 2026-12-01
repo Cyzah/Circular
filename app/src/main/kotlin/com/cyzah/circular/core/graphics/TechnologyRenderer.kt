@@ -137,6 +137,52 @@ class TechnologyRenderer {
     }
 
     @JvmOverloads
+    fun appendOutline(
+        outline: RingContentOutline, value: String, centreX: Float, baseline: Float,
+        normalPaint: Paint, suffixPaint: Paint, weightPercent: Int,
+        compressFiveGa: Boolean = false
+    ) {
+        if (value.isEmpty()) return
+        val base = IconGeometry.technologyBase(value)
+        val suffix = suffixAfter(value, base)
+        val normal = normalBase(base, suffix, compressFiveGa)
+        val condensed = condensedBase(base, suffix, compressFiveGa)
+        val strokeRatio = AppearanceScale.technologyWeightStrokeRatio(weightPercent)
+        morphPaint.set(normalPaint)
+        morphPaint.textScaleX = 1f
+        applyStroke(morphPaint, strokeRatio)
+        if (suffix.isEmpty() && condensed.isEmpty()) {
+            morphPaint.textAlign = Align.CENTER
+            outline.addText(value, centreX, baseline, morphPaint)
+            return
+        }
+        val textSize = morphPaint.textSize
+        morphSuffixPaint.set(suffixPaint)
+        morphSuffixPaint.textSize = textSize * SUFFIX_SCALE
+        morphSuffixPaint.textScaleX = TechnologyText.suffixWidthScale(base, suffix, compressFiveGa)
+        applyStroke(morphSuffixPaint, strokeRatio)
+        val normalWidth = morphPaint.measureText(normal)
+        val condensedScale = TechnologyText.baseWidthScale(base, suffix, compressFiveGa)
+        val condensedWidth = morphPaint.measureText(condensed) * condensedScale
+        val suffixWidth = if (suffix.isEmpty()) 0f else morphSuffixPaint.measureText(suffix)
+        var cursor = centreX - (normalWidth + condensedWidth + suffixWidth) / 2f
+        morphPaint.textAlign = Align.LEFT
+        outline.addText(normal, cursor, baseline, morphPaint)
+        cursor += normalWidth
+        if (condensed.isNotEmpty()) {
+            morphPaint.textScaleX = condensedScale
+            outline.addText(condensed, cursor, baseline, morphPaint)
+            cursor += condensedWidth
+        }
+        if (suffix.isNotEmpty()) {
+            morphSuffixPaint.textAlign = Align.LEFT
+            outline.addText(
+                suffix, cursor, baseline - textSize * SUFFIX_BASELINE_SHIFT, morphSuffixPaint
+            )
+        }
+    }
+
+    @JvmOverloads
     fun measure(
         value: String?,
         textSize: Float,

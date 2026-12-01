@@ -4,10 +4,12 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
 import com.cyzah.circular.core.graphics.animation.Motion
+import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
 import com.cyzah.circular.core.graphics.animation.OpeningTechnologyClearance
 import com.cyzah.circular.core.graphics.animation.ReadoutMotion
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
+import com.cyzah.circular.domain.settings.DualStyle
 
 /** One measured readout transform shared by the live opening and settings preview.  */
 class OpeningBatteryReadout {
@@ -20,6 +22,7 @@ class OpeningBatteryReadout {
     private var sourceUnit = 0f
     private var sourceContentUnit = 0f
     private var readoutOpacity = 1.0f
+    private var movingOutline = FloatArray(0)
 
     fun prepare(
         endpoint: IconPainter?, host: IconPainter?, renderer: BatteryShapeRenderer?,
@@ -53,6 +56,9 @@ class OpeningBatteryReadout {
         if (this.sourceReadout.isEmpty()) {
             return false
         }
+        // The endpoint ruler is distinct from the transfer-ring cache. Refresh
+        // its ink at the same content unit used by the painted moving readout.
+        endpoint.updateBatteryRingGeometry(state)
         endpoint.batteryDigitsBounds(state, this.sourceDigits)
         val hasSourceDigits = !this.sourceDigits.isEmpty()
         if (!hasSourceDigits) {
@@ -132,6 +138,20 @@ class OpeningBatteryReadout {
         } finally {
             canvas.restoreToCount(save)
         }
+    }
+
+    fun updateTopContent(opening: OpeningBatteryMorph, endpoint: IconPainter) {
+        if (!motion.valid || !opening.valid || opening.capsule
+            || (endpoint.swapContents && endpoint.batteryRingGeometry.style != DualStyle.DUO)
+        ) return
+        val source = endpoint.batteryRingGeometry.topContentOutline()
+        if (source.isEmpty()) return
+        if (movingOutline.size != source.size) movingOutline = FloatArray(source.size)
+        for (index in source.indices step 2) {
+            movingOutline[index] = motion.mapX(sourceX + source[index] * sourceUnit)
+            movingOutline[index + 1] = motion.mapY(sourceY + source[index + 1] * sourceUnit)
+        }
+        opening.setMovingTopContentOutline(movingOutline)
     }
 
     private fun projectSource(bounds: RectF) {

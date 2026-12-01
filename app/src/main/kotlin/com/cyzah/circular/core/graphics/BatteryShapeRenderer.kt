@@ -20,6 +20,7 @@ import com.cyzah.circular.core.graphics.geometry.BatteryShapeLayout
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.domain.settings.DisplayPolicy
+import com.cyzah.circular.domain.settings.StatusColors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -439,7 +440,8 @@ class BatteryShapeRenderer {
         alpha: Float
     ) {
         drawReadoutGlyph(
-            canvas, owner, contentBattery, placement, batteryTint, alpha,
+            canvas, owner, contentBattery, placement,
+            if (placement == BatteryNumberPlacement.INSIDE) batteryTint else plainTint, alpha,
             placement == BatteryNumberPlacement.INSIDE
         )
     }
@@ -481,7 +483,7 @@ class BatteryShapeRenderer {
                 canvas, this.outsideNumberPaint, digits,
                 BatteryTransferConfig.NUMBER_OUTSIDE_X_SVG,
                 outsideBaseline,
-                tint,
+                StatusColors.batteryNumberTint(tint),
                 alpha
             )
         }

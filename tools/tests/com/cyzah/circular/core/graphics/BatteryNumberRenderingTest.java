@@ -29,8 +29,8 @@ public final class BatteryNumberRenderingTest {
         String[] tests = {
                 "insideGlyphsRevealExistingBackgroundWithoutARectangularHole",
                 "insideGlyphsAreTransparentOnAnEmptyCanvas",
-                "outsideDigitsAreWhiteWhenBatteryFillIsWhite",
-                "outsideDigitsFollowTheChargedFillTint",
+                "outsideDigitsKeepTheNeutralBlackAlphaWhenBatteryFillIsWhite",
+                "outsideDigitsKeepTheNeutralWhiteTintWhenChargedFillIsColoured",
                 "translucentBatteryStillHasFullyTransparentGlyphs",
                 "cutoutDoesNotLeakIntoSharedPaintOrSubsequentDrawing",
                 "compressedBatteryHasStraightSidesAndTheConfiguredStrokeWidth",
@@ -112,25 +112,28 @@ public final class BatteryNumberRenderingTest {
         }
     }
 
-    private static void outsideDigitsAreWhiteWhenBatteryFillIsWhite() {
-        Bitmap outside = render(BatteryNumberPlacement.OUTSIDE, BACKGROUND, Color.WHITE, 1);
+    private static void outsideDigitsKeepTheNeutralBlackAlphaWhenBatteryFillIsWhite() {
+        Bitmap outside = render(new BatteryShapeRenderer(), painter(), BatteryNumberPlacement.OUTSIDE,
+                Color.TRANSPARENT, Color.WHITE, Color.BLACK, 1);
         try {
-            int white = count(outside, Color.WHITE, OUTSIDE_LEFT, WIDTH);
-            require(white > 100, "Outside white digit pixels=" + white);
-            equal(0, count(outside, Color.BLACK, OUTSIDE_LEFT, WIDTH),
-                    "Outside digits must not inherit the supplied black plain tint");
+            int black = count(outside, 0xCC000000, OUTSIDE_LEFT, WIDTH);
+            require(black > 100, "Outside black digits must retain the status-number alpha; pixels=" + black);
+            equal(0, count(outside, Color.WHITE, OUTSIDE_LEFT, WIDTH),
+                    "Outside digits must not inherit the supplied white battery tint");
         } finally {
             outside.recycle();
         }
     }
 
-    private static void outsideDigitsFollowTheChargedFillTint() {
+    private static void outsideDigitsKeepTheNeutralWhiteTintWhenChargedFillIsColoured() {
         int tint = 0xFF19CDAA;
         Bitmap outside = render(BatteryNumberPlacement.OUTSIDE, BACKGROUND, tint, 1);
         try {
             equal(tint, outside.getPixel(30, 67), "Charged body fixture");
-            int tinted = count(outside, tint, OUTSIDE_LEFT, WIDTH);
-            require(tinted > 100, "Outside digits must use charged fill tint; pixels=" + tinted);
+            int white = count(outside, Color.WHITE, OUTSIDE_LEFT, WIDTH);
+            require(white > 100, "Outside digits must use neutral white tint; pixels=" + white);
+            equal(0, count(outside, tint, OUTSIDE_LEFT, WIDTH),
+                    "Outside digits must not inherit the charged fill tint");
         } finally {
             outside.recycle();
         }
@@ -328,6 +331,12 @@ public final class BatteryNumberRenderingTest {
     private static Bitmap render(BatteryShapeRenderer renderer, IconPainter painter,
                                  BatteryNumberPlacement placement, int background,
                                  int batteryTint, float alpha) {
+        return render(renderer, painter, placement, background, batteryTint, Color.WHITE, alpha);
+    }
+
+    private static Bitmap render(BatteryShapeRenderer renderer, IconPainter painter,
+                                 BatteryNumberPlacement placement, int background,
+                                 int batteryTint, int plainTint, float alpha) {
         Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         bitmap.eraseColor(background);
         Canvas canvas = new Canvas(bitmap);
@@ -341,7 +350,7 @@ public final class BatteryNumberRenderingTest {
         IconState state = new IconState();
         state.battery = 88;
         renderer.draw(canvas, painter, state, geometry, placement,
-                batteryTint, Color.BLACK, alpha);
+                batteryTint, plainTint, alpha);
         return bitmap;
     }
 

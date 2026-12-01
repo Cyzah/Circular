@@ -74,6 +74,22 @@ class RingGeometry {
         return cutouts.active()
     }
 
+    fun hasTopContentOutline(): Boolean = cutouts.topOutline().isNotEmpty()
+    fun topContentOutline(): FloatArray = cutouts.topOutline()
+    fun topContentExtension(right: Boolean): FloatArray = cutouts.topExtension(right)
+
+    /** Replaces the coarse top gap; the outline already includes visible clearance. */
+    fun setTopContentOutline(outline: FloatArray) {
+        if (RingTopContour.valid(outline)) {
+            if (kind == Kind.CIRCULAR) {
+                setCircularOpenings(style, left, top, right, bottom, 0f, 0f, bottomLeftAngle, bottomRightAngle, strokeWidth)
+            } else if (kind == Kind.CAPSULE) {
+                setCapsuleOpenings(width, height, width / 2f, width / 2f, bottomLeftX, bottomRightX, strokeWidth, capsuleOriginX, capsuleOriginY, capsuleScale)
+            }
+        }
+        if (cutouts.updateTopOutline(this, outline)) updateCutoutEndpoints()
+    }
+
     fun contourPointCount(): Int {
         return cutouts.count()
     }
@@ -431,6 +447,7 @@ class RingGeometry {
     }
 
     fun copyClosedTopFrom(source: RingGeometry?) {
+        setTopContentOutline(FloatArray(0))
         if (source == null || !source.valid()) {
             invalidate(if (source == null) style else source.style)
             return
@@ -675,6 +692,7 @@ class RingGeometry {
     }
 
     private fun invalidate(style: DualStyle?) {
+        cutouts.deactivate()
         this.kind = Kind.INVALID
         this.style = style
         this.length = 0.0f

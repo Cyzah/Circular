@@ -7,6 +7,8 @@ public final class Canvas {
     public final java.util.List<float[]> circles = new java.util.ArrayList<>();
     public final java.util.List<float[]> pathCenters = new java.util.ArrayList<>();
     public final java.util.List<float[]> roundRects = new java.util.ArrayList<>();
+    public final java.util.List<Integer> textColors = new java.util.ArrayList<>();
+    public final java.util.List<Integer> textAlphas = new java.util.ArrayList<>();
     public int save() { return saves++; }
     public void translate(float x, float y) { lastTranslateX = x; lastTranslateY = y; }
     public void scale(float x, float y) { }
@@ -21,5 +23,9 @@ public final class Canvas {
         float x = 0, y = 0;
         for (float[] point : path.points) { x += point[0]; y += point[1]; }
         pathCenters.add(new float[] {x / path.points.size(), y / path.points.size()});
+    }
+    public void drawText(String text, float x, float y, Paint paint) {
+        textColors.add(paint.getColor());
+        textAlphas.add(paint.getAlpha());
     }
 }

@@ -137,6 +137,9 @@ class BatteryShapeFrame {
         if (this.opening.valid) {
             this.projectionMatrix.mapPoints(this.opening.points)
             this.projectionMatrix.mapPoints(this.opening.gapAnchor)
+            if (this.opening.topContentOutline.isNotEmpty()) this.projectionMatrix.mapPoints(this.opening.topContentOutline)
+            if (this.opening.topRightExtension.isNotEmpty()) this.projectionMatrix.mapPoints(this.opening.topRightExtension)
+            if (this.opening.topLeftExtension.isNotEmpty()) this.projectionMatrix.mapPoints(this.opening.topLeftExtension)
             this.opening.strokeWidth = this.projectionMatrix.mapRadius(this.opening.strokeWidth)
         }
         this.valid = finite(this.bounds) && finite(this.pointBounds)

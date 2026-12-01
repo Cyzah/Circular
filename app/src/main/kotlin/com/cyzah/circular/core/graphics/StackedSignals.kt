@@ -35,6 +35,9 @@ class StackedSignals {
         @JvmField val x: FloatArray = FloatArray(ELEMENTS)
         @JvmField val y: FloatArray = FloatArray(ELEMENTS)
         @JvmField val radius: FloatArray = FloatArray(ELEMENTS)
+        /** Optional rounded-bar bounds; zero keeps the circular radius target. */
+        @JvmField val width: FloatArray = FloatArray(ELEMENTS)
+        @JvmField val height: FloatArray = FloatArray(ELEMENTS)
         @JvmField val alpha: FloatArray = FloatArray(ELEMENTS)
         @JvmField val rowAnchorX: FloatArray = FloatArray(ROWS)
         @JvmField val rowAnchorY: FloatArray = FloatArray(ROWS)
@@ -157,14 +160,18 @@ class StackedSignals {
         val xRowTravel = SignalMotionPolicy.rowProgress(fXProgress)
         this.barPaint.setColor(tint)
         val fBaseline = topBaseline()
+        val singleRow = this.rows == 1
+        val barSpan = if (singleRow) SINGLE_ROW_SPAN else BAR_SPAN
+        val barInset = if (singleRow) 0.0f else BAR_INSET_DP
+        val barEdge = if (singleRow) SINGLE_ROW_SPAN else BAR_EDGE_DP
         for (row in 0..<this.rows) {
             val sourceAnchorX: Float = (rowLeft
                     + ((if (rtl)
-                (BAR_SPAN
-                        - (((BAR_INSET_DP + BAR_EDGE_DP) / 2.0f))
+                (barSpan
+                        - (((barInset + barEdge) / 2.0f))
                         - LEFT_PAD_DP)
             else
-                (((BAR_INSET_DP + BAR_EDGE_DP) / 2.0f))
+                (((barInset + barEdge) / 2.0f))
                         + LEFT_PAD_DP) * scale))
             val sourceAnchorY: Float = (centerY
                     + ((if (row == 0)
@@ -180,9 +187,9 @@ class StackedSignals {
                 } else {
                     BOTTOM_ROW_HEIGHT
                 }
-                var fBarX: Float = BAR_FIRST_X + (i * BAR_STEP)
+                var fBarX: Float = if (singleRow) SINGLE_ROW_X[i] else BAR_FIRST_X + (i * BAR_STEP)
                 if (rtl) {
-                    fBarX = BAR_SPAN - fBarX
+                    fBarX = barSpan - fBarX
                 }
                 // 左侧（RTL 为右侧）再让出 LEFT_PAD_DP，邻居就不会贴上来
                 val fSrcX: Float = rowLeft + ((fBarX + (if (rtl) -LEFT_PAD_DP else LEFT_PAD_DP)) * scale)
@@ -216,24 +223,26 @@ class StackedSignals {
                     rowTravel
                 )
                 val targetDiameter = fTargetRadius * 2.0f
-                val sourceWidth: Float = BAR_WIDTH * scale
+                val targetWidth = if (target.width[iElement] > 0.0f) target.width[iElement] else targetDiameter
+                val targetHeight = if (target.height[iElement] > 0.0f) target.height[iElement] else targetDiameter
+                val sourceWidth: Float = (if (singleRow) SINGLE_ROW_WIDTH else BAR_WIDTH) * scale
                 val sourceHeight = fBarHeight * scale
                 val maximumDimension = 16.0f * scale
                 val fWidth = min(
-                    maximumDimension,
+                    if (target.width[iElement] > 0.0f) max(maximumDimension, targetWidth) else maximumDimension,
                     max(
                         0.0f,
                         (sourceWidth
-                                + ((targetDiameter - sourceWidth)
+                                + ((targetWidth - sourceWidth)
                                 * trim)) * localScale
                     )
                 )
                 val fHeight = min(
-                    maximumDimension,
+                    if (target.height[iElement] > 0.0f) max(maximumDimension, targetHeight) else maximumDimension,
                     max(
                         0.0f,
                         (sourceHeight
-                                + ((targetDiameter - sourceHeight)
+                                + ((targetHeight - sourceHeight)
                                 * trim)) * localScale
                     )
                 )
@@ -282,9 +291,14 @@ class StackedSignals {
         private val TOP_ROW_BASE: Float = 3.0f * EXPANDED_SCALE
         private val TOP_ROW_RISE: Float = 1.5f * EXPANDED_SCALE
         private val TOP_ROW_TOP: Float = TOP_ROW_BASE + (TOP_ROW_RISE * (BARS - 1))
-        private const val SINGLE_ROW_BASE = 4.6f
-        private const val SINGLE_ROW_RISE = 2.3f
         private const val SINGLE_ROW_TOP = 11.5f
+        private const val SINGLE_ROW_SCALE = SINGLE_ROW_TOP / 25.0f
+        private const val SINGLE_ROW_WIDTH = 6.5f * SINGLE_ROW_SCALE
+        private const val SINGLE_ROW_SPAN = 39.12f * SINGLE_ROW_SCALE
+        private val SINGLE_ROW_X = floatArrayOf(3.25f, 14.12f, 24.99f, 35.87f)
+            .also { points -> for (i in points.indices) points[i] *= SINGLE_ROW_SCALE }
+        private val SINGLE_ROW_HEIGHT = floatArrayOf(14.5f, 17.5f, 21.5f, 25.0f)
+            .also { heights -> for (i in heights.indices) heights[i] *= SINGLE_ROW_SCALE }
         private const val SINGLE_LABEL_GAP = 1.5f
         private val BOTTOM_ROW_HEIGHT: Float = 3.0f * EXPANDED_SCALE
         private const val TEXT_SIZE = 7.0f
@@ -338,7 +352,7 @@ class StackedSignals {
         }
 
         @JvmStatic fun singleRowBarHeight(index: Int): Float {
-            return SINGLE_ROW_BASE + (max(0, min(BARS - 1, index)) * SINGLE_ROW_RISE)
+            return SINGLE_ROW_HEIGHT[max(0, min(BARS - 1, index))]
         }
 
         @JvmStatic fun singleRowHeight(): Float {
@@ -346,7 +360,7 @@ class StackedSignals {
         }
 
         @JvmStatic fun singleRowLabelCentreOffset(textSizePx: Float, density: Float): Float {
-            val shortestBarTop = (SINGLE_ROW_TOP / 2.0f) - SINGLE_ROW_BASE
+            val shortestBarTop = (SINGLE_ROW_TOP / 2.0f) - singleRowBarHeight(0)
             return ((shortestBarTop - SINGLE_LABEL_GAP) * density) - (textSizePx / 2.0f)
         }
 
@@ -356,9 +370,9 @@ class StackedSignals {
             rtl: Boolean
         ): Float {
             val offset = if (rtl)
-                BAR_SPAN - BAR_FIRST_X - LEFT_PAD_DP
+                SINGLE_ROW_SPAN - SINGLE_ROW_X[0] - LEFT_PAD_DP
             else
-                BAR_FIRST_X + LEFT_PAD_DP
+                SINGLE_ROW_X[0] + LEFT_PAD_DP
             return rowLeft + (offset * density)
         }
 
@@ -371,17 +385,28 @@ class StackedSignals {
             return singleRowShortestBarCentreX(rowLeft, density, rtl) - (textWidth / 2.0f)
         }
 
-        @JvmStatic fun singleRowBarLeft(
+        @JvmStatic @JvmOverloads fun singleRowBarLeft(
             left: Float,
             right: Float,
             density: Float,
             rtl: Boolean,
-            textWidth: Float
+            textWidth: Float,
+            centreWhenHidden: Boolean = true
         ): Float {
+            if (textWidth <= 0.0f) {
+                val blockWidth = SINGLE_ROW_SPAN * density
+                val inkLeft = if (centreWhenHidden)
+                    (left + right - blockWidth) / 2.0f
+                else if (rtl)
+                    right - blockWidth
+                else
+                    left
+                return inkLeft + ((if (rtl) LEFT_PAD_DP else -LEFT_PAD_DP) * density)
+            }
             val shortBarOffset = if (rtl)
-                BAR_SPAN - BAR_FIRST_X - LEFT_PAD_DP
+                SINGLE_ROW_SPAN - SINGLE_ROW_X[0] - LEFT_PAD_DP
             else
-                BAR_FIRST_X + LEFT_PAD_DP
+                SINGLE_ROW_X[0] + LEFT_PAD_DP
             val targetCentre = if (rtl)
                 right - textWidth / 2.0f
             else
@@ -394,11 +419,11 @@ class StackedSignals {
                 return 0.0f
             }
             if (!java.lang.Float.isFinite(textWidth) || textWidth <= 0.0f) {
-                return (BLOCK_SPAN_DP + LEFT_PAD_DP) * density
+                return SINGLE_ROW_SPAN * density
             }
-            val signalReachFromShortestBar = (3.0f * BAR_STEP) + (BAR_WIDTH / 2.0f)
+            val signalReachFromShortestBar = SINGLE_ROW_SPAN - SINGLE_ROW_X[0]
             val textLeftFromLabelCentre = textWidth / 2.0f
-            val signalLeftFromLabelCentre = textLeftFromLabelCentre - (BAR_WIDTH * density / 2.0f)
+            val signalLeftFromLabelCentre = textLeftFromLabelCentre - (SINGLE_ROW_WIDTH * density / 2.0f)
             val signalRightFromLabelCentre = textLeftFromLabelCentre + (signalReachFromShortestBar * density)
             val left = min(0.0f, signalLeftFromLabelCentre)
             val right = max(textWidth, signalRightFromLabelCentre)

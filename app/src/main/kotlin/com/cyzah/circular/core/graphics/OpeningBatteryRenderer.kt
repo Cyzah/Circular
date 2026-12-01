@@ -19,6 +19,7 @@ class OpeningBatteryRenderer {
     private val measure = PathMeasure()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val contours = ContourLengths()
+    private val contentStroke = ContentClippedStroke()
 
     fun draw(
         canvas: Canvas, frame: OpeningBatteryMorph, battery: Int, plainTint: Int,
@@ -62,6 +63,12 @@ class OpeningBatteryRenderer {
             else outline.lineTo(frame.points[index], frame.points[index + 1])
         }
         if (frame.contourAtTarget) outline.close()
+        measure.setPath(outline, false)
+        contours.reset()
+        do {
+            contours.add(measure.getLength())
+        } while (measure.nextContour())
+        contentStroke.update(frame.topContentOutline, frame.topRightExtension, frame.topLeftExtension)
         paint.setStyle(Paint.Style.STROKE)
         paint.setStrokeCap(Paint.Cap.ROUND)
         paint.setStrokeJoin(Join.ROUND)
@@ -70,15 +77,21 @@ class OpeningBatteryRenderer {
         val trackAlpha = RingTrackStyle.alpha(frame.capsule)
         paint.setColor(trackTint)
         paint.setAlpha(DisplayPolicy.paintAlpha(trackTint, trackAlpha, frame.outlineAlpha))
-        canvas.drawPath(outline, paint)
+        if (contentStroke.active()) {
+            contentStroke.draw(canvas, outline, measure, contours, paint, 0f, 1f)
+        } else {
+            canvas.drawPath(outline, paint)
+        }
 
         // Keep the actual charge ratio while the outer band changes shape.
-        measure.setPath(outline, false)
-        contours.reset()
-        do {
-            contours.add(measure.getLength())
-        } while (measure.nextContour())
-        val start = contours.total() * (1.0f - Motion.clamp(battery / 100.0f))
+        val fraction = Motion.clamp(battery / 100.0f)
+        paint.setColor(batteryTint)
+        paint.setAlpha(DisplayPolicy.paintAlpha(batteryTint, 255, frame.outlineAlpha))
+        if (contentStroke.active()) {
+            contentStroke.draw(canvas, outline, measure, contours, paint, 1f - fraction, 1f)
+            return
+        }
+        val start = contours.total() * (1.0f - fraction)
         measure.setPath(outline, false)
         fill.reset()
         for (contour in 0..<contours.count()) {
@@ -86,8 +99,6 @@ class OpeningBatteryRenderer {
             if (local < contours.length(contour)) measure.getSegment(local, contours.length(contour), fill, true)
             if (!measure.nextContour()) break
         }
-        paint.setColor(batteryTint)
-        paint.setAlpha(DisplayPolicy.paintAlpha(batteryTint, 255, frame.outlineAlpha))
         canvas.drawPath(fill, paint)
     }
 }
