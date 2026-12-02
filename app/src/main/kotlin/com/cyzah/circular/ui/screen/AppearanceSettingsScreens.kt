@@ -80,6 +80,7 @@ internal fun BatteryLayoutScreen(state: SettingsState) {
     val style = remember(state.revision) { state.style() }
     Section("电量与布局") {
         if (style.allowsShowPercent()) Toggle("显示电量数字", state.bool("show_percent", false)) { state.setBoolean("show_percent", it) }
+        Toggle("显示充电闪电", state.bool("show_charge_glyph", false)) { state.setBoolean("show_charge_glyph", it) }
         IntSlider("数字大小", ConfigProvider.percentScale(state.prefs), 70, 160, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("percent_scale_v2", it) }) { state.setIntContinuously("percent_scale_v2", it) }
         IntSlider("数字粗细", ConfigProvider.percentWeight(state.prefs), 50, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("percent_weight_v2", it) }) { state.setIntContinuously("percent_weight_v2", it) }
         if (style.allowsSwapContents()) Toggle("交换电量与网络位置", state.bool("swap_contents", false), "电量移到中央，Wi-Fi / 数据网络制式移到顶部。") { state.setBoolean("swap_contents", it) }

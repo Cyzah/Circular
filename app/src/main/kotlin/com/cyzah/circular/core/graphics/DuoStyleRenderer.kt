@@ -5,6 +5,7 @@ import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.DuoLayout
+import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.AppearanceScale
@@ -147,9 +148,11 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             "")!!
     }
 
-    private fun prepareBatteryDigits(digits: String): Float {
+    private fun prepareBatteryDigits(digits: String, state: IconState): Float {
         val typeface: Any? = this.owner.textPaint.getTypeface()
-        val layoutFlags = owner.batteryWeightPercent() * 2 + (if (this.owner.swapContents) 1 else 0)
+        val showGlyph = ChargeBoltPolicy.showBolt(state.charging, owner.showChargeGlyph)
+        val layoutFlags = owner.batteryWeightPercent() * 2 +
+                (if (this.owner.swapContents) 1 else 0) + (if (showGlyph) 4096 else 0)
         if (this.digitCache.matches(
                 digits,
                 this.owner.percentScale,
@@ -169,19 +172,23 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         this.owner.textPaint.setTextSize(
             BatteryHeader.textSize(this.owner.percentScale)
         )
-        this.owner.textPaint.numberBounds(digits, this.owner.numberBounds)
+        val measuredDigits = if (digits.isEmpty() && showGlyph) "88" else digits
+        this.owner.textPaint.numberBounds(measuredDigits, this.owner.numberBounds)
         var width = this.owner.textPaint.measureNumber(digits)
+        val glyphHeight = if (showGlyph) this.owner.numberBounds.height().toFloat() else 0f
+        val contentWidth = ChargeGlyphLayout.contentWidth(width, glyphHeight)
+        val digitGap = if (width > 0f && glyphHeight > 0f) ChargeGlyphLayout.DIGIT_GAP else 0f
         val fit = DuoLayout.fitBatteryReadout(
-            width,
+            contentWidth - digitGap,
             this.owner.numberBounds.height().toFloat(),
-            BatteryHeader.readoutWidth(this.owner.swapContents)
+            BatteryHeader.readoutWidth(this.owner.swapContents) - digitGap
         )
         if (fit < 1.0f) {
             this.owner.textPaint.setTextSize(
                 this.owner.textPaint.getTextSize() * fit
             )
             width = this.owner.textPaint.measureNumber(digits)
-            this.owner.textPaint.numberBounds(digits, this.owner.numberBounds)
+            this.owner.textPaint.numberBounds(measuredDigits, this.owner.numberBounds)
         }
         this.digitCache.store(
             digits,
@@ -293,40 +300,54 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         batteryTint: Int,
         batteryBelowProgress: Float
     ) {
-        val textLeft = (60.0f + batteryOffsetX(batteryBelowProgress)
-                - (DuoLayout.batteryReadoutWidth(digitsWidth, state.charging)
-                / 2.0f))
+        val glyphHeight = chargeGlyphHeight(digits, state)
+        val readoutWidth = ChargeGlyphLayout.contentWidth(digitsWidth, glyphHeight)
+        val groupLeft = 60.0f + batteryOffsetX(batteryBelowProgress) - readoutWidth / 2.0f
         val baseline = batteryBaseline(batteryBelowProgress) + batteryOffsetY(batteryBelowProgress)
-        if (digits.isEmpty()) {
-            return
-        }
         val numberTint = StatusColors.batteryNumberTint(batteryTint)
-        this.owner.textPaint.setColor(numberTint)
-        this.owner.textPaint.setAlpha(
-            DisplayPolicy.paintAlpha(
-                numberTint,
-                255,
-                this.owner.opacity
+        if (digits.isNotEmpty()) {
+            this.owner.textPaint.setColor(numberTint)
+            this.owner.textPaint.setAlpha(
+                DisplayPolicy.paintAlpha(
+                    numberTint,
+                    255,
+                    this.owner.opacity
+                )
             )
-        )
-        canvas.drawText(
-            digits,
-            textLeft + this.owner.textPaint.leftPadding(),
-            baseline,
-            this.owner.textPaint
-        )
+            canvas.drawText(
+                digits,
+                groupLeft + this.owner.textPaint.leftPadding(),
+                baseline,
+                this.owner.textPaint
+            )
+        }
+        if (glyphHeight > 0f) {
+            val glyphLeft = ChargeGlyphLayout.glyphLeft(groupLeft, digitsWidth, glyphHeight)
+            val glyphTop = ChargeGlyphLayout.glyphTop(
+                baseline + this.owner.numberBounds.top, this.owner.numberBounds.height().toFloat(),
+                glyphHeight, Motion.mix(DuoLayout.batteryCentreY(), DuoLayout.batteryCentreY(true), batteryBelowProgress)
+                        + batteryOffsetY(batteryBelowProgress)
+            )
+            owner.fill(numberTint, 255)
+            ChargingBoltGlyph.draw(canvas, glyphLeft, glyphTop, glyphHeight, owner.p)
+        }
     }
 
-    fun batteryReadoutBounds(state: IconState, out: RectF) {
+    fun batteryReadoutBounds(state: IconState, out: RectF, includeGlyph: Boolean = true) {
         out.setEmpty()
         val digits = batteryDigits(state)
-        if (digits.isEmpty()) {
+        val showGlyph = owner.showChargeGlyph && state.charging
+        if (digits.isEmpty() && !showGlyph) {
             return
         }
-        val width = prepareBatteryDigits(digits)
+        val width = prepareBatteryDigits(digits, state)
+        val glyphHeight = chargeGlyphHeight(digits, state)
+        val readoutWidth = ChargeGlyphLayout.contentWidth(width, glyphHeight)
         // The metric cache retains only vertical bounds, so measure the actual
         // left/right glyph overhang at the exact fitted size before projecting.
-        this.owner.textPaint.numberBounds(digits, this.owner.numberBounds)
+        this.owner.textPaint.numberBounds(
+            if (digits.isEmpty() && showGlyph) "88" else digits, this.owner.numberBounds
+        )
         val data: Boolean = dataAvailable(
             state.dataEnabled, state.mobileKnown, state.simPresent,
             state.inService, state.airplane
@@ -335,13 +356,30 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             batteryBelowWanted(state.showWifi(), data),
             data, this.wifiProgress
         )
-        val left = (60.0f + batteryOffsetX(below) - DuoLayout.batteryReadoutWidth(width, state.charging) / 2.0f
-                + this.owner.textPaint.leftPadding())
+        val groupLeft = 60.0f + batteryOffsetX(below) - readoutWidth / 2.0f
+        val left = groupLeft + this.owner.textPaint.leftPadding()
         val baseline = batteryBaseline(below) + batteryOffsetY(below)
-        out.set(
+        if (digits.isNotEmpty()) out.set(
             left + this.owner.numberBounds.left, baseline + this.owner.numberBounds.top,
             left + this.owner.numberBounds.right, baseline + this.owner.numberBounds.bottom
         )
+        if (includeGlyph && glyphHeight > 0f) {
+            val glyphLeft = ChargeGlyphLayout.glyphLeft(groupLeft, width, glyphHeight)
+            val glyphTop = ChargeGlyphLayout.glyphTop(
+                baseline + this.owner.numberBounds.top, this.owner.numberBounds.height().toFloat(),
+                glyphHeight, Motion.mix(DuoLayout.batteryCentreY(), DuoLayout.batteryCentreY(true), below)
+                        + batteryOffsetY(below)
+            )
+            val glyphWidth = ChargeGlyphLayout.glyphWidth(glyphHeight)
+            if (out.isEmpty()) out.set(glyphLeft, glyphTop, glyphLeft + glyphWidth, glyphTop + glyphHeight)
+            else out.union(glyphLeft, glyphTop, glyphLeft + glyphWidth, glyphTop + glyphHeight)
+        }
+    }
+
+    private fun chargeGlyphHeight(digits: String, state: IconState): Float {
+        if (!ChargeBoltPolicy.showBolt(state.charging, owner.showChargeGlyph)) return 0f
+        owner.textPaint.numberBounds(if (digits.isEmpty()) "88" else digits, owner.numberBounds)
+        return owner.numberBounds.height().toFloat()
     }
 
     private fun batteryBaseline(belowProgress: Float): Float {
@@ -445,7 +483,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
 
         val technologyWidth = prepareTechnology(gapTechnology)
         val digits = batteryDigits(state)
-        val digitsWidth = prepareBatteryDigits(digits)
+        val digitsWidth = prepareBatteryDigits(digits, state)
         prepareRingGeometry(
             state,
             technologyWidth,
@@ -502,14 +540,10 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         val dotRadius = weight * 4.9f
         val dockedSignalWidth = ((DuoLayout.dotX(3, weight) + dotRadius)
                 - (DuoLayout.dotX(0, weight) - dotRadius))
-        val batteryContentWidth = DuoLayout.batteryReadoutWidth(
-            digitsWidth,
-            state.charging
-        ) + 9.0f
-        val topContentWidth = DuoLayout.batteryReadoutWidth(
-            digitsWidth,
-            state.charging
-        ) * (1.0f - batteryBelowProgress)
+        val glyphHeight = chargeGlyphHeight(batteryDigits(state), state)
+        val readoutWidth = ChargeGlyphLayout.contentWidth(digitsWidth, glyphHeight)
+        val batteryContentWidth = readoutWidth + 9.0f
+        val topContentWidth = readoutWidth * (1.0f - batteryBelowProgress)
         val normalBottomContentWidth = DuoLayout.bottomContentWidth(
             technologyWidth,
             dockedSignalWidth,
@@ -613,15 +647,31 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
     private fun topContentOutline(state: IconState, digitsWidth: Float, below: Float): FloatArray {
         owner.topContent.begin()
         val digits = batteryDigits(state)
+        val showGlyph = owner.showChargeGlyph && state.charging
+        val glyphHeight = chargeGlyphHeight(digits, state)
+        val readoutWidth = ChargeGlyphLayout.contentWidth(digitsWidth, glyphHeight)
+        owner.textPaint.numberBounds(if (digits.isEmpty() && showGlyph) "88" else digits, owner.numberBounds)
         val baseline = batteryBaseline(below) + batteryOffsetY(below)
         val reachesUpperHalf = baseline + owner.numberBounds.top - RingContentOutline.TOP_CLEARANCE <= owner.ring.centerY()
-        if (digits.isNotEmpty() && (below < .5f || reachesUpperHalf)) {
+        if ((digits.isNotEmpty() || glyphHeight > 0f) && (below < .5f || reachesUpperHalf)) {
             val savedAlign = owner.textPaint.textAlign
             try {
                 owner.textPaint.textAlign = android.graphics.Paint.Align.LEFT
-                val left = 60f + batteryOffsetX(below) - DuoLayout.batteryReadoutWidth(digitsWidth, state.charging) / 2f
-                owner.topContent.addText(digits, left + owner.textPaint.leftPadding(),
-                    baseline, owner.textPaint)
+                val groupLeft = 60f + batteryOffsetX(below) - readoutWidth / 2f
+                if (digits.isNotEmpty()) owner.topContent.addText(
+                    digits, groupLeft + owner.textPaint.leftPadding(), baseline, owner.textPaint
+                )
+                if (glyphHeight > 0f) {
+                    val glyphLeft = ChargeGlyphLayout.glyphLeft(groupLeft, digitsWidth, glyphHeight)
+                    val glyphTop = ChargeGlyphLayout.glyphTop(
+                        baseline + owner.numberBounds.top, owner.numberBounds.height().toFloat(),
+                        glyphHeight, baseline + (owner.numberBounds.top + owner.numberBounds.bottom) / 2f
+                    )
+                    val scale = glyphHeight / ChargeGlyphLayout.SVG_HEIGHT
+                    owner.topContent.addPath(
+                        ChargingBoltGlyph.path, ChargingBoltGlyph, glyphLeft, glyphTop, scale, scale
+                    )
+                }
             } finally {
                 owner.textPaint.textAlign = savedAlign
             }
@@ -704,7 +754,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             ""
         val technologyWidth = prepareTechnology(gapTechnology)
         val digits = batteryDigits(state)
-        val digitsWidth = prepareBatteryDigits(digits)
+        val digitsWidth = prepareBatteryDigits(digits, state)
         prepareRingGeometry(
             state,
             technologyWidth,

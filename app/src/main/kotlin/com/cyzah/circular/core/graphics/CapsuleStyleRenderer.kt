@@ -11,6 +11,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.CapsuleGeometry
 import com.cyzah.circular.core.graphics.geometry.CapsuleLayout
+import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.AppearanceScale
@@ -46,6 +47,8 @@ class CapsuleStyleRenderer {
         @JvmField var wifiWidth: Float = 0f
         @JvmField var digitSize: Float = 0f
         @JvmField var digitsWidth: Float = 0f
+        @JvmField var glyphHeight: Float = 0f
+        @JvmField var glyphWidth: Float = 0f
         @JvmField var contentWidth: Float = 0f
     }
 
@@ -83,7 +86,7 @@ class CapsuleStyleRenderer {
             ""
         else
             state.centreTechnology()
-        this.metrics.digits = (if (state.battery < 0)
+        this.metrics.digits = (if (!owner.showPercent || state.battery < 0)
             ""
         else
             com.cyzah.circular.core.graphics.IconPainter.Companion.NUMBERS[kotlin.math.min(100, state.battery)])!!
@@ -164,11 +167,20 @@ class CapsuleStyleRenderer {
                 0
             )
         }
+        val showGlyph = ChargeBoltPolicy.showBolt(state.charging, owner.showChargeGlyph)
+        this.metrics.glyphHeight = 0f
+        this.metrics.glyphWidth = 0f
+        if (showGlyph) {
+            owner.textPaint.numberBounds(if (this.metrics.digits.isEmpty()) "88" else this.metrics.digits, this.readoutInk)
+            this.metrics.glyphHeight = this.readoutInk.height().toFloat()
+            this.metrics.glyphWidth = ChargeGlyphLayout.glyphWidth(this.metrics.glyphHeight)
+        }
         owner.textPaint.setTextAlign(Align.LEFT)
+        val readoutWidth = ChargeGlyphLayout.contentWidth(
+            this.metrics.digitsWidth, this.metrics.glyphHeight
+        )
         this.metrics.contentWidth = CapsuleGeometry.contentWidth(
-            this.metrics.gap,
-            this.metrics.leftWidth,
-            this.metrics.digitsWidth
+            this.metrics.gap, this.metrics.leftWidth, readoutWidth
         )
     }
 
@@ -436,30 +448,54 @@ class CapsuleStyleRenderer {
         owner.applyContentCutouts(topOpening, centerOpening, bottomOpening)
     }
 
-    fun batteryReadoutBounds(owner: IconPainter, state: IconState, out: RectF) {
+    fun batteryReadoutBounds(owner: IconPainter, state: IconState, out: RectF, includeGlyph: Boolean = true) {
         out.setEmpty()
         measure(owner, state)
         prepareFrame(owner, state)
-        if (this.metrics.digits.isEmpty()) {
+        if (this.metrics.digits.isEmpty() && this.metrics.glyphHeight <= 0f) {
             return
         }
+        val digitsVisible = this.metrics.digits.isNotEmpty()
         owner.textPaint.setTextSize(this.metrics.digitSize)
-        owner.textPaint.numberBounds(this.metrics.digits, this.readoutInk)
+        owner.textPaint.numberBounds(if (digitsVisible) this.metrics.digits else "88", this.readoutInk)
         owner.textPaint.getFontMetrics(owner.textMetrics)
         val baseline = batteryDigitsBaseline(owner)
-        val left = (batteryDigitsCentreX() - this.metrics.digitsWidth / 2.0f
-                + owner.textPaint.leftPadding())
+        val digitLeft = batteryDigitsCentreX() - this.metrics.digitsWidth / 2.0f
+        val left = digitLeft + owner.textPaint.leftPadding()
         val originX = CapsuleLayout.originX(
             this.frame.width, this.frame.scale,
             owner.capsuleCentred, IconPainter.Companion.CAPSULE_SHIFT_X
         )
         val originY = 60.0f - this.frame.height * this.frame.scale / 2.0f
-        out.set(
+        if (digitsVisible) out.set(
             originX + (left + this.readoutInk.left) * this.frame.scale,
             originY + (baseline + this.readoutInk.top) * this.frame.scale,
             originX + (left + this.readoutInk.right) * this.frame.scale,
             originY + (baseline + this.readoutInk.bottom) * this.frame.scale
         )
+        if (includeGlyph && this.metrics.glyphHeight > 0f) {
+            val glyphLeft = ChargeGlyphLayout.glyphLeft(
+                digitLeft, this.metrics.digitsWidth, this.metrics.glyphHeight
+            )
+            val glyphTop = ChargeGlyphLayout.glyphTop(
+                baseline + this.readoutInk.top, this.readoutInk.height().toFloat(),
+                this.metrics.glyphHeight, this.frame.centreY
+            )
+            val glyphWidth = this.metrics.glyphWidth
+            if (out.isEmpty()) {
+                out.set(
+                    originX + glyphLeft * this.frame.scale, originY + glyphTop * this.frame.scale,
+                    originX + (glyphLeft + glyphWidth) * this.frame.scale,
+                    originY + (glyphTop + this.metrics.glyphHeight) * this.frame.scale
+                )
+            } else {
+                out.union(
+                    originX + glyphLeft * this.frame.scale, originY + glyphTop * this.frame.scale,
+                    originX + (glyphLeft + glyphWidth) * this.frame.scale,
+                    originY + (glyphTop + this.metrics.glyphHeight) * this.frame.scale
+                )
+            }
+        }
         out.offset(owner.contentX(1), owner.contentY(1))
     }
 
@@ -908,27 +944,43 @@ class CapsuleStyleRenderer {
         owner: IconPainter,
         tint: Int
     ) {
-        if (this.metrics.digits.isEmpty()) {
-            return
-        }
         val numberTint = StatusColors.batteryNumberTint(tint)
-        owner.textPaint.setTextSize(this.metrics.digitSize)
-        owner.textPaint.setColor(numberTint)
-        owner.textPaint.setAlpha(
-            DisplayPolicy.paintAlpha(
-                numberTint,
-                255,
-                owner.opacity
+        val digitsVisible = this.metrics.digits.isNotEmpty()
+        if (digitsVisible) {
+            owner.textPaint.setTextSize(this.metrics.digitSize)
+            owner.textPaint.setColor(numberTint)
+            owner.textPaint.setAlpha(
+                DisplayPolicy.paintAlpha(
+                    numberTint,
+                    255,
+                    owner.opacity
+                )
             )
-        )
-        owner.textPaint.setTextAlign(Align.CENTER)
-        owner.textPaint.getFontMetrics(owner.textMetrics)
-        canvas.drawText(
-            this.metrics.digits,
-            batteryDigitsCentreX(),
-            batteryDigitsBaseline(owner),
-            owner.textPaint
-        )
+            owner.textPaint.setTextAlign(Align.CENTER)
+            owner.textPaint.getFontMetrics(owner.textMetrics)
+            canvas.drawText(
+                this.metrics.digits,
+                batteryDigitsCentreX(),
+                batteryDigitsBaseline(owner),
+                owner.textPaint
+            )
+        }
+        if (this.metrics.glyphHeight > 0f) {
+            owner.textPaint.setTextSize(this.metrics.digitSize)
+            owner.textPaint.numberBounds(if (digitsVisible) this.metrics.digits else "88", this.readoutInk)
+            owner.textPaint.getFontMetrics(owner.textMetrics)
+            val baseline = batteryDigitsBaseline(owner)
+            val digitLeft = batteryDigitsCentreX() - this.metrics.digitsWidth / 2f
+            val glyphLeft = ChargeGlyphLayout.glyphLeft(
+                digitLeft, this.metrics.digitsWidth, this.metrics.glyphHeight
+            )
+            val glyphTop = ChargeGlyphLayout.glyphTop(
+                baseline + this.readoutInk.top, this.readoutInk.height().toFloat(),
+                this.metrics.glyphHeight, this.frame.centreY
+            )
+            owner.fill(numberTint, 255)
+            ChargingBoltGlyph.draw(canvas, glyphLeft, glyphTop, this.metrics.glyphHeight, owner.p)
+        }
     }
 
     private fun drawWifiContent(

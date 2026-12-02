@@ -2,7 +2,6 @@ package com.cyzah.circular.core.graphics;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import com.cyzah.circular.core.graphics.geometry.IconGeometry;
@@ -30,6 +29,10 @@ public final class LayeredContentGroupingTest {
                 LayeredContentGroupingTest::groupedBatteryNumbersKeepTheNeutralHostTint,
                 LayeredContentGroupingTest::capsuleBatteryNumbersKeepTheNeutralHostTint,
                 LayeredContentGroupingTest::duoBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::glyphBoundsStaySeparateFromDigitBounds,
+                LayeredContentGroupingTest::capsuleGlyphOnlyKeepsTheWifiGroupCentered,
+                LayeredContentGroupingTest::duoReadoutRefitsAfterGlyphOrPlacementChanges,
+                LayeredContentGroupingTest::chargeGlyphReadoutStaysInsideItsFittedSlot,
                 LayeredContentGroupingTest::duoDoesNotReopenTheTopAfterTheNumberMovesInside,
                 LayeredContentGroupingTest::duoKeepsTheShiftedReadoutOutlineAcrossTheMidpoint,
                 LayeredContentGroupingTest::capsuleKeepsItsOriginalTopOpening};
@@ -56,6 +59,100 @@ public final class LayeredContentGroupingTest {
 
     private static void duoBatteryNumbersKeepTheNeutralHostTint() throws Exception {
         batteryNumbersKeepTheNeutralHostTint(DualStyle.DUO);
+    }
+
+    private static void glyphBoundsStaySeparateFromDigitBounds() throws Exception {
+        for (DualStyle style : new DualStyle[] {DualStyle.CAPSULE, DualStyle.DUO}) {
+            IconPainter painter = numberPainter(style);
+            painter.setShowChargeGlyph(true);
+            IconState state = state();
+            state.battery = 88;
+            state.charging = true;
+
+            RectF digits = new RectF();
+            RectF readout = new RectF();
+            painter.batteryDigitsBounds(state, digits);
+            painter.batteryReadoutBounds(state, readout);
+            if (digits.isEmpty() || readout.isEmpty() || readout.width() <= digits.width()) {
+                throw new AssertionError(style + " must return digits-only bounds separately from the charge glyph: digits="
+                        + digits.width() + " readout=" + readout.width());
+            }
+
+            painter.setShowPercent(false);
+            painter.batteryDigitsBounds(state, digits);
+            painter.batteryReadoutBounds(state, readout);
+            if (!digits.isEmpty() || readout.isEmpty()) {
+                throw new AssertionError(style + " glyph-only readout must have no digits bounds");
+            }
+        }
+    }
+
+    private static void capsuleGlyphOnlyKeepsTheWifiGroupCentered() throws Exception {
+        IconPainter painter = numberPainter(DualStyle.CAPSULE);
+        painter.setCapsuleCentred(true);
+        painter.setShowPercent(false);
+        painter.setShowChargeGlyph(true);
+        painter.wifiScale = 1f;
+        IconState state = state();
+        state.battery = 88;
+        state.charging = true;
+        state.wifiKnown = state.wifiEnabled = state.wifiConnected = true;
+        RectF readout = new RectF();
+        painter.batteryReadoutBounds(state, readout);
+        CapsuleStyleRenderer renderer = (CapsuleStyleRenderer) field(painter, "capsuleRenderer");
+        float wifiLeft = renderer.textX(painter, state) - 20.8f * renderer.scale(painter);
+        close(60f, (wifiLeft + readout.right) / 2f, "Capsule Wi-Fi and glyph-only group center");
+    }
+
+    private static void duoReadoutRefitsAfterGlyphOrPlacementChanges() throws Exception {
+        for (int change = 0; change < 3; change++) {
+            for (boolean before : new boolean[] {false, true}) {
+                IconPainter warmed = numberPainter(DualStyle.DUO);
+                warmed.setBatteryText(160);
+                warmed.setShowChargeGlyph(change != 0 || before);
+                warmed.setSwapContents(change == 2 && before);
+                IconState state = state();
+                state.battery = 100;
+                state.charging = change != 1 || before;
+                RectF actual = new RectF();
+                warmed.batteryReadoutBounds(state, actual);
+
+                if (change == 0) warmed.setShowChargeGlyph(!before);
+                if (change == 1) state.charging = !before;
+                if (change == 2) warmed.setSwapContents(!before);
+                warmed.batteryReadoutBounds(state, actual);
+
+                IconPainter fresh = numberPainter(DualStyle.DUO);
+                fresh.setBatteryText(160);
+                fresh.setShowChargeGlyph(change != 0 || !before);
+                fresh.setSwapContents(change == 2 && !before);
+                RectF expected = new RectF();
+                fresh.batteryReadoutBounds(state, expected);
+                close(expected.width(), actual.width(), "DUO refitted readout width after change " + change);
+                close(expected.height(), actual.height(), "DUO refitted readout height after change " + change);
+            }
+        }
+    }
+
+    private static void chargeGlyphReadoutStaysInsideItsFittedSlot() throws Exception {
+        for (DualStyle style : new DualStyle[] {DualStyle.LAYERED, DualStyle.GROUPED, DualStyle.DUO}) {
+            for (boolean swapped : new boolean[] {false, true}) {
+                IconPainter painter = numberPainter(style);
+                painter.setBatteryText(160);
+                painter.setShowChargeGlyph(true);
+                painter.setSwapContents(swapped);
+                IconState state = state();
+                state.battery = 100;
+                state.charging = true;
+                RectF readout = new RectF();
+                painter.batteryReadoutBounds(state, readout);
+                float slotWidth = swapped ? 92f : 82f;
+                if (readout.width() > slotWidth + .001f) {
+                    throw new AssertionError(style + " charging readout exceeds its fitted slot: width="
+                            + readout.width() + " slot=" + slotWidth);
+                }
+            }
+        }
     }
 
     private static void duoDoesNotReopenTheTopAfterTheNumberMovesInside() throws Exception {
@@ -184,10 +281,6 @@ public final class LayeredContentGroupingTest {
         set(painter, "ring", new RectF(10, 8, 110, 108));
         set(painter, "contentOpeningReference", new RingGeometry());
         set(painter, "batteryRingGeometry", new RingGeometry());
-        Path bolt = new Path();
-        bolt.moveTo(8, 0);
-        bolt.lineTo(0, 13);
-        set(painter, "bolt", bolt);
         set(painter, "capsuleAspect", 2.7f);
         painter.setLowBatteryThreshold(20);
         painter.setStatusColors(0xff19cdaa, 0xffff2626, 0xffffa500, 0xff2f80ed);

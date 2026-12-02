@@ -3,12 +3,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Paint.Align
 import android.graphics.Paint.Join
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.ContentPositionGeometry
+import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
@@ -29,6 +29,7 @@ class IconPainter {
     private var headerWifiScale = 0f
     private var headerY = 0f
     @JvmField var showPercent: Boolean = false
+    @JvmField var showChargeGlyph: Boolean = false
     @JvmField var swapContents: Boolean = false
     /** 双卡时下面四个点分两组显示（左组 = 卡一、右组 = 卡二），组间距比组内间距稍大  */
     private var groupedDots = false
@@ -238,23 +239,30 @@ class IconPainter {
             }
         } else {
             val digits = if (showPercent && state.battery >= 0) NUMBERS[min(100, state.battery)] else ""
-            val charge = state.charging && ChargeBoltPolicy.showBolt(currentDualStyle())
+            val glyph = ChargeBoltPolicy.showBolt(state.charging, showChargeGlyph)
             val savedSize = textPaint.textSize
             val savedAlign = textPaint.textAlign
             try {
                 textPaint.textAlign = Align.LEFT
-                val width = prepareBatteryReadout(digits, charge)
-                val total = width + (if (charge) 15f else 0f) + (if (charge && width > 0f) 4f else 0f)
-                var left = 60f - total / 2f + contentX(0)
-                if (charge) {
-                    topContent.addPath(bolt, weight, left, 2.5f + contentY(0),
-                        strokeWidth = max(0f, 2f * (weight - 1f)))
-                    left += 15f + (if (width > 0f) 4f else 0f)
-                }
+                val width = prepareBatteryReadout(digits, glyph)
+                val glyphHeight = ChargeGlyphLayout.glyphHeight(textPaint, digits, glyph, numberBounds)
+                val total = ChargeGlyphLayout.totalReadoutWidth(width, glyphHeight, false)
+                val left = 60f - total / 2f + contentX(0)
                 if (width > 0f) {
                     textPaint.numberBounds(digits, numberBounds)
                     topContent.addText(digits, left + textPaint.leftPadding(),
                         batteryReadoutBaseline(state, numberBounds) + contentY(0), textPaint)
+                }
+                if (glyphHeight > 0f) {
+                    val digitTop = if (width > 0f) {
+                        textPaint.numberBounds(digits, numberBounds)
+                        batteryReadoutBaseline(state, numberBounds) + numberBounds.top
+                    } else {
+                        BatteryHeader.centreY(swapContents) - glyphHeight / 2f
+                    }
+                    ChargingBoltGlyph.addOutline(
+                        topContent, left, width, digitTop + contentY(0), glyphHeight
+                    )
                 }
             } finally {
                 textPaint.textSize = savedSize
@@ -370,7 +378,6 @@ class IconPainter {
     @JvmField val textMetrics: Paint.FontMetrics = Paint.FontMetrics()
     @JvmField val p: Paint = Paint(1)
     @JvmField val ring: RectF = RectF(10.0f, 8.0f, 110.0f, 108.0f)
-    @JvmField val bolt: Path = Path()
     @JvmField val batteryRingGeometry: RingGeometry = RingGeometry()
     /** 双卡「胶囊」样式开关  */
     @JvmField var capsuleDual: Boolean = false
@@ -381,13 +388,6 @@ class IconPainter {
     @JvmField var capsuleCentred: Boolean = false
     init {
         this.duoRenderer = DuoStyleRenderer(this, this.duoSignals)
-        this.bolt.moveTo(8.0f, 0.0f)
-        this.bolt.lineTo(0.0f, 13.0f)
-        this.bolt.lineTo(6.0f, 13.0f)
-        this.bolt.lineTo(3.0f, 23.0f)
-        this.bolt.lineTo(15.0f, 8.0f)
-        this.bolt.lineTo(8.0f, 8.0f)
-        this.bolt.close()
         this.textPaint.setTextSize(BatteryHeader.textSize(100))
         this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(100))
         this.networkPaint.setTextAlign(Align.CENTER)
@@ -493,18 +493,15 @@ class IconPainter {
             ""
         else
             com.cyzah.circular.core.graphics.IconPainter.Companion.NUMBERS[kotlin.math.min(100, iconState.battery)])!!
-        val showChargeBolt = iconState.charging
-                && ChargeBoltPolicy.showBolt(currentDualStyle())
-        val digitsWidth = prepareBatteryReadout(digits, showChargeBolt)
-        val boltWidth = if (showChargeBolt) 15.0f else 0.0f
-        val batteryContentWidth = (digitsWidth
-                + boltWidth
-                + (if (digitsWidth <= 0.0f || boltWidth <= 0.0f) 0.0f else 4.0f))
+        val showGlyph = ChargeBoltPolicy.showBolt(iconState.charging, showChargeGlyph)
+        val digitsWidth = prepareBatteryReadout(digits, showGlyph)
+        val glyphHeight = ChargeGlyphLayout.glyphHeight(textPaint, digits, showGlyph, numberBounds)
+        val batteryContentWidth = ChargeGlyphLayout.totalReadoutWidth(digitsWidth, glyphHeight, false)
         if (this.swapContents) {
             prepareNetworkHeader(iconState)
         }
         val topHalfAngle = RingGapPolicy.topHalfAngle(
-            !digits.isEmpty(), this.swapContents, batteryContentWidth, this.headerWidth
+            !digits.isEmpty() || glyphHeight > 0f, this.swapContents, batteryContentWidth, this.headerWidth
         )
         val bottomHalfAngle = if (iconState.dualSim())
             RingGapPolicy.lowerHalfAngle(currentDualStyle(), this.weight)
@@ -519,7 +516,7 @@ class IconPainter {
     fun batteryDigitsBounds(state: IconState?, out: RectF) {
         batteryReadoutBounds(state, out, false)
     }
-    private fun batteryReadoutBounds(state: IconState?, out: RectF, includeCharge: Boolean) {
+    private fun batteryReadoutBounds(state: IconState?, out: RectF, includeGlyph: Boolean) {
         out.setEmpty()
         if (state == null) {
             return
@@ -529,31 +526,23 @@ class IconPainter {
         try {
             this.textPaint.setTextAlign(Align.LEFT)
             if (this.capsuleDual) {
-                this.capsuleRenderer.batteryReadoutBounds(this, state, out)
+                this.capsuleRenderer.batteryReadoutBounds(this, state, out, includeGlyph)
                 return
             }
             if (state.dualSim() && this.duoRenderer.enabled()) {
-                this.duoRenderer.batteryReadoutBounds(state, out)
+                this.duoRenderer.batteryReadoutBounds(state, out, includeGlyph)
                 return
             }
             val digits: String =
                 (if (!this.showPercent || state.battery < 0) "" else com.cyzah.circular.core.graphics.IconPainter.Companion.NUMBERS[kotlin.math.min(
                     100, state.battery
                 )])!!
-            val charge = state.charging && ChargeBoltPolicy.showBolt(currentDualStyle())
-            val digitsWidth = prepareBatteryReadout(digits, charge)
-            val boltWidth = if (charge) 15.0f else 0.0f
-            val totalWidth = (digitsWidth + boltWidth
-                    + (if (digitsWidth > 0.0f && charge) 4.0f else 0.0f))
-            var left = 60.0f - totalWidth / 2.0f
-            if (charge) {
-                val top = if (this.swapContents) BatteryHeader.centreY(true) - 11.5f else 2.5f
-                val stroke = max(0.0f, this.weight - 1.0f)
-                if (includeCharge) out.set(
-                    left - stroke, top - stroke, left + 15.0f + stroke, top + 23.0f + stroke
-                )
-                left += boltWidth + (if (digitsWidth > 0.0f) 4.0f else 0.0f)
-            }
+            val glyph = ChargeBoltPolicy.showBolt(state.charging, showChargeGlyph)
+            val digitsWidth = prepareBatteryReadout(digits, glyph)
+            val glyphHeight = ChargeGlyphLayout.glyphHeight(textPaint, digits, glyph, numberBounds)
+            val totalWidth = ChargeGlyphLayout.totalReadoutWidth(digitsWidth, glyphHeight, false)
+            var left = ChargeGlyphLayout.groupLeft(60.0f, totalWidth)
+            val digitsLeft = left
             if (!digits.isEmpty() && digitsWidth > 0.0f) {
                 this.textPaint.numberBounds(digits, this.batteryReadoutInk)
                 left += this.textPaint.leftPadding()
@@ -561,6 +550,21 @@ class IconPainter {
                 out.union(
                     left + this.batteryReadoutInk.left, baseline + this.batteryReadoutInk.top, left + this.batteryReadoutInk.right, baseline + this.batteryReadoutInk.bottom
                 )
+            }
+            if (includeGlyph && glyphHeight > 0f) {
+                if (!digits.isEmpty() && digitsWidth > 0f) {
+                    this.textPaint.numberBounds(digits, this.batteryReadoutInk)
+                } else {
+                    this.textPaint.numberBounds("88", this.batteryReadoutInk)
+                }
+                val glyphWidth = ChargeGlyphLayout.glyphWidth(glyphHeight)
+                val glyphLeft = ChargeGlyphLayout.glyphLeft(digitsLeft, digitsWidth, glyphHeight)
+                val glyphTop = if (!digits.isEmpty() && digitsWidth > 0f) {
+                    batteryReadoutBaseline(state, this.batteryReadoutInk) + this.batteryReadoutInk.top
+                } else {
+                    BatteryHeader.centreY(this.swapContents) - glyphHeight / 2f
+                }
+                out.union(glyphLeft, glyphTop, glyphLeft + glyphWidth, glyphTop + glyphHeight)
             }
         } finally {
             this.textPaint.setTextSize(savedSize)
@@ -570,20 +574,24 @@ class IconPainter {
             }
         }
     }
-    private fun prepareBatteryReadout(digits: String, charge: Boolean): Float {
+    private fun prepareBatteryReadout(digits: String, glyph: Boolean = false): Float {
         this.textPaint.setTextSize(BatteryHeader.textSize(this.percentScale))
         var width = this.textPaint.measureNumber(digits)
-        val boltWidth = if (charge) 15.0f else 0.0f
-        val available = (BatteryHeader.readoutWidth(this.swapContents)
-                - boltWidth - (if (charge) 4.0f else 0.0f))
-        this.textPaint.numberBounds(digits, this.numberBounds)
-        val fit = BatteryHeader.fit(width, this.numberBounds.height().toFloat(), available, 44.0f)
+        val measuredDigits = if (digits.isEmpty() && glyph) "88" else digits
+        this.textPaint.numberBounds(measuredDigits, this.numberBounds)
+        val glyphHeight = if (glyph) this.numberBounds.height().toFloat() else 0f
+        val readoutWidth = ChargeGlyphLayout.totalReadoutWidth(width, glyphHeight, false)
+        val digitGap = if (width > 0f && glyphHeight > 0f) ChargeGlyphLayout.DIGIT_GAP else 0f
+        val fit = BatteryHeader.fit(readoutWidth - digitGap, this.numberBounds.height().toFloat(),
+            BatteryHeader.readoutWidth(this.swapContents) - digitGap, 44.0f)
         if (fit < 1.0f) {
             this.textPaint.setTextSize(this.textPaint.getTextSize() * fit)
             width = this.textPaint.measureNumber(digits)
+            this.textPaint.numberBounds(measuredDigits, this.numberBounds)
         }
         return width
     }
+
     private fun batteryReadoutBaseline(state: IconState, bounds: Rect): Float {
         val sink = ((if (state.dualSim() && !this.groupedDots) 0.0f else 2.0f)
                 + (if (this.swapContents) 1.0f else 0.0f))
@@ -623,6 +631,9 @@ class IconPainter {
     }
     fun setShowPercent(z: Boolean) {
         this.showPercent = z
+    }
+    fun setShowChargeGlyph(enabled: Boolean) {
+        showChargeGlyph = enabled
     }
     fun setBatteryText(i: Int) {
         this.percentScale = BatteryHeader.scale(i)
@@ -711,19 +722,18 @@ class IconPainter {
         val f3: Float
         var canvas2: Canvas
         var i4: Int
-        var f4: Float
         val str: String =
             (if (!this.showPercent || iconState.battery < 0) "" else com.cyzah.circular.core.graphics.IconPainter.Companion.NUMBERS[kotlin.math.min(
                 100, iconState.battery
             )])!!
-        val showChargeBolt = iconState.charging && ChargeBoltPolicy.showBolt(currentDualStyle())
-        val fMeasureText = prepareBatteryReadout(str, showChargeBolt)
-        val f5 = (if (showChargeBolt) 15 else 0).toFloat()
-        val f7 = fMeasureText + f5 + (if (fMeasureText <= 0.0f || f5 <= 0.0f) 0 else 4)
+        val showGlyph = ChargeBoltPolicy.showBolt(iconState.charging, showChargeGlyph)
+        val fMeasureText = prepareBatteryReadout(str, showGlyph)
+        val glyphHeight = ChargeGlyphLayout.glyphHeight(textPaint, str, showGlyph, numberBounds)
+        val f7 = ChargeGlyphLayout.totalReadoutWidth(fMeasureText, glyphHeight, false)
         if (this.swapContents) {
             prepareNetworkHeader(iconState)
         }
-        val batteryNumberVisible = !str.isEmpty()
+        val batteryNumberVisible = !str.isEmpty() || glyphHeight > 0f
         val topHalfAngle = RingGapPolicy.topHalfAngle(
             batteryNumberVisible, this.swapContents, f7, this.headerWidth
         )
@@ -742,7 +752,6 @@ class IconPainter {
         }
         canvas2 = canvas
         i4 = 255
-        f4 = 2.0f
         if (BatteryTransferPolicy.drawsBatteryRing(mask)) {
             if (hasContentOffsets() || batteryRingGeometry.hasTopContentOutline()) {
                 drawPositionedRing(canvas, iconState, i2, i)
@@ -764,19 +773,16 @@ class IconPainter {
                 if (iconState.battery <= 0) {
                     canvas2 = canvas
                     i4 = 255
-                    f4 = 2.0f
                 } else {
                     val fMin = (totalSweep * min(100, iconState.battery)) / 100.0f
                     stroke(i2, 255, f)
                     val rectF2 = this.ring
                     if (closedAtTop) {
                         i4 = 255
-                        f4 = 2.0f
                         canvas2 = canvas
                         canvas2.drawArc(rectF2, fArcStart, fMin, false, this.p)
                     } else {
                         i4 = 255
-                        f4 = 2.0f
                         val f11 = f3
                         canvas.drawArc(rectF2, fArcStart, min(f3, fMin), false, this.p)
                         if (fMin > f11) {
@@ -793,17 +799,10 @@ class IconPainter {
         try {
             canvas2.translate(contentX(if (this.swapContents) 1 else 0), contentY(if (this.swapContents) 1 else 0))
             // 水平居中：数字与充电闪电一起算（整块居中）
-            var f12 = 60.0f - (f7 / f4)
-            if (showChargeBolt) {
-                val iSave = canvas2.save()
-                canvas2.translate(f12, if (this.swapContents) BatteryHeader.centreY(true) - 11.5f else 2.5f)
-                symbol(i3, i4, f4)
-                canvas2.drawPath(this.bolt, this.p)
-                canvas2.restoreToCount(iSave)
-                f12 += f5 + (if (fMeasureText > 0.0f) 4 else 0)
-            }
+            val f12 = ChargeGlyphLayout.groupLeft(60.0f, f7)
+            val numberTint = StatusColors.batteryNumberTint(i)
+            var digitTop = BatteryHeader.centreY(this.swapContents) - glyphHeight / 2f
             if (fMeasureText > 0.0f) {
-                val numberTint = StatusColors.batteryNumberTint(i)
                 this.textPaint.setColor(numberTint)
                 this.textPaint.setAlpha(
                     DisplayPolicy.paintAlpha(
@@ -811,9 +810,16 @@ class IconPainter {
                     )
                 )
                 this.textPaint.numberBounds(str, this.numberBounds)
+                val baseline = batteryReadoutBaseline(iconState, this.numberBounds)
+                digitTop = baseline + this.numberBounds.top
                 canvas2.drawText(
-                    str, f12 + this.textPaint.leftPadding(), batteryReadoutBaseline(iconState, this.numberBounds), this.textPaint
+                    str, f12 + this.textPaint.leftPadding(), baseline, this.textPaint
                 )
+            }
+            if (glyphHeight > 0f) {
+                val glyphLeft = ChargeGlyphLayout.glyphLeft(f12, fMeasureText, glyphHeight)
+                fill(numberTint, 255)
+                ChargingBoltGlyph.draw(canvas2, glyphLeft, digitTop, glyphHeight, p)
             }
         } finally {
             canvas2.restoreToCount(contentSave)
@@ -843,14 +849,6 @@ class IconPainter {
         this.p.setColor(i)
         this.p.setAlpha(DisplayPolicy.paintAlpha(i, i2, this.opacity))
         this.p.setStyle(Paint.Style.FILL)
-    }
-    fun symbol(i: Int, i2: Int, f: Float) {
-        fill(i, i2)
-        if (this.weight > 1.0f) {
-            this.p.setStyle(Paint.Style.FILL_AND_STROKE)
-            this.p.setStrokeWidth(f * (this.weight - 1.0f))
-            this.p.setStrokeJoin(Join.ROUND)
-        }
     }
     fun draw(
         canvas: Canvas, f: Float, f2: Float, f3: Float, iconState: IconState, i: Int, z: Boolean

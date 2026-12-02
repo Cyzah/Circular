@@ -11,7 +11,7 @@ enum class DualStyle {
     }
 
     fun allowsShowPercent(): Boolean {
-        return this != DualStyle.CAPSULE
+        return true
     }
 
     companion object {

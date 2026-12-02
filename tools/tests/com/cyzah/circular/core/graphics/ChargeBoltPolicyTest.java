@@ -1,15 +1,12 @@
 package com.cyzah.circular.core.graphics;
-import com.cyzah.circular.domain.settings.DualStyle;
-
 public final class ChargeBoltPolicyTest {
     private ChargeBoltPolicyTest() {
     }
 
     public static void main(String[] args) {
-        assertFalse(ChargeBoltPolicy.showBolt(DualStyle.LAYERED), "layered style hides the charging bolt");
-        assertFalse(ChargeBoltPolicy.showBolt(DualStyle.GROUPED), "grouped style hides the charging bolt");
-        assertFalse(ChargeBoltPolicy.showBolt(DualStyle.DUO), "DUO hides the charging bolt");
-        assertTrue(ChargeBoltPolicy.showBolt(DualStyle.CAPSULE), "capsule keeps the charging bolt");
+        assertFalse(ChargeBoltPolicy.showBolt(false, true), "uncharged batteries hide the bolt");
+        assertFalse(ChargeBoltPolicy.showBolt(true, false), "the disabled setting hides the bolt");
+        assertTrue(ChargeBoltPolicy.showBolt(true, true), "charging and the enabled setting show the bolt");
         System.out.println("ChargeBoltPolicyTest passed");
     }
 

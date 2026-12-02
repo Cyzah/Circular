@@ -28,7 +28,7 @@ public final class DualStyleTest {
     }
 
     private static void capsuleHidesCapsuleSpecificControls() {
-        assertTrue(!DualStyle.CAPSULE.allowsShowPercent(), "capsule hides the percent visibility setting");
+        assertTrue(DualStyle.CAPSULE.allowsShowPercent(), "capsule exposes the percent visibility setting");
         assertTrue(!DualStyle.CAPSULE.allowsSwapContents(), "capsule hides swap contents");
         assertTrue(DualStyle.DUO.allowsShowPercent(), "DUO keeps the percent visibility setting");
         assertTrue(DualStyle.DUO.allowsSwapContents() == false, "DUO hides swap contents");

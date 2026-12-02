@@ -93,6 +93,7 @@ object SettingsRowSerializer {
         row.put(SettingsSchema.STATUS_FONT_SOURCE, StatusFontSelection.decode(
             prefs.getString(SettingsSchema.STATUS_FONT_SOURCE, null)
         ).encode())
+        row.put(SettingsSchema.SHOW_CHARGE_GLYPH, if (prefs.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false)) 1 else 0)
         return row.build()
     }
 

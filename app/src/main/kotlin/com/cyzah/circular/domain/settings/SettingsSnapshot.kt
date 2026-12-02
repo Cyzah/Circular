@@ -33,7 +33,8 @@ class SettingsSnapshot private constructor(
     private val technologyText: String,
     private val batteryNumberPlacement: BatteryNumberPlacement,
     private val contentOffsets: ContentOffsets,
-    private val statusFont: StatusFontSelection
+    private val statusFont: StatusFontSelection,
+    private val showChargeGlyph: Boolean
 ) {
     fun mode(): Int {
         return mode
@@ -43,7 +44,7 @@ class SettingsSnapshot private constructor(
     fun sameAppearanceAs(other: SettingsSnapshot?): Boolean {
         return other != null && mode == other.mode && size == other.size && batterySize == other.batterySize && coloured == other.coloured && weight == other.weight && wifiWeight == other.wifiWeight && technologyWeight == other.technologyWeight && wifiScale == other.wifiScale && technologyScale == other.technologyScale && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && keepMergedShade == other.keepMergedShade && stackedShade == other.stackedShade && groupedDots == other.groupedDots && capsuleDual == other.capsuleDual && duoDual == other.duoDual && chargeColor == other.chargeColor && lowColor == other.lowColor && saverColor == other.saverColor && performanceColor == other.performanceColor && lowBatteryThreshold == other.lowBatteryThreshold && showPercent == other.showPercent && lockscreen == other.lockscreen && aod == other.aod && technologyText == other.technologyText
                 && batteryNumberPlacement == other.batteryNumberPlacement && contentOffsets.equals(other.contentOffsets)
-                && statusFont == other.statusFont
+                && statusFont == other.statusFont && showChargeGlyph == other.showChargeGlyph
     }
 
     fun size(): Int {
@@ -137,6 +138,8 @@ class SettingsSnapshot private constructor(
     fun showPercent(): Boolean {
         return showPercent
     }
+
+    fun showChargeGlyph(): Boolean = showChargeGlyph
 
     fun lockscreen(): Boolean {
         return lockscreen
@@ -333,7 +336,8 @@ class SettingsSnapshot private constructor(
                     )
                 ),
                 SettingsRowSerializer.contentOffsets(values),
-                StatusFontSelection.decode(values.getString(SettingsSchema.STATUS_FONT_SOURCE, null))
+                StatusFontSelection.decode(values.getString(SettingsSchema.STATUS_FONT_SOURCE, null)),
+                values.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false)
             )
         }
 

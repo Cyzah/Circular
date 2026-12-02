@@ -17,6 +17,7 @@ object PainterConfigurator {
         )
         painter.setLowBatteryThreshold(settings.lowBatteryThreshold())
         painter.setShowPercent(settings.showPercent())
+        painter.setShowChargeGlyph(settings.showChargeGlyph())
         painter.setBatteryText(settings.percentScale())
         painter.setBatteryWeightPercent(settings.percentWeight())
         painter.setSwapContents(settings.swapContents())

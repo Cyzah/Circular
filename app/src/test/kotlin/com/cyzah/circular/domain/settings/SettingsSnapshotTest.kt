@@ -34,10 +34,22 @@ class SettingsSnapshotTest {
         Assert.assertEquals(100, snapshot.weight().toLong())
         Assert.assertTrue(snapshot.coloured())
         Assert.assertFalse(snapshot.showPercent())
+        Assert.assertFalse(snapshot.showChargeGlyph())
         Assert.assertEquals(
             BatteryNumberPlacement.OUTSIDE,
             snapshot.batteryNumberPlacement()
         )
+    }
+
+    @Test
+    fun chargeGlyphPreferenceDefaultsOffAndInvalidatesAppearanceWhenEnabled() {
+        val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
+        val disabled = SettingsSnapshot.from(MapValues(values))
+        values["show_charge_glyph"] = true
+        val enabled = SettingsSnapshot.from(MapValues(values))
+
+        Assert.assertTrue(enabled.showChargeGlyph())
+        Assert.assertFalse(disabled.sameAppearanceAs(enabled))
     }
 
     @Test

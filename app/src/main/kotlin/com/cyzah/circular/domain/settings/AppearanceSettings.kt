@@ -144,6 +144,10 @@ class AppearanceSettings private constructor(
         return snapshot.showPercent()
     }
 
+    fun showChargeGlyph(): Boolean {
+        return snapshot.showChargeGlyph()
+    }
+
     fun contentOffsets(): ContentOffsets {
         // Expanded native slots retain their solved geometry independently of merged offsets.
         return if (controlCenterProfile == null) snapshot.contentOffsets() else ContentOffsets.DEFAULT

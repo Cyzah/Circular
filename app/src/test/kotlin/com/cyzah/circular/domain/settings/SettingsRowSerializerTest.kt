@@ -14,7 +14,7 @@ class SettingsRowSerializerTest {
                 0, 24, 1, 120, 1, 1, "", 20, 0, 100, 120, 130, 0, 100,
                 -0xff6000, -0xd9da, -0x5b00, -0xd07f13, 130, 0, 100, 100,
                 120, 100, 100, 100, 0, 1, 0, 0, 0, "", 2, "", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default"
+                0, 0, 0, 0, 0, 0, "default", 0
             ), SettingsRowSerializer.create(MapValues(HashMap<String?, Any?>()))
         )
     }
@@ -30,7 +30,7 @@ class SettingsRowSerializerTest {
                 -0xddccbc, -0xaa9989, -0x776656, -0x443323, 180, 1, 145, 125,
                 162, 115, 95, 135, 1, 0, 1, 0, 0, "LTE=4G;5G=5G+", 1,
                 "v1|27|100|95|110|95|110|1|100|140|0", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default"
+                0, 0, 0, 0, 0, 0, "default", 1
             ), row
         )
     }
@@ -82,6 +82,7 @@ class SettingsRowSerializerTest {
         Assert.assertEquals(-0x443323, snapshot.performanceColor().toLong())
         Assert.assertEquals(31, snapshot.lowBatteryThreshold().toLong())
         Assert.assertTrue(snapshot.showPercent())
+        Assert.assertTrue(snapshot.showChargeGlyph())
         Assert.assertFalse(snapshot.lockscreen())
         Assert.assertFalse(snapshot.aod())
         Assert.assertEquals("request-37", snapshot.diagnosticRequest())
@@ -239,6 +240,7 @@ class SettingsRowSerializerTest {
             values.put("performance_color", 0x44BBCCDD)
             values.put("low_battery_threshold", 31)
             values.put("show_percent", true)
+            values.put("show_charge_glyph", true)
             values.put("lockscreen", false)
             values.put("aod", false)
             values.put("diagnostic_request", "request-37")
