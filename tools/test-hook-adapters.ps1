@@ -43,6 +43,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Hook adapter behavior checks failed." }
     & java -cp $classpath com.cyzah.circular.hook.runtime.AlignmentControllerTest
     if ($LASTEXITCODE -ne 0) { throw "Alignment adapter behavior checks failed." }
+    # Isolate row-capture platform fixtures from the other real-adapter suites.
+    $rowFixtures = Join-Path $buildDir 'row-reservation'
+    [void][IO.Directory]::CreateDirectory($rowFixtures)
+    $rowSources = @(Get-ChildItem (Join-Path $PSScriptRoot 'tests/row-reservation-fixtures') -Recurse -Filter '*.java' |
+        Select-Object -ExpandProperty FullName)
+    $rowSources += (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/hook/runtime/ControlCenterRowReservationTest.java')
+    & javac --release 17 -encoding UTF-8 -cp $classpath -d $rowFixtures @rowSources
+    if ($LASTEXITCODE -ne 0) { throw 'Row reservation fixture compilation failed.' }
+    & java -cp "$rowFixtures;$classpath" com.cyzah.circular.hook.runtime.ControlCenterRowReservationTest
+    if ($LASTEXITCODE -ne 0) { throw 'Row reservation adapter behavior checks failed.' }
 } finally {
     foreach ($key in $environmentBefore.Keys) {
         if ($null -eq $environmentBefore[$key]) {

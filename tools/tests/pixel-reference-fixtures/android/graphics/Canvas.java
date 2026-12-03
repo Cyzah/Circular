@@ -7,6 +7,7 @@ public final class Canvas {
     public final java.util.List<float[]> circles = new java.util.ArrayList<>();
     public final java.util.List<float[]> pathCenters = new java.util.ArrayList<>();
     public final java.util.List<float[]> roundRects = new java.util.ArrayList<>();
+    public final java.util.List<Integer> roundRectAlphas = new java.util.ArrayList<>();
     public final java.util.List<Integer> textColors = new java.util.ArrayList<>();
     public final java.util.List<Integer> textAlphas = new java.util.ArrayList<>();
     public int save() { return saves++; }
@@ -18,6 +19,7 @@ public final class Canvas {
     }
     public void drawRoundRect(RectF bounds, float rx, float ry, Paint paint) {
         roundRects.add(new float[] {bounds.left, bounds.top, bounds.right, bounds.bottom});
+        roundRectAlphas.add(paint.getAlpha());
     }
     public void drawPath(Path path, Paint paint) {
         float x = 0, y = 0;

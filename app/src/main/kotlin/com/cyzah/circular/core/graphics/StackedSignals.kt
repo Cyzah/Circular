@@ -50,6 +50,7 @@ class StackedSignals {
 
         /** 形变过程中要并到同组前一个元素上并淡出的元素（下标 0..7）  */
         @JvmField val mergeFade: BooleanArray = BooleanArray(ELEMENTS)
+        @JvmField var preserveRetainedDots: Boolean = false
         @JvmField var hasBatteryObstacle: Boolean = false
         @JvmField var smoothBatteryAvoidance: Boolean = false
         @JvmField var batteryLeft: Float = 0f
@@ -199,7 +200,9 @@ class StackedSignals {
                 val fTargetRadius = target.radius[iElement]
                 val localTrim = SignalMotionPolicy.dotTrim(i, trim)
                 val localXTrim = SignalMotionPolicy.dotTrim(i, xTrim)
-                var fX = SignalMotionPolicy.coordinate(
+                val retainedDot = target.preserveRetainedDots && !target.mergeFade[iElement]
+                // Capsule dots keep their own endpoints instead of packing into one row anchor.
+                var fX = if (retainedDot) Motion.mix(fSrcX, target.x[iElement], xMove) else SignalMotionPolicy.coordinate(
                     fSrcX,
                     sourceAnchorX,
                     target.rowAnchorX[row],
@@ -208,7 +211,7 @@ class StackedSignals {
                     xMove,
                     xRowTravel
                 )
-                val fY = SignalMotionPolicy.coordinate(
+                val fY = if (retainedDot) Motion.mix(fSrcY, target.y[iElement], move) else SignalMotionPolicy.coordinate(
                     fSrcY,
                     sourceAnchorY,
                     target.rowAnchorY[row],
@@ -217,11 +220,10 @@ class StackedSignals {
                     move,
                     barTravel
                 )
-                val localScale = SignalMotionPolicy.dotScale(
-                    i,
-                    localTrim,
-                    rowTravel
-                )
+                val localScale = if (retainedDot)
+                    1.0f
+                else
+                    SignalMotionPolicy.dotScale(i, localTrim, rowTravel)
                 val targetDiameter = fTargetRadius * 2.0f
                 val targetWidth = if (target.width[iElement] > 0.0f) target.width[iElement] else targetDiameter
                 val targetHeight = if (target.height[iElement] > 0.0f) target.height[iElement] else targetDiameter
