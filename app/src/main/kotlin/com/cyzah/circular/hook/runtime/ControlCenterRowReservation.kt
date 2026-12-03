@@ -180,8 +180,16 @@ object ControlCenterRowReservation {
         if (session.from != 5 || !session.module.stackedOn()) {
             return
         }
+        val primary = session.module.preferredAttachedControlCenterHost()
+        val sourceWidth = if (primary != null && primary.from == 6)
+            primary.controlCenterRow.measuredHostWidthPx() else 0
+        // Both layouts must commit before combining screen positions and measured row width.
+        // Pending frames still reach sample below so closing direction is retained.
         val ready = session.battery.isAttachedToWindow() && session.hasBatteryWidthMeasureSpec
                 && session.battery.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL && !session.host.isLayoutRequested() && !session.battery.isLayoutRequested()
+                && primary != null && primary.from == 6 && sourceWidth > 0
+                && primary.controlCenterRow.currentSnapshot().valid()
+                && !primary.host.isLayoutRequested() && !primary.battery.isLayoutRequested()
         if (!session.expandedNeighbourCapture.sample(
                 session.module.control,
                 session.module.morphValue(), ready
@@ -204,10 +212,7 @@ object ControlCenterRowReservation {
             )
         }
         session.expandedNeighbourBoundary = session.nativeRowMotion.rawTargetBatteryLeft(session)
-        val primary = session.module.preferredAttachedControlCenterHost()
-        session.expandedRowBoundary = if (primary != null && primary.from == 6)
-            session.nativeRowMotion.rawSourceBoundary(primary, primary.controlCenterRow.measuredHostWidthPx())
-        else Float.NaN
+        session.expandedRowBoundary = session.nativeRowMotion.rawSourceBoundary(primary, sourceWidth)
         session.expandedNeighbourSettings = session.module.controlCenterSettings()
         session.expandedNeighbourRtl = session.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
         session.expandedNeighbourConfiguration = session.battery.getResources()

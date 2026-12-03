@@ -4,8 +4,10 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph;
 import com.cyzah.circular.core.graphics.geometry.IconGeometry;
 import com.cyzah.circular.core.graphics.geometry.RingGeometry;
+import com.cyzah.circular.core.graphics.geometry.StackedOverlayLayout;
 import com.cyzah.circular.core.network.IconState;
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement;
 import com.cyzah.circular.domain.settings.ContentOffsets;
@@ -35,7 +37,8 @@ public final class LayeredContentGroupingTest {
                 LayeredContentGroupingTest::chargeGlyphReadoutStaysInsideItsFittedSlot,
                 LayeredContentGroupingTest::duoDoesNotReopenTheTopAfterTheNumberMovesInside,
                 LayeredContentGroupingTest::duoKeepsTheShiftedReadoutOutlineAcrossTheMidpoint,
-                LayeredContentGroupingTest::capsuleKeepsItsOriginalTopOpening};
+                LayeredContentGroupingTest::capsuleKeepsItsOriginalTopOpening,
+                LayeredContentGroupingTest::capsuleSplitKeepsItsSixRetainedDotsVisible};
         int failures = 0;
         for (Check check : checks) {
             try { check.run(); }
@@ -235,6 +238,85 @@ public final class LayeredContentGroupingTest {
                 }
             }
         }
+        }
+    }
+
+    private static void capsuleSplitKeepsItsSixRetainedDotsVisible() throws Exception {
+        for (boolean rtl : new boolean[] {false, true}) {
+            IconPainter painter = numberPainter(DualStyle.CAPSULE);
+            IconState state = state();
+            state.battery = 88;
+            float radius = painter.capsuleDotRadius(state) * UNIT;
+            state.mobileLevel = 2;
+            state.secondaryLevel = 3;
+            StackedSignals signals = (StackedSignals) UNSAFE.allocateInstance(StackedSignals.class);
+            set(signals, "barPaint", new Paint());
+            set(signals, "rect", new RectF());
+            StackedOverlayRenderer overlay = new StackedOverlayRenderer();
+            overlay.setLabelsEnabled(false);
+            StackedSignals.Target target = new StackedSignals.Target();
+            for (int frame = 0; frame <= 100; frame++) {
+                float progress = frame / 100f;
+                float horizontal = StackedOverlayLayout.signalXProgress(progress, BatteryNumberPlacement.INSIDE);
+                overlay.frame(100, 220, 75, progress, horizontal, 20, 30, UNIT, UNIT, 1,
+                        progress, 0, radius, -1, 100, rtl, false, true,
+                        DualStyle.CAPSULE, BatteryNumberPlacement.INSIDE);
+                Canvas canvas = new Canvas();
+                overlay.draw(canvas, painter, painter, signals, target, state, null, null);
+                if (frame == 1) {
+                    ((CapsuleStyleRenderer) field(painter, "capsuleRenderer")).updateRingGeometry(painter, state);
+                    OpeningBatteryMorph opening = new OpeningBatteryMorph();
+                    opening.update(painter.batteryRingGeometry, 20, 30, UNIT, UNIT, 110, 61, 42, 20, progress);
+                    if (!opening.valid) throw new AssertionError("Invalid capsule opening fixture");
+                    overlay.setBatteryObstacle(new RectF(opening.left, opening.top, opening.right, opening.bottom),
+                            new RectF(18, 28, 22, 32));
+                    overlay.setOpeningBatteryObstacle(opening, new RectF(110, 61, 152, 81));
+                    Canvas routed = new Canvas();
+                    overlay.draw(routed, painter, painter, signals, target, state, null, null);
+                    overlay.clearBatteryObstacle();
+                    for (int row = 0; row < 2; row++) {
+                        for (int dot = 0; dot < 3; dot++) {
+                            float[] expected = canvas.roundRects.get(row * 4 + dot);
+                            float[] actual = routed.roundRects.get(row * 4 + dot);
+                            for (int edge = 0; edge < 4; edge++) {
+                                close(expected[edge], actual[edge], "Capsule opening displaced an initial dot");
+                            }
+                        }
+                    }
+                }
+                for (int row = 0; row < 2; row++) {
+                    if (progress == 0 && canvas.roundRectAlphas.get(row * 4 + 3) != 0) {
+                        throw new AssertionError("Capsule duplicated fourth dot must stay hidden");
+                    }
+                    for (int dot = 0; dot < 3; dot++) {
+                        float[] bounds = canvas.roundRects.get(row * 4 + dot);
+                        if (progress == 0) {
+                            int endpointDot = rtl ? 2 - dot : dot;
+                            close(20 + painter.capsuleDotX(state, row, endpointDot) * UNIT,
+                                    (bounds[0] + bounds[2]) / 2, "Capsule initial dot X");
+                            close(30 + painter.capsuleDotY(state, row) * UNIT,
+                                    (bounds[1] + bounds[3]) / 2, "Capsule initial dot Y");
+                            close(radius * 2, bounds[2] - bounds[0], "Capsule initial dot diameter");
+                            int bars = row == 0 ? state.card1Bars() : state.card2Bars();
+                            close(CapsuleStyleRenderer.dotFill(bars, endpointDot),
+                                    canvas.roundRectAlphas.get(row * 4 + dot), "Capsule initial dot alpha");
+                        }
+                        float minimumWidth = Math.min(radius * 2, 2.6f * 13 / 12);
+                        if (bounds[2] - bounds[0] < minimumWidth - .001f
+                                || bounds[3] <= bounds[1]) {
+                            throw new AssertionError("Capsule retained dot shrank away: progress=" + progress
+                                    + " row=" + row + " dot=" + dot + " rtl=" + rtl);
+                        }
+                        if (dot > 0) {
+                            float[] before = canvas.roundRects.get(row * 4 + dot - 1);
+                            if (Math.abs((bounds[0] + bounds[2] - before[0] - before[2]) / 2) < 1f) {
+                                throw new AssertionError("Capsule retained dots merged at progress=" + progress
+                                        + " row=" + row + " dot=" + dot + " rtl=" + rtl);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

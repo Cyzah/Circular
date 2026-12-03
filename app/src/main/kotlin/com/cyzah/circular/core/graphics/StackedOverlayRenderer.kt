@@ -247,6 +247,8 @@ class StackedOverlayRenderer {
         val radius = IconGeometry.dotRadius(ringWeightPercent) * unit
         target.width.fill(0.0f)
         target.height.fill(0.0f)
+        // Capsule rows keep three real dots; only their duplicated fourth slot merges away.
+        target.preserveRetainedDots = dual && dualStyle == DualStyle.CAPSULE
         val secondaryAlpha = IconGeometry.innerDotAlpha(signalMotion)
         val span = 4.0f / 3.0f
         target.centreRow = -1
@@ -301,7 +303,8 @@ class StackedOverlayRenderer {
                     target.mergeFade[element] = false
                     continue
                 }
-                val dot = min(slot, IconPainter.Companion.CAPSULE_DOTS - 1)
+                val retainedSlot = min(slot, IconPainter.Companion.CAPSULE_DOTS - 1)
+                val dot = if (rtl) IconPainter.Companion.CAPSULE_DOTS - 1 - retainedSlot else retainedSlot
                 val capsuleRow = if (dual) row else 1
                 target.x[element] = (trinityLeft
                         + (endpointPainter.capsuleDotX(state, capsuleRow, dot)
@@ -462,8 +465,11 @@ class StackedOverlayRenderer {
         target.hasBatteryObstacle = !this.batteryObstacle.isEmpty()
         // DUO's upper row crosses the battery bounds, so its side route must ease in and out.
         target.smoothBatteryAvoidance = dual && dualStyle == DualStyle.DUO
+        // A capsule's hollow interior is not an obstacle for its initial signal dots.
         target.openingBattery =
-            if (target.smoothBatteryAvoidance && this.openingObstacle != null && this.openingObstacle!!.valid) this.openingObstacle else null
+            if (dual && (dualStyle == DualStyle.DUO || dualStyle == DualStyle.CAPSULE)
+                && this.openingObstacle != null && this.openingObstacle!!.valid
+            ) this.openingObstacle else null
         target.solidBatteryLeft = this.openingSolidBounds.left
         target.solidBatteryTop = this.openingSolidBounds.top
         target.solidBatteryRight = this.openingSolidBounds.right
