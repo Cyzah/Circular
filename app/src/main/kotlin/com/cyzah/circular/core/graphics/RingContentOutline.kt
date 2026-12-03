@@ -300,7 +300,7 @@ class RingContentOutline {
     }
 
     companion object {
-        const val TOP_CLEARANCE = 8f
+        const val TOP_CLEARANCE = 7f
         private val EMPTY = FloatArray(0)
         private const val ROW_STEP = 0.2f
         private const val FLATNESS = 0.025f

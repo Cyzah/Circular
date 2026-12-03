@@ -30,6 +30,7 @@ $classJar = Join-Path $testRoot "tests-classes.jar"
 $dexJar = Join-Path $testRoot "tests.jar"
 $sources = @(
     (Join-Path $PSScriptRoot "tests/com/cyzah/circular/core/graphics/BatteryNumberRenderingTest.java"),
+    (Join-Path $PSScriptRoot "tests/com/cyzah/circular/core/graphics/CapsuleContourPixelRenderingTest.java"),
     (Join-Path $PSScriptRoot "tests/com/cyzah/circular/core/graphics/ClosingBatteryReadoutTest.java"),
     (Join-Path $PSScriptRoot "tests/com/cyzah/circular/hook/runtime/SignalEndpointRenderingTest.java")
 )
@@ -61,6 +62,8 @@ try {
     # Offscreen Bitmap/Canvas assertions only; this does not capture the screen.
     & $adb -P $AdbPort -s $Serial shell "CLASSPATH=$deviceRoot/tests.jar`:$deviceRoot/app.apk app_process /system/bin com.cyzah.circular.core.graphics.BatteryNumberRenderingTest"
     if ($LASTEXITCODE -ne 0) { throw "Battery rendering checks failed" }
+    & $adb -P $AdbPort -s $Serial shell "CLASSPATH=$deviceRoot/tests.jar`:$deviceRoot/app.apk app_process /system/bin com.cyzah.circular.core.graphics.CapsuleContourPixelRenderingTest"
+    if ($LASTEXITCODE -ne 0) { throw "Capsule arc pixel checks failed" }
     & $adb -P $AdbPort -s $Serial shell "CLASSPATH=$deviceRoot/tests.jar`:$deviceRoot/app.apk app_process /system/bin com.cyzah.circular.core.graphics.ClosingBatteryReadoutTest"
     if ($LASTEXITCODE -ne 0) { throw "Battery readout handoff checks failed" }
     & $adb -P $AdbPort -s $Serial shell "CLASSPATH=$deviceRoot/tests.jar`:$deviceRoot/app.apk app_process /system/bin com.cyzah.circular.hook.runtime.SignalEndpointRenderingTest"

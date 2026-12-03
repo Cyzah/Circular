@@ -213,83 +213,14 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         progress: Float,
         batteryBelowProgress: Float
     ) {
-        if (owner.hasContentOffsets() || owner.batteryRingGeometry.hasTopContentOutline()) {
+        if (owner.hasContentOffsets()) {
             owner.drawPositionedRing(canvas, state, batteryTint, statusTint)
             return
         }
-        val weight = this.owner.weight
-        val bottomHalfAngle = this.preparedBottomHalfAngle
-        val topHalfAngle = this.preparedTopHalfAngle
-        val sideSweep = DuoLayout.sideArcSweep(
-            topHalfAngle,
-            bottomHalfAngle
+        this.owner.drawCircularBatteryRing(
+            canvas, state, batteryTint, statusTint,
+            this.preparedTopHalfAngle, this.preparedBottomHalfAngle
         )
-        val leftArcStart = 90.0f + bottomHalfAngle
-        val rightArcStart = 270.0f + topHalfAngle
-        val strokeWidth = 7.5f
-        val topClosed = topHalfAngle <= 0.0f
-
-        this.owner.stroke(
-            if (state.battery == 0) batteryTint else statusTint,
-            48,
-            strokeWidth
-        )
-        if (topClosed) {
-            canvas.drawArc(
-                this.owner.ring,
-                leftArcStart,
-                sideSweep * 2.0f,
-                false,
-                this.owner.p
-            )
-        } else {
-            canvas.drawArc(
-                this.owner.ring,
-                leftArcStart,
-                sideSweep,
-                false,
-                this.owner.p
-            )
-            canvas.drawArc(
-                this.owner.ring,
-                rightArcStart,
-                sideSweep,
-                false,
-                this.owner.p
-            )
-        }
-        if (state.battery <= 0) {
-            return
-        }
-        val fillSweep = ((sideSweep * 2.0f)
-                * min(100, state.battery) / 100.0f)
-        this.owner.stroke(batteryTint, 255, strokeWidth)
-        if (topClosed) {
-            canvas.drawArc(
-                this.owner.ring,
-                leftArcStart,
-                fillSweep,
-                false,
-                this.owner.p
-            )
-            return
-        }
-        canvas.drawArc(
-            this.owner.ring,
-            leftArcStart,
-            min(sideSweep, fillSweep),
-            false,
-            this.owner.p
-        )
-        if (fillSweep > sideSweep) {
-            canvas.drawArc(
-                this.owner.ring,
-                rightArcStart,
-                fillSweep - sideSweep,
-                false,
-                this.owner.p
-            )
-        }
     }
 
     private fun drawBattery(

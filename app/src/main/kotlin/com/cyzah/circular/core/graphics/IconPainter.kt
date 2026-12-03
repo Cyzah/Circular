@@ -64,6 +64,7 @@ class IconPainter {
     @JvmField val contentOpeningReference: RingGeometry = RingGeometry()
     private val positionedRing = RingPathAdapter()
     private val positionedRingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val circularRingArcRenderer = CircularRingArcRenderer()
     @JvmField val topContent = RingContentOutline()
     fun setContentOffsets(offsets: ContentOffsets?) {
         this.contentOffsets = if (offsets == null) ContentOffsets.DEFAULT else offsets
@@ -143,6 +144,19 @@ class IconPainter {
             positionedRingPaint.setAlpha(DisplayPolicy.paintAlpha(batteryTint, 255, opacity))
             positionedRing.drawSuffix(canvas, Motion.clamp(state.battery / 100.0f), positionedRingPaint)
         }
+    }
+    fun drawCircularBatteryRing(
+        canvas: Canvas,
+        state: IconState,
+        batteryTint: Int,
+        statusTint: Int,
+        topHalfAngle: Float,
+        bottomHalfAngle: Float
+    ) {
+        this.circularRingArcRenderer.draw(
+            canvas, batteryRingGeometry, ring, topHalfAngle, bottomHalfAngle,
+            state.battery, statusTint, batteryTint, weight, opacity
+        )
     }
     private fun flatOpeningBounds(state: IconState) {
         topOpeningBounds.setEmpty()
@@ -717,9 +731,6 @@ class IconPainter {
     private fun battery(
         canvas: Canvas, iconState: IconState, i: Int, i2: Int, i3: Int, mask: Int
     ) {
-        val f: Float
-        val f2: Float
-        val f3: Float
         var canvas2: Canvas
         var i4: Int
         val str: String =
@@ -741,11 +752,6 @@ class IconPainter {
             RingGapPolicy.lowerHalfAngle(currentDualStyle(), this.weight)
         else
             RingGapPolicy.singleHalfAngle(this.weight)
-        val sideSweep = max(0.0f, 180.0f - topHalfAngle - bottomHalfAngle)
-        val totalSweep = sideSweep * 2.0f
-        val fArcStart = 90.0f + bottomHalfAngle
-        val rightArcStart = 270.0f + topHalfAngle
-        val closedAtTop = topHalfAngle <= 0.0f
         prepareFlatRingGeometry(iconState, topHalfAngle, bottomHalfAngle)
         if (!BatteryTransferPolicy.drawsBatteryContent(mask)) {
             return
@@ -753,46 +759,14 @@ class IconPainter {
         canvas2 = canvas
         i4 = 255
         if (BatteryTransferPolicy.drawsBatteryRing(mask)) {
-            if (hasContentOffsets() || batteryRingGeometry.hasTopContentOutline()) {
+            if (hasContentOffsets()) {
                 drawPositionedRing(canvas, iconState, i2, i)
             } else {
-                stroke(if (iconState.battery == 0) i2 else i, 48, 7.5f)
-                val rectF = this.ring
-                if (closedAtTop) {
-                    f = 7.5f
-                    canvas.drawArc(rectF, fArcStart, totalSweep, false, this.p)
-                    f3 = sideSweep
-                    f2 = rightArcStart
-                } else {
-                    f = 7.5f
-                    canvas.drawArc(rectF, fArcStart, sideSweep, false, this.p)
-                    canvas.drawArc(this.ring, rightArcStart, sideSweep, false, this.p)
-                    f2 = rightArcStart
-                    f3 = sideSweep
-                }
-                if (iconState.battery <= 0) {
-                    canvas2 = canvas
-                    i4 = 255
-                } else {
-                    val fMin = (totalSweep * min(100, iconState.battery)) / 100.0f
-                    stroke(i2, 255, f)
-                    val rectF2 = this.ring
-                    if (closedAtTop) {
-                        i4 = 255
-                        canvas2 = canvas
-                        canvas2.drawArc(rectF2, fArcStart, fMin, false, this.p)
-                    } else {
-                        i4 = 255
-                        val f11 = f3
-                        canvas.drawArc(rectF2, fArcStart, min(f3, fMin), false, this.p)
-                        if (fMin > f11) {
-                            canvas2 = canvas
-                            canvas2.drawArc(this.ring, f2, fMin - f11, false, this.p)
-                        } else {
-                            canvas2 = canvas
-                        }
-                    }
-                }
+                drawCircularBatteryRing(
+                    canvas, iconState, i2, i, topHalfAngle, bottomHalfAngle
+                )
+                canvas2 = canvas
+                i4 = 255
             }
         }
         val contentSave = canvas2.save()
