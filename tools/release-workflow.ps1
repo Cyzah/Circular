@@ -33,7 +33,7 @@ switch ($Step) {
 
     'PrepareWorkspace' {
         $root = (Get-Location).Path
-        if ([IO.Path]::GetFileName($root) -ne 'Circular_Kotlin') { throw 'Unexpected project root.' }
+        if ([IO.Path]::GetFileName($root) -ne 'Circular') { throw 'Unexpected project root.' }
         # Miuix theme classes require JDK 21; the app targets JVM 17.
         $jdk = $env:JAVA_HOME_21_X64
         $sdk = $env:ANDROID_HOME

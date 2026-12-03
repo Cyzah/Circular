@@ -41,7 +41,7 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: Circular_Kotlin
+        working-directory: Circular
 
     steps:
 
@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          path: Circular_Kotlin
+          path: Circular
           fetch-depth: 1
           persist-credentials: false
 
@@ -57,7 +57,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $root = (Get-Location).Path
-          if ([IO.Path]::GetFileName($root) -ne 'Circular_Kotlin') { throw 'Unexpected project root.' }
+          if ([IO.Path]::GetFileName($root) -ne 'Circular') { throw 'Unexpected project root.' }
           # Miuix theme classes require JDK 21; the app targets JVM 17.
           $jdk = $env:JAVA_HOME_21_X64
           $sdk = $env:ANDROID_HOME
@@ -109,11 +109,11 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            Circular_Kotlin/.local/gradle-home/caches
-            Circular_Kotlin/.local/gradle-home/wrapper
-          key: windows-circular-gradle-${{ hashFiles('Circular_Kotlin/gradle/wrapper/gradle-wrapper.properties', 'Circular_Kotlin/gradle/libs.versions.toml', 'Circular_Kotlin/*.gradle.kts', 'Circular_Kotlin/app/*.gradle.kts', 'Circular_Kotlin/gradle.properties') }}-tests-${{ github.run_id }}-${{ github.run_attempt }}
+            Circular/.local/gradle-home/caches
+            Circular/.local/gradle-home/wrapper
+          key: windows-circular-gradle-${{ hashFiles('Circular/gradle/wrapper/gradle-wrapper.properties', 'Circular/gradle/libs.versions.toml', 'Circular/*.gradle.kts', 'Circular/app/*.gradle.kts', 'Circular/gradle.properties') }}-tests-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            windows-circular-gradle-${{ hashFiles('Circular_Kotlin/gradle/wrapper/gradle-wrapper.properties', 'Circular_Kotlin/gradle/libs.versions.toml', 'Circular_Kotlin/*.gradle.kts', 'Circular_Kotlin/app/*.gradle.kts', 'Circular_Kotlin/gradle.properties') }}-
+            windows-circular-gradle-${{ hashFiles('Circular/gradle/wrapper/gradle-wrapper.properties', 'Circular/gradle/libs.versions.toml', 'Circular/*.gradle.kts', 'Circular/app/*.gradle.kts', 'Circular/gradle.properties') }}-
             windows-circular-gradle-
 
       - name: Check source maintainability
@@ -163,11 +163,11 @@ jobs:
         with:
           name: Tests-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            Circular_Kotlin/app/build/test-results/testGithubDebugUnitTest/
-            Circular_Kotlin/app/build/test-results/testLspRepoDebugUnitTest/
-            Circular_Kotlin/app/build/reports/tests/testGithubDebugUnitTest/
-            Circular_Kotlin/app/build/reports/tests/testLspRepoDebugUnitTest/
-            Circular_Kotlin/app/build/reports/lint-results-*Debug.*
+            Circular/app/build/test-results/testGithubDebugUnitTest/
+            Circular/app/build/test-results/testLspRepoDebugUnitTest/
+            Circular/app/build/reports/tests/testGithubDebugUnitTest/
+            Circular/app/build/reports/tests/testLspRepoDebugUnitTest/
+            Circular/app/build/reports/lint-results-*Debug.*
           if-no-files-found: ignore
           retention-days: 14
           include-hidden-files: false

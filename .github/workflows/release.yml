@@ -45,7 +45,7 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: Circular_Kotlin
+        working-directory: Circular
     permissions:
       contents: write
 
@@ -55,7 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          path: Circular_Kotlin
+          path: Circular
           fetch-depth: 0
           persist-credentials: false
 
@@ -79,7 +79,7 @@ jobs:
         if: env.RELEASE_MODE != 'none'
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_CONFIG_DIR: ${{ github.workspace }}/Circular_Kotlin/.local/github
+          GH_CONFIG_DIR: ${{ github.workspace }}/Circular/.local/github
           VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
@@ -90,11 +90,11 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            Circular_Kotlin/.local/gradle-home/caches
-            Circular_Kotlin/.local/gradle-home/wrapper
-          key: windows-circular-gradle-${{ hashFiles('Circular_Kotlin/gradle/wrapper/gradle-wrapper.properties', 'Circular_Kotlin/gradle/libs.versions.toml', 'Circular_Kotlin/*.gradle.kts', 'Circular_Kotlin/app/*.gradle.kts', 'Circular_Kotlin/gradle.properties') }}-release-${{ github.run_id }}-${{ github.run_attempt }}
+            Circular/.local/gradle-home/caches
+            Circular/.local/gradle-home/wrapper
+          key: windows-circular-gradle-${{ hashFiles('Circular/gradle/wrapper/gradle-wrapper.properties', 'Circular/gradle/libs.versions.toml', 'Circular/*.gradle.kts', 'Circular/app/*.gradle.kts', 'Circular/gradle.properties') }}-release-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            windows-circular-gradle-${{ hashFiles('Circular_Kotlin/gradle/wrapper/gradle-wrapper.properties', 'Circular_Kotlin/gradle/libs.versions.toml', 'Circular_Kotlin/*.gradle.kts', 'Circular_Kotlin/app/*.gradle.kts', 'Circular_Kotlin/gradle.properties') }}-
+            windows-circular-gradle-${{ hashFiles('Circular/gradle/wrapper/gradle-wrapper.properties', 'Circular/gradle/libs.versions.toml', 'Circular/*.gradle.kts', 'Circular/app/*.gradle.kts', 'Circular/gradle.properties') }}-
             windows-circular-gradle-
 
       - name: Build signed Release APK
@@ -118,9 +118,9 @@ jobs:
         with:
           name: ${{ steps.version.outputs.artifact_name }}
           path: |
-            Circular_Kotlin/delivery/${{ steps.version.outputs.version }}/${{ steps.version.outputs.apk_name }}
-            Circular_Kotlin/delivery/${{ steps.version.outputs.version }}/SHA256SUMS.txt
-            Circular_Kotlin/delivery/${{ steps.version.outputs.version }}/RELEASE.md
+            Circular/delivery/${{ steps.version.outputs.version }}/${{ steps.version.outputs.apk_name }}
+            Circular/delivery/${{ steps.version.outputs.version }}/SHA256SUMS.txt
+            Circular/delivery/${{ steps.version.outputs.version }}/RELEASE.md
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
@@ -144,18 +144,18 @@ jobs:
           target_commitish: ${{ steps.version.outputs.commit }}
           draft: true
           prerelease: ${{ env.RELEASE_MODE == 'prerelease' }}
-          body_path: Circular_Kotlin/delivery/${{ steps.version.outputs.version }}/CHANGELOG.md
+          body_path: Circular/delivery/${{ steps.version.outputs.version }}/CHANGELOG.md
           overwrite_files: false
           fail_on_unmatched_files: true
           files: |
-            Circular_Kotlin/delivery/${{ steps.version.outputs.version }}/${{ steps.version.outputs.apk_name }}
-            Circular_Kotlin/delivery/${{ steps.version.outputs.version }}/SHA256SUMS.txt
+            Circular/delivery/${{ steps.version.outputs.version }}/${{ steps.version.outputs.apk_name }}
+            Circular/delivery/${{ steps.version.outputs.version }}/SHA256SUMS.txt
 
       - name: Publish the selected Release or prerelease
         if: env.RELEASE_MODE == 'release' || env.RELEASE_MODE == 'prerelease'
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_CONFIG_DIR: ${{ github.workspace }}/Circular_Kotlin/.local/github
+          GH_CONFIG_DIR: ${{ github.workspace }}/Circular/.local/github
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: ./tools/release-workflow.ps1 -Step PublishRelease
 

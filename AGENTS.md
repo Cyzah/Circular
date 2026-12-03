@@ -2,9 +2,9 @@
 
 ## 工作范围与文件权限
 
-- 工程根目录统一记作 `Circular_Kotlin/`，文中的项目内路径均相对于该目录。开始操作先确认当前路径。
-- 工程外的系统目录只允许读取，不得在那里创建、修改、移动或删除文件，也不能把下载、缓存、临时文件、日志或工具副本写入其中。已安装的工具可只读使用，运行时数据目录必须重定向到 `Circular_Kotlin/.local/`。
-- 新文件和构建写入原则上只允许位于 `Circular_Kotlin/`；访问或写入工程外目录须有用户授权。
+- 工程根目录统一记作 `Circular/`，文中的项目内路径均相对于该目录。开始操作先确认当前路径。
+- 工程外的系统目录只允许读取，不得在那里创建、修改、移动或删除文件，也不能把下载、缓存、临时文件、日志或工具副本写入其中。已安装的工具可只读使用，运行时数据目录必须重定向到 `Circular/.local/`。
+- 新文件和构建写入原则上只允许位于 `Circular/`；访问或写入工程外目录须有用户授权。
 - 只完成用户授权的任务。未经授权不得额外新增脚本、文档、计划、报告、测试、示例配置、压缩包或自动化配置，也不能自动初始化 Git、提交、上传或发布。
 - 用户授权构建或环境准备后，工具在下表约定位置产生的缓存和构建输出属于该操作的一部分。需要新建其他文件时，先说明路径和用途。
 - 操作前检查已有文件，禁止静默覆盖。复制现有文件时保持内容和目录结构，不能顺带格式化或重写。
@@ -72,7 +72,7 @@
 
 ~~~powershell
 $projectRoot = (Get-Location).Path
-if ([IO.Path]::GetFileName($projectRoot.TrimEnd('\')) -ne 'Circular_Kotlin') { throw '请从 Circular_Kotlin 工程根目录执行。' }
+if ([IO.Path]::GetFileName($projectRoot.TrimEnd('\')) -ne 'Circular') { throw '请从 Circular 工程根目录执行。' }
 
 $cacheArguments = @(
     '--project-cache-dir', (Join-Path $projectRoot '.local/gradle-project'),
