@@ -485,9 +485,9 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             batteryContentWidth,
             batteryBelowProgress
         )
-        this.preparedBottomHalfAngle = DuoLayout.gapHalfAngle(
-            bottomContentWidth,
-            weight
+        val fixedLowerOpening = owner.hasFixedBottomOpening()
+        this.preparedBottomHalfAngle = owner.resolveBottomOpeningAngle(
+            DuoLayout.gapHalfAngle(bottomContentWidth, weight)
         )
         this.preparedTopHalfAngle = DuoLayout.gapHalfAngle(
             topContentWidth,
@@ -567,7 +567,11 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         )
         owner.batteryRingGeometry.setTopContentOutline(outline)
         owner.applyContentCutouts(
-            batteryOpening, wifiOpening, signalOpening, technologyOpening,
+            // Content moving into the lower slot must not recut its fixed opening.
+            if (fixedLowerOpening && batteryBelowProgress > 0f) null else batteryOpening,
+            wifiOpening,
+            if (fixedLowerOpening && progress > 0f) null else signalOpening,
+            if (fixedLowerOpening) null else technologyOpening,
             batteryOffsetX(batteryBelowProgress), batteryOffsetY(batteryBelowProgress),
             owner.contentX(1), owner.contentY(1),
             contentOffset(owner.contentX(1), owner.contentX(2), progress),
@@ -622,7 +626,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
                 owner.adaptedOpeningEdge(preparedTopRight, true, false, bounds, dx, dy), topWeight
             )
         }
-        if (bottomWeight > 0.0f) {
+        if (bottomWeight > 0.0f && !owner.hasFixedBottomOpening()) {
             preparedBottomLeft = Motion.mix(
                 preparedBottomLeft,
                 owner.adaptedOpeningEdge(preparedBottomLeft, false, true, bounds, dx, dy), bottomWeight

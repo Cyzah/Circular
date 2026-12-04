@@ -1,10 +1,13 @@
 package com.cyzah.circular.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -12,21 +15,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cyzah.circular.domain.settings.ContentOffsets
+import com.cyzah.circular.domain.settings.AppearanceScale
+import com.cyzah.circular.domain.settings.DisplayPolicy
+import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.domain.settings.SettingsRowSerializer
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.data.settings.SharedPreferencesSettingsStore
 import com.cyzah.circular.ui.state.SettingsState
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun ContentPositionControls(state: SettingsState) {
-    var topOpen by rememberSaveable { mutableStateOf(true) }
+    var topOpen by rememberSaveable { mutableStateOf(false) }
     var centerOpen by rememberSaveable { mutableStateOf(false) }
     var bottomOpen by rememberSaveable { mutableStateOf(false) }
     ExpandableSection("上部开口内容", topOpen, state.darkTheme, { topOpen = !topOpen }) {
@@ -38,7 +48,89 @@ internal fun ContentPositionControls(state: SettingsState) {
     ExpandableSection("下部开口内容", bottomOpen, state.darkTheme, { bottomOpen = !bottomOpen }) {
         ContentPositionSlot(state, "下部开口内容", "bottom_content_offset_x_half_px", "bottom_content_offset_y_half_px")
     }
+    FixedBottomOpeningControls(state)
 }
+
+@Composable
+private fun FixedBottomOpeningControls(state: SettingsState) {
+    val revision = state.revision
+    val weight = AppearanceScale.ringWeight(
+        DisplayPolicy.weight(state.int(SettingsSchema.WEIGHT_V2, 100))
+    )
+    val defaultAngle = RingGapPolicy.defaultDuoDockedHalfAngleTenths(weight)
+    val angle = remember(revision, defaultAngle) { RingGapPolicy.clampFixedBottomOpeningTenths(
+        state.int(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, defaultAngle)
+    ) }
+    val enabled = remember(revision) { state.bool(SettingsSchema.FIXED_BOTTOM_OPENING, false) }
+    var angleText by rememberSaveable { mutableStateOf(formatAngleTenths(angle)) }
+    var angleFocused by remember { mutableStateOf(false) }
+    val parsedAngle = openingAngleTenths(angleText)
+    val invalid = angleText.isNotEmpty() && parsedAngle == null
+
+    LaunchedEffect(angle, enabled, angleFocused) {
+        if (!enabled || !angleFocused) angleText = formatAngleTenths(angle)
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Toggle(
+                title = "下部开口大小固定",
+                checked = enabled,
+                summary = "只应用于普通圆环样式",
+                onChange = { state.setBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, it) }
+            )
+            AnimatedVisibility(visible = enabled) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(start = SettingsContentPadding, end = SettingsContentPadding,
+                            bottom = SettingsContentPadding)
+                ) {
+                    TextField(
+                        value = angleText,
+                        onValueChange = { value ->
+                            angleText = value
+                            openingAngleTenths(value)?.let {
+                                state.setInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, it)
+                            }
+                        },
+                        label = "自定义开口大小（°）",
+                        singleLine = true,
+                        trailingIcon = {
+                            Text(
+                                "默认 ${formatAngleTenths(defaultAngle)}°",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                            angleFocused = focus.isFocused
+                        }
+                    )
+                    if (invalid) {
+                        Text(
+                            "请输入 0 至 80.0 之间的角度",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun openingAngleTenths(value: String): Int? {
+    if (!value.matches(Regex("[0-9]{0,2}(\\.[0-9]?)?"))) return null
+    val degrees = value.toFloatOrNull() ?: return null
+    if (!degrees.isFinite() || degrees < 0.0f || degrees > 80.0f) return null
+    return Math.round(degrees * 10.0f)
+        .coerceIn(0, RingGapPolicy.MAX_FIXED_BOTTOM_OPENING_TENTHS)
+}
+
+private fun formatAngleTenths(tenths: Int): String = "${tenths / 10}.${tenths % 10}"
 
 @Composable
 private fun ContentPositionSlot(state: SettingsState, title: String, xKey: String, yKey: String) {

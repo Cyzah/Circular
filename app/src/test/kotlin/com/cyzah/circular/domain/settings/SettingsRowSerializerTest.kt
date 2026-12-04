@@ -8,13 +8,28 @@ import org.junit.Test
 
 class SettingsRowSerializerTest {
     @Test
+    fun fixedBottomOpeningSettingsRoundTripThroughProviderAndSnapshot() {
+        val preferences = distinctPreferences()
+        preferences[SettingsSchema.FIXED_BOTTOM_OPENING] = true
+        preferences[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 623
+
+        val wire = CursorValues(SettingsRowSerializer.create(MapValues(preferences))!!)
+        val snapshot = SettingsSnapshot.from(wire)
+
+        Assert.assertTrue(wire.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false))
+        Assert.assertEquals(623, wire.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, -1))
+        Assert.assertTrue(snapshot.fixedBottomOpening())
+        Assert.assertEquals(623, snapshot.fixedBottomOpeningAngleTenths())
+    }
+
+    @Test
     fun absentPreferencesKeepProviderDefaultsAndCompatibilityColumns() {
         Assert.assertArrayEquals(
             arrayOf<Any>(
                 0, 24, 1, 120, 1, 1, "", 20, 0, 100, 120, 130, 0, 100,
                 -0xff6000, -0xd9da, -0x5b00, -0xd07f13, 130, 0, 100, 100,
                 120, 100, 100, 100, 0, 1, 0, 0, 0, "", 2, "", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 0
+                0, 0, 0, 0, 0, 0, "default", 0, 0, 594
             ), SettingsRowSerializer.create(MapValues(HashMap<String?, Any?>()))
         )
     }
@@ -30,7 +45,7 @@ class SettingsRowSerializerTest {
                 -0xddccbc, -0xaa9989, -0x776656, -0x443323, 180, 1, 145, 125,
                 162, 115, 95, 135, 1, 0, 1, 0, 0, "LTE=4G;5G=5G+", 1,
                 "v1|27|100|95|110|95|110|1|100|140|0", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 1
+                0, 0, 0, 0, 0, 0, "default", 1, 0, 697
             ), row
         )
     }

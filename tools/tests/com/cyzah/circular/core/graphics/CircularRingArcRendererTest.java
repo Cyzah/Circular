@@ -15,6 +15,17 @@ public final class CircularRingArcRendererTest {
     public static void main(String[] args) throws Exception {
         ordinaryRingUsesTwoNativeArcsAndPreservesItsOpenings();
         outlinedRingClipsOnlyTheTopAndClosesTheLegacyGap();
+        outlinedBatteryProgressStopsBeforeTheClippedArc();
+        outlinedBatteryProgressSkipsTheClippedArcLength();
+        fullBatteryProgressReachesTheEndOfTheVisibleTrack();
+        cachedHiddenIntervalsFollowOutlineAndOvalChanges();
+        positionedCircularGeometryWithoutCutoutsUsesItsOpenRuns();
+        positionedCircularGeometryWithClosedOpeningsUsesFullNativeArc();
+        closedCircularTransferDrawsFullTrackTraceAndFill();
+        positionedOutlineTerminalsContinueBehindTheirClip();
+        outlineExtensionsDoNotChangeVisibleProgressOrTransferHeads();
+        ordinaryCutoutTerminalsKeepTheirRoundHeads();
+        positionedCircularGeometryUsesNativeArcsForVisibleRuns();
         zeroBatteryDrawsOnlyItsTrack();
         clipFailureRestoresCanvasState();
         System.out.println("PASS circular ring arc routing, top outline clipping, and battery-head sweep");
@@ -58,6 +69,17 @@ public final class CircularRingArcRendererTest {
                 "The clip must be restored after the ring paints");
     }
 
+    private static void outlinedBatteryProgressStopsBeforeTheClippedArc() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        Canvas canvas = new Canvas();
+        draw(canvas, geometry, 12, 18, 25, 0xffeeeeee, 0xff55cc77, 1.2f, 1f);
+
+        require(canvas.arcs.size() == 2, "Sub-cutout progress should use one native battery arc");
+        arc(canvas, 0, 108, 324, 48, 9f);
+        arc(canvas, 1, 108, 44.728806f, 255, 9f);
+    }
+
     private static void zeroBatteryDrawsOnlyItsTrack() throws Exception {
         RingGeometry geometry = circularGeometry();
         geometry.setTopContentOutline(new float[] {49, 10, 71, 10, 71, 28, 49, 28});
@@ -68,6 +90,171 @@ public final class CircularRingArcRendererTest {
         arc(canvas, 0, 108, 324, 48, 9f);
         require(canvas.arcs.get(0)[10] == 0xff55cc77,
                 "At zero battery the status track must use the battery tint");
+    }
+
+    private static void outlinedBatteryProgressSkipsTheClippedArcLength() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        Canvas canvas = new Canvas();
+        draw(canvas, geometry, 12, 18, 80, 0xffeeeeee, 0xff55cc77, 1.2f, 1f);
+
+        require(canvas.arcs.size() == 2,
+                "Charge progress crossing the text cutout should remain one native battery arc");
+        arc(canvas, 0, 108, 324, 48, 9f);
+        arc(canvas, 1, 108, 288.21695f, 255, 9f);
+        require(canvas.events.indexOf("clipOutPath") < canvas.events.indexOf("drawArc"),
+                "The content clearance must hide the skipped sweep while preserving one native arc");
+    }
+
+    private static void fullBatteryProgressReachesTheEndOfTheVisibleTrack() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        Canvas canvas = new Canvas();
+        draw(canvas, geometry, 12, 18, 100, 0xffeeeeee, 0xff55cc77, 1.2f, 1f);
+
+        require(canvas.arcs.size() == 2, "Full charge should remain one native battery arc");
+        arc(canvas, 0, 108, 324, 48, 9f);
+        arc(canvas, 1, 108, 324, 255, 9f);
+    }
+
+    private static void cachedHiddenIntervalsFollowOutlineAndOvalChanges() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        Object renderer = newRenderer();
+        geometry.setTopContentOutline(new float[] {48, 10, 72, 10, 76, 20, 69, 31, 50, 29, 44, 18});
+        Canvas noIntersection = new Canvas();
+        draw(renderer, noIntersection, geometry, new RectF(10, 8, 110, 108), 50);
+        arc(noIntersection, 1, 108, 162, 255, 9f);
+
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        Canvas updatedOutline = new Canvas();
+        draw(renderer, updatedOutline, geometry, new RectF(10, 8, 110, 108), 50);
+        arc(updatedOutline, 1, 108, 89.45761f, 255, 9f);
+
+        Canvas updatedOval = new Canvas();
+        draw(renderer, updatedOval, geometry, new RectF(10, 8, 110, 128), 50);
+        float hiddenStartOffset = (float) (72.0 + Math.toDegrees(Math.asin(25.0 / 60.0)));
+        arc(updatedOval, 1, 108, hiddenStartOffset, 255, 9f);
+    }
+
+    private static void positionedCircularGeometryUsesNativeArcsForVisibleRuns() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        Canvas canvas = new Canvas();
+        Object renderer = newRenderer();
+        Method method = renderer.getClass().getMethod("drawPositioned", Canvas.class, RingGeometry.class,
+                int.class, int.class, int.class, float.class);
+        method.invoke(renderer, canvas, geometry, 50, 0xffeeeeee, 0xff55cc77, 1f);
+
+        require(canvas.pathDrawCount == 0, "Positioned circular rings should keep the outline on native arcs");
+        require(canvas.clipPaths.size() == 1, "Text contour must still clip the native arcs");
+        require(canvas.arcs.size() == 3, "Two visible track runs and the visible battery suffix must use native arcs");
+        arc(canvas, 0, 270, 162, 48, 9f);
+        arc(canvas, 1, 108, 162, 48, 9f);
+        arc(canvas, 2, 108, 162, 255, 9f);
+    }
+
+    private static void positionedOutlineTerminalsContinueBehindTheirClip() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        Canvas canvas = new Canvas();
+        new CircularRingArcRenderer().drawPositioned(canvas, geometry, 0, 0xffeeeeee, 0xff55cc77, 1f);
+
+        require(canvas.clipPaths.size() == 1, "Extended terminal strokes must retain the exact outline clip");
+        require(canvas.pathDrawCount == 0 && canvas.arcs.size() == 2,
+                "Both outline terminals must remain native arcs");
+        arc(canvas, 0, 270, 162, 48, 9f);
+        arc(canvas, 1, 108, 162, 48, 9f);
+    }
+
+    private static void outlineExtensionsDoNotChangeVisibleProgressOrTransferHeads() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        CircularRingArcRenderer renderer = new CircularRingArcRenderer();
+        Canvas quarterFill = new Canvas();
+        renderer.drawPositioned(quarterFill, geometry, 25, 0xffeeeeee, 0xff55cc77, 1f);
+        arc(quarterFill, 2, 108, 44.728806f, 255, 9f);
+
+        Canvas partialTrace = new Canvas();
+        renderer.drawTransfer(partialTrace, geometry, 0xffeeeeee, 48, false,
+                1f, .25f, 0xff55cc77, 0f, true, .25f, 1f);
+        require(partialTrace.arcs.size() == 1, "A moving trace must retain one round progress head");
+        arc(partialTrace, 0, 27.271194f, 44.728806f, 48, 9f);
+        require(partialTrace.circles.size() == 1, "The transfer head must follow the visible contour");
+        float[] head = partialTrace.circles.get(0);
+        requireClose(60f + 50f * (float) Math.cos(Math.toRadians(27.271194f)), head[0],
+                "Transfer head x must use visible progress, excluding the hidden extension");
+        requireClose(58f + 50f * (float) Math.sin(Math.toRadians(27.271194f)), head[1],
+                "Transfer head y must use visible progress, excluding the hidden extension");
+
+        Canvas outlineTrace = new Canvas();
+        renderer.drawTransfer(outlineTrace, geometry, 0xffeeeeee, 48, false,
+                1f, 1f, 0xff55cc77, 0f, false, 0f, 1f);
+        arc(outlineTrace, 0, 270, 162, 48, 9f);
+        arc(outlineTrace, 1, 108, 162, 48, 9f);
+    }
+
+    private static void ordinaryCutoutTerminalsKeepTheirRoundHeads() {
+        RingGeometry geometry = circularGeometry();
+        geometry.setTopContentOutline(new float[] {10, 8, 110, 8, 110, 43, 10, 43});
+        CircularRingArcRenderer renderer = new CircularRingArcRenderer();
+        renderer.drawPositioned(new Canvas(), geometry, 0, 0xffeeeeee, 0xff55cc77, 1f);
+
+        geometry.setContentCutouts(new float[] {0, 40, 25, 80}, 0f);
+        Canvas canvas = new Canvas();
+        renderer.drawPositioned(canvas, geometry, 0, 0xffeeeeee, 0xff55cc77, 1f);
+        require(canvas.arcs.size() == 2, "An ordinary cutout must leave the two remaining native runs");
+        arc(canvas, 0, 270, 162, 48, 9f);
+        arc(canvas, 1, 108, 45.89612f, 48, 9f);
+    }
+
+    private static void positionedCircularGeometryWithoutCutoutsUsesItsOpenRuns() throws Exception {
+        RingGeometry geometry = circularGeometry();
+        Canvas canvas = new Canvas();
+        Object renderer = newRenderer();
+        Method method = renderer.getClass().getMethod("drawPositioned", Canvas.class, RingGeometry.class,
+                int.class, int.class, int.class, float.class);
+        method.invoke(renderer, canvas, geometry, 0, 0xffeeeeee, 0xff55cc77, 1f);
+
+        require(canvas.arcs.size() == 2, "A positioned open ring must preserve its two native arc runs");
+        arc(canvas, 0, 282, 150, 48, 9f);
+        arc(canvas, 1, 108, 150, 48, 9f);
+    }
+
+    private static void positionedCircularGeometryWithClosedOpeningsUsesFullNativeArc() throws Exception {
+        RingGeometry geometry = new RingGeometry();
+        geometry.setCircularOpenings(DualStyle.DUO, 10, 8, 110, 108,
+                0, 0, 0, 0, 9f);
+        Object renderer = newRenderer();
+        Method method = renderer.getClass().getMethod("drawPositioned", Canvas.class, RingGeometry.class,
+                int.class, int.class, int.class, float.class);
+        for (int battery : new int[] {0, 50, 100}) {
+            Canvas canvas = new Canvas();
+            method.invoke(renderer, canvas, geometry, battery, 0xffeeeeee, 0xff55cc77, 1f);
+            require(canvas.arcs.size() == (battery == 0 ? 1 : 2),
+                    "A closed 360-degree contour must retain its track and nonzero fill");
+            arc(canvas, 0, 90, 360, 48, 9f);
+            if (battery == 50) arc(canvas, 1, 90, 180, 255, 9f);
+            if (battery == 100) arc(canvas, 1, 90, 360, 255, 9f);
+        }
+    }
+
+    private static void closedCircularTransferDrawsFullTrackTraceAndFill() throws Exception {
+        RingGeometry geometry = new RingGeometry();
+        geometry.setCircularOpenings(DualStyle.DUO, 10, 8, 110, 108,
+                0, 0, 0, 0, 9f);
+        Canvas canvas = new Canvas();
+        Object renderer = newRenderer();
+        Method method = renderer.getClass().getMethod("drawTransfer", Canvas.class, RingGeometry.class,
+                int.class, int.class, boolean.class, float.class, float.class,
+                int.class, float.class, boolean.class, float.class, float.class);
+        Object handled = method.invoke(renderer, canvas, geometry, 0xffeeeeee, 48, true,
+                .5f, 1f, 0xff55cc77, 1f, false, 0f, 1f);
+
+        require(Boolean.TRUE.equals(handled), "A valid closed circle must use the native transfer renderer");
+        require(canvas.arcs.size() == 3, "Full transfer track, trace and fill must each draw a complete arc");
+        arc(canvas, 0, 90, 360, 48, 9f);
+        arc(canvas, 1, 90, 360, 24, 9f);
+        arc(canvas, 2, 90, 360, 255, 9f);
     }
 
     private static void clipFailureRestoresCanvasState() throws Exception {
@@ -96,12 +283,29 @@ public final class CircularRingArcRendererTest {
     private static void draw(Canvas canvas, RingGeometry geometry,
                              float topHalfAngle, float bottomHalfAngle, int battery,
                              int trackTint, int batteryTint, float weight, float opacity) throws Exception {
+        draw(newRenderer(), canvas, geometry, new RectF(10, 8, 110, 108), topHalfAngle,
+                bottomHalfAngle, battery, trackTint, batteryTint, weight, opacity);
+    }
+
+    private static Object newRenderer() throws Exception {
         Class<?> type = Class.forName(RENDERER);
         Constructor<?> constructor = type.getConstructor();
-        Object renderer = constructor.newInstance();
+        return constructor.newInstance();
+    }
+
+    private static void draw(Object renderer, Canvas canvas, RingGeometry geometry, RectF ring,
+                             int battery) throws Exception {
+        draw(renderer, canvas, geometry, ring, 12, 18, battery,
+                0xffeeeeee, 0xff55cc77, 1.2f, 1f);
+    }
+
+    private static void draw(Object renderer, Canvas canvas, RingGeometry geometry, RectF ring,
+                             float topHalfAngle, float bottomHalfAngle, int battery,
+                             int trackTint, int batteryTint, float weight, float opacity) throws Exception {
+        Class<?> type = Class.forName(RENDERER);
         Method method = type.getMethod("draw", Canvas.class, RingGeometry.class, RectF.class,
                 float.class, float.class, int.class, int.class, int.class, float.class, float.class);
-        method.invoke(renderer, canvas, geometry, new RectF(10, 8, 110, 108),
+        method.invoke(renderer, canvas, geometry, ring,
                 topHalfAngle, bottomHalfAngle, battery, trackTint, batteryTint, weight, opacity);
     }
 

@@ -10,7 +10,8 @@ public class Paint {
     public static final class FontMetrics {
         public float top, ascent, descent, bottom, leading;
     }
-    private float textSize = 12, strokeWidth;
+    private float textSize = 12, strokeWidth, textScaleX = 1;
+    private String fontFeatureSettings;
     private int color, alpha = 255, flags;
     private Typeface typeface;
     private Align align = Align.LEFT;
@@ -34,11 +35,13 @@ public class Paint {
     public float getStrokeWidth() { return strokeWidth; }
     public void setTextSize(float size) { textSize = size; }
     public float getTextSize() { return textSize; }
-    public float getTextScaleX() { return 1; }
+    public void setTextScaleX(float scale) { textScaleX = scale; }
+    public float getTextScaleX() { return textScaleX; }
     public float getTextSkewX() { return 0; }
     public int getFlags() { return flags; }
     public int getHinting() { return 1; }
-    public String getFontFeatureSettings() { return null; }
+    public void setFontFeatureSettings(String settings) { fontFeatureSettings = settings; }
+    public String getFontFeatureSettings() { return fontFeatureSettings; }
     public String getFontVariationSettings() { return null; }
     public android.os.LocaleList getTextLocales() { return null; }
     public boolean isElegantTextHeight() { return false; }
@@ -51,9 +54,9 @@ public class Paint {
         out.descent = out.bottom = textSize * .2f;
         return textSize;
     }
-    public float measureText(String text) { return text.length() * textSize * .5f; }
+    public float measureText(String text) { return text.length() * textSize * .5f * textScaleX; }
     public void getTextBounds(String text, int start, int end, Rect out) {
         if (start == end) out.setEmpty();
-        else out.set(0, -(int) textSize, (int) ((end - start) * textSize * .5f), 0);
+        else out.set(0, -(int) textSize, (int) ((end - start) * textSize * .5f * textScaleX), 0);
     }
 }

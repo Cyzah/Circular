@@ -137,6 +137,19 @@ class SettingsMutationTest {
         }
     }
 
+    @Test
+    fun fixedBottomOpeningAngleWritesClampToTheSupportedRange() {
+        val store = Store()
+        val key = com.cyzah.circular.domain.settings.SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS
+
+        SettingsMutation.Companion.integer(key, 623).apply(store, store)
+        Assert.assertEquals(623, store.values[key])
+        SettingsMutation.Companion.integer(key, 900).apply(store, store)
+        Assert.assertEquals(800, store.values[key])
+        SettingsMutation.Companion.integer(key, -2).apply(store, store)
+        Assert.assertEquals(0, store.values[key])
+    }
+
     class Store : StyleSettings.Store, Runnable {
         @JvmField val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
         @JvmField var lastTransaction: MutableMap<String?, Any?>? = null

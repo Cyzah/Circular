@@ -2,6 +2,7 @@ package com.cyzah.circular.domain.settings
 
 import com.cyzah.circular.core.graphics.BatteryHeader
 import com.cyzah.circular.core.graphics.TechnologyText
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 
 class SettingsSnapshot private constructor(
     private val mode: Int,
@@ -34,7 +35,9 @@ class SettingsSnapshot private constructor(
     private val batteryNumberPlacement: BatteryNumberPlacement,
     private val contentOffsets: ContentOffsets,
     private val statusFont: StatusFontSelection,
-    private val showChargeGlyph: Boolean
+    private val showChargeGlyph: Boolean,
+    private val fixedBottomOpening: Boolean,
+    private val fixedBottomOpeningAngleTenths: Int
 ) {
     fun mode(): Int {
         return mode
@@ -45,6 +48,8 @@ class SettingsSnapshot private constructor(
         return other != null && mode == other.mode && size == other.size && batterySize == other.batterySize && coloured == other.coloured && weight == other.weight && wifiWeight == other.wifiWeight && technologyWeight == other.technologyWeight && wifiScale == other.wifiScale && technologyScale == other.technologyScale && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && keepMergedShade == other.keepMergedShade && stackedShade == other.stackedShade && groupedDots == other.groupedDots && capsuleDual == other.capsuleDual && duoDual == other.duoDual && chargeColor == other.chargeColor && lowColor == other.lowColor && saverColor == other.saverColor && performanceColor == other.performanceColor && lowBatteryThreshold == other.lowBatteryThreshold && showPercent == other.showPercent && lockscreen == other.lockscreen && aod == other.aod && technologyText == other.technologyText
                 && batteryNumberPlacement == other.batteryNumberPlacement && contentOffsets.equals(other.contentOffsets)
                 && statusFont == other.statusFont && showChargeGlyph == other.showChargeGlyph
+                && fixedBottomOpening == other.fixedBottomOpening
+                && fixedBottomOpeningAngleTenths == other.fixedBottomOpeningAngleTenths
     }
 
     fun size(): Int {
@@ -140,6 +145,10 @@ class SettingsSnapshot private constructor(
     }
 
     fun showChargeGlyph(): Boolean = showChargeGlyph
+
+    fun fixedBottomOpening(): Boolean = fixedBottomOpening
+
+    fun fixedBottomOpeningAngleTenths(): Int = fixedBottomOpeningAngleTenths
 
     fun lockscreen(): Boolean {
         return lockscreen
@@ -270,6 +279,12 @@ class SettingsSnapshot private constructor(
             if (diagnosticRequest.length > 128) {
                 diagnosticRequest = ""
             }
+            val fixedBottomOpeningAngleTenths = if (values.contains(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS))
+                RingGapPolicy.clampFixedBottomOpeningTenths(
+                    values.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
+                )
+            else
+                RingGapPolicy.defaultDuoDockedHalfAngleTenths(AppearanceScale.ringWeight(weight))
 
             return SettingsSnapshot(
                 DisplayPolicy.mode(values.getInt(SettingsSchema.MODE, 0)),
@@ -337,7 +352,9 @@ class SettingsSnapshot private constructor(
                 ),
                 SettingsRowSerializer.contentOffsets(values),
                 StatusFontSelection.decode(values.getString(SettingsSchema.STATUS_FONT_SOURCE, null)),
-                values.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false)
+                values.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false),
+                values.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false),
+                fixedBottomOpeningAngleTenths
             )
         }
 

@@ -23,7 +23,8 @@ public final class LayeredContentGroupingTest {
     private interface Check { void run() throws Exception; }
 
     public static void main(String[] args) throws Exception {
-        Check[] checks = {LayeredContentGroupingTest::staticDotsShareTheBottomOffset,
+        Check[] checks = {LayeredContentGroupingTest::openingContourKeepsClearSignalElementsAtTheirOwnPositions,
+                LayeredContentGroupingTest::staticDotsShareTheBottomOffset,
                 LayeredContentGroupingTest::noServiceCrossesStayWithTheirRows,
                 LayeredContentGroupingTest::openingBoundsContainBothRowsAsOneBottomGroup,
                 LayeredContentGroupingTest::animationTargetsUseTheSameBottomGroup,
@@ -318,6 +319,118 @@ public final class LayeredContentGroupingTest {
                 }
             }
         }
+    }
+
+    /** An empty ring interior is not a solid obstacle during either direction of an opening gesture. */
+    private static void openingContourKeepsClearSignalElementsAtTheirOwnPositions() throws Exception {
+        int checked = 0;
+        for (DualStyle style : new DualStyle[] {
+                DualStyle.LAYERED, DualStyle.GROUPED, DualStyle.DUO, DualStyle.CAPSULE}) {
+            for (boolean dual : new boolean[] {true, false}) {
+                for (boolean rtl : new boolean[] {false, true}) {
+                    IconPainter painter = numberPainter(style);
+                    painter.setShowPercent(false);
+                    set(painter, "contentCutoutBounds", new float[16]);
+                    set(painter, "originalContentBounds", new float[16]);
+                    IconState state = state();
+                    state.battery = 88;
+                    state.secondarySimPresent = dual;
+                    painter.updateBatteryRingGeometry(state);
+                    RingGeometry ring = painter.batteryRingGeometry;
+                    if (!ring.valid()) throw new AssertionError("Invalid real ring fixture for " + style);
+                    StackedSignals signals = (StackedSignals) UNSAFE.allocateInstance(StackedSignals.class);
+                    set(signals, "barPaint", new Paint());
+                    set(signals, "rect", new RectF());
+                    StackedOverlayRenderer overlay = new StackedOverlayRenderer();
+                    overlay.setLabelsEnabled(false);
+                    StackedSignals.Target target = new StackedSignals.Target();
+                    OpeningBatteryMorph opening = new OpeningBatteryMorph();
+                    for (float progress : new float[] {.01f, .02f, .05f, .02f, .01f, .001f, 0}) {
+                        String sample = style + " dual=" + dual + " rtl=" + rtl + " progress=" + progress;
+                        float horizontal = StackedOverlayLayout.signalXProgress(progress, BatteryNumberPlacement.INSIDE);
+                        overlay.frame(100, 220, 75, progress, horizontal, 20, 30, UNIT, UNIT, 1,
+                                progress, 0, 0, -1, 100, rtl, false, true,
+                                style, BatteryNumberPlacement.INSIDE);
+                        overlay.clearBatteryObstacle();
+                        Canvas baseline = new Canvas();
+                        overlay.draw(baseline, painter, painter, signals, target, state, null, null);
+                        opening.update(ring, 20, 30, UNIT, UNIT, 110, 61, 42, 20, progress);
+                        if (!opening.valid || opening.bodyAlpha != 0) {
+                            throw new AssertionError("Expected an unfilled opening contour: " + sample);
+                        }
+                        float endpointX = 20 + ring.startX * UNIT;
+                        float endpointY = 30 + ring.startY * UNIT;
+                        overlay.setBatteryObstacle(new RectF(opening.left, opening.top, opening.right, opening.bottom),
+                                new RectF(endpointX - 2.25f, endpointY - 2.25f, endpointX + 2.25f, endpointY + 2.25f));
+                        overlay.setOpeningBatteryObstacle(opening, new RectF(110, 61, 152, 81));
+                        Canvas routed = new Canvas();
+                        overlay.draw(routed, painter, painter, signals, target, state, null, null);
+                        int expectedCount = dual ? 8 : 4;
+                        if (baseline.roundRects.size() != expectedCount || routed.roundRects.size() != expectedCount) {
+                            throw new AssertionError("Signal element count changed at " + sample);
+                        }
+                        for (int element = 0; element < expectedCount; element++) {
+                            float[] expected = baseline.roundRects.get(element);
+                            if (baseline.roundRectAlphas.get(element) == 0 || expected[0] >= expected[2]
+                                    || expected[1] >= expected[3] || touchesOpeningStroke(expected, opening)) continue;
+                            float[] actual = routed.roundRects.get(element);
+                            for (int edge = 0; edge < 4; edge++) {
+                                close(expected[edge], actual[edge], "Hollow opening moved a clear signal element: "
+                                        + sample + " element=" + element + " edge=" + edge);
+                            }
+                            checked++;
+                        }
+                    }
+                    overlay.clearBatteryObstacle();
+                    Canvas clearedReference = new Canvas();
+                    overlay.draw(clearedReference, painter, painter, signals, target, state, null, null);
+                    overlay.setBatteryObstacle(new RectF(opening.left, opening.top, opening.right, opening.bottom),
+                            new RectF(18, 28, 22, 32));
+                    Canvas solidFallback = new Canvas();
+                    overlay.draw(solidFallback, painter, painter, signals, target, state, null, null);
+                    opening.valid = false;
+                    overlay.setOpeningBatteryObstacle(opening, new RectF(110, 61, 152, 81));
+                    Canvas invalidOpening = new Canvas();
+                    overlay.draw(invalidOpening, painter, painter, signals, target, state, null, null);
+                    sameSignalBounds(solidFallback, invalidOpening,
+                            "Invalid opening must preserve the solid-obstacle fallback for " + style);
+                    opening.valid = true;
+                    overlay.setOpeningBatteryObstacle(opening, new RectF(110, 61, 152, 81));
+                    overlay.draw(new Canvas(), painter, painter, signals, target, state, null, null);
+                    overlay.clearBatteryObstacle();
+                    Canvas afterClear = new Canvas();
+                    overlay.draw(afterClear, painter, painter, signals, target, state, null, null);
+                    sameSignalBounds(clearedReference, afterClear,
+                            "Clearing obstacles must not retain a prior opening contour for " + style);
+                }
+            }
+        }
+        if (checked < 100) throw new AssertionError("Opening contour fixture did not exercise enough clear signal elements");
+    }
+
+    private static void sameSignalBounds(Canvas expected, Canvas actual, String label) {
+        if (expected.roundRects.size() != actual.roundRects.size()) throw new AssertionError(label + "; element count");
+        for (int element = 0; element < expected.roundRects.size(); element++) {
+            for (int edge = 0; edge < 4; edge++) {
+                close(expected.roundRects.get(element)[edge], actual.roundRects.get(element)[edge],
+                        label + " element=" + element + " edge=" + edge);
+            }
+        }
+    }
+
+    /** Conservative intersection oracle: only assert stationary points outside every stroked segment box. */
+    private static boolean touchesOpeningStroke(float[] bounds, OpeningBatteryMorph opening) {
+        float radius = opening.strokeWidth / 2f + .001f;
+        for (int point = 1; point < opening.points.length / 2; point++) {
+            if (opening.contourStarts[point]) continue;
+            int at = point * 2;
+            float left = Math.min(opening.points[at - 2], opening.points[at]) - radius;
+            float right = Math.max(opening.points[at - 2], opening.points[at]) + radius;
+            float top = Math.min(opening.points[at - 1], opening.points[at + 1]) - radius;
+            float bottom = Math.max(opening.points[at - 1], opening.points[at + 1]) + radius;
+            if (bounds[2] > left && bounds[0] < right && bounds[3] > top && bounds[1] < bottom) return true;
+        }
+        return false;
     }
 
     private static java.util.List<?> submittedParts(IconPainter painter) throws Exception {

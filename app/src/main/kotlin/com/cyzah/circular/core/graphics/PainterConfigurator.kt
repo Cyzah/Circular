@@ -11,6 +11,10 @@ object PainterConfigurator {
     ) {
         painter.setWeightPercent(settings.weight())
         painter.setContentOffsets(settings.contentOffsets())
+        painter.setFixedBottomOpening(
+            settings.fixedBottomOpening(),
+            settings.fixedBottomOpeningAngleTenths()
+        )
         painter.setNetworkWeights(
             settings.wifiWeight(),
             settings.technologyWeight()

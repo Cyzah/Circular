@@ -9,6 +9,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 object RingGapPolicy {
+    const val MAX_FIXED_BOTTOM_OPENING_TENTHS: Int = 800
     private const val MIN_LAYER_WEIGHT = 0.96f
     private const val LAYER_SIDE_REDUCTION = 3.0f
     private const val SINGLE_BASE_HALF_ANGLE = 57.5f
@@ -86,6 +87,33 @@ object RingGapPolicy {
             )
         ).toFloat()
         return max(SINGLE_BASE_HALF_ANGLE, dotHalfAngle + separationAngle)
+    }
+
+    @JvmStatic fun defaultDuoDockedHalfAngleTenths(weightScale: Float): Int {
+        return Math.round(DuoLayout.dockedSignalHalfAngle(weightScale) * 10.0f)
+            .coerceIn(0, MAX_FIXED_BOTTOM_OPENING_TENTHS)
+    }
+
+    @JvmStatic fun clampFixedBottomOpeningTenths(value: Int): Int {
+        return value.coerceIn(0, MAX_FIXED_BOTTOM_OPENING_TENTHS)
+    }
+
+    @JvmStatic fun lowerOpeningAngle(
+        adaptedHalfAngle: Float,
+        fixedOpening: Boolean,
+        fixedHalfAngleTenths: Int
+    ): Float {
+        return if (fixedOpening)
+            clampFixedBottomOpeningTenths(fixedHalfAngleTenths) / 10.0f
+        else
+            adaptedHalfAngle
+    }
+
+    @JvmStatic fun appliesFixedRoundOpening(
+        enabled: Boolean,
+        capsule: Boolean
+    ): Boolean {
+        return enabled && !capsule
     }
 
     @JvmStatic fun layerSideClearance(weightScale: Float, halfAngle: Float): Float {

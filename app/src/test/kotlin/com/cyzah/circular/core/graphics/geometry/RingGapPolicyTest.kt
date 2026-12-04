@@ -36,4 +36,25 @@ class RingGapPolicyTest {
     fun defaultSingleCardGapRetainsItsExistingAppearance() {
         Assert.assertEquals(57.5f, RingGapPolicy.singleHalfAngle(1.2f), 0.0001f)
     }
+
+    @Test
+    fun duoDockedSignalOpeningMatchesItsFullyLoweredEndpoint() {
+        Assert.assertEquals(59.3615f, DuoLayout.dockedSignalHalfAngle(1.2f), 0.001f)
+        Assert.assertEquals(594, RingGapPolicy.defaultDuoDockedHalfAngleTenths(1.2f))
+    }
+
+    @Test
+    fun fixedOpeningKeepsItsAngleInsteadOfOffsetAdaptation() {
+        Assert.assertEquals(62.3f, RingGapPolicy.lowerOpeningAngle(57.5f, true, 623), 0.0001f)
+        Assert.assertEquals(64.0f, RingGapPolicy.lowerOpeningAngle(64.0f, false, 623), 0.0001f)
+        Assert.assertEquals(80.0f, RingGapPolicy.lowerOpeningAngle(57.5f, true, 900), 0.0001f)
+    }
+
+    @Test
+    fun fixedOpeningAppliesToRoundShapesButNotCapsules() {
+        Assert.assertTrue(RingGapPolicy.appliesFixedRoundOpening(true, false))
+        Assert.assertFalse(RingGapPolicy.appliesFixedRoundOpening(false, false))
+        Assert.assertFalse(RingGapPolicy.appliesFixedRoundOpening(true, true))
+        Assert.assertFalse(RingGapPolicy.appliesFixedRoundOpening(false, true))
+    }
 }

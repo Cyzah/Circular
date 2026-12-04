@@ -53,6 +53,28 @@ class SettingsSnapshotTest {
     }
 
     @Test
+    fun fixedBottomOpeningDefaultsToTheDuoEndpointAndNormalizesCustomAngles() {
+        val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
+        values[SettingsSchema.WEIGHT_V2] = 100
+        val defaults = SettingsSnapshot.from(MapValues(values))
+        Assert.assertFalse(defaults.fixedBottomOpening())
+        Assert.assertEquals(594, defaults.fixedBottomOpeningAngleTenths())
+
+        values[SettingsSchema.FIXED_BOTTOM_OPENING] = true
+        values[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 623
+        val custom = SettingsSnapshot.from(MapValues(values))
+        Assert.assertTrue(custom.fixedBottomOpening())
+        Assert.assertEquals(623, custom.fixedBottomOpeningAngleTenths())
+        Assert.assertFalse(defaults.sameAppearanceAs(custom))
+
+        values[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 900
+        Assert.assertEquals(
+            800,
+            SettingsSnapshot.from(MapValues(values)).fixedBottomOpeningAngleTenths()
+        )
+    }
+
+    @Test
     fun invalidNumericValuesUsePolicyBounds() {
         val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
         values.put("size", 999)

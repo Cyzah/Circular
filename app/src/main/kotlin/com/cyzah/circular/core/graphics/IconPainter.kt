@@ -12,7 +12,6 @@ import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
-import com.cyzah.circular.core.graphics.geometry.RingTrackStyle
 import com.cyzah.circular.core.graphics.geometry.WifiEndpointGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.AppearanceScale
@@ -55,6 +54,8 @@ class IconPainter {
     private var motion = 0f
     private var contentOffsets = ContentOffsets.DEFAULT
     private var contentPixelUnit = 1.0f
+    private var fixedBottomOpening = false
+    private var fixedBottomOpeningAngleTenths = 0
     private val openingContentBounds = RectF()
     private val topOpeningBounds = RectF()
     private val bottomOpeningBounds = RectF()
@@ -62,12 +63,24 @@ class IconPainter {
     private val contentCutoutBounds = FloatArray(16)
     private val originalContentBounds = FloatArray(16)
     @JvmField val contentOpeningReference: RingGeometry = RingGeometry()
-    private val positionedRing = RingPathAdapter()
-    private val positionedRingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val circularRingArcRenderer = CircularRingArcRenderer()
+    private val capsuleRingCanvasRenderer = CapsuleRingCanvasRenderer()
     @JvmField val topContent = RingContentOutline()
     fun setContentOffsets(offsets: ContentOffsets?) {
         this.contentOffsets = if (offsets == null) ContentOffsets.DEFAULT else offsets
+    }
+    fun setFixedBottomOpening(enabled: Boolean, angleTenths: Int) {
+        this.fixedBottomOpening = enabled
+        this.fixedBottomOpeningAngleTenths =
+            RingGapPolicy.clampFixedBottomOpeningTenths(angleTenths)
+    }
+    fun hasFixedBottomOpening(): Boolean {
+        return RingGapPolicy.appliesFixedRoundOpening(this.fixedBottomOpening, this.capsuleDual)
+    }
+    fun resolveBottomOpeningAngle(angle: Float): Float {
+        return RingGapPolicy.lowerOpeningAngle(
+            angle, hasFixedBottomOpening(), this.fixedBottomOpeningAngleTenths
+        )
     }
     fun setContentPixelUnit(unit: Float) {
         this.contentPixelUnit = if (java.lang.Float.isFinite(unit) && unit > 0) unit else 1.0f
@@ -123,26 +136,20 @@ class IconPainter {
         originalContentBounds[at + 3] = if (box == null) 0f else box.bottom - dy
     }
     fun drawPositionedRing(canvas: Canvas, state: IconState, batteryTint: Int, statusTint: Int) {
-        positionedRing.update(batteryRingGeometry)
-        positionedRingPaint.setStyle(Paint.Style.STROKE)
-        positionedRingPaint.setStrokeCap(Paint.Cap.ROUND)
-        positionedRingPaint.setStrokeJoin(Join.ROUND)
-        positionedRingPaint.setStrokeWidth(batteryRingGeometry.strokeWidth)
-        val capsule = batteryRingGeometry.kind == RingGeometry.Kind.CAPSULE
-        val track = RingTrackStyle.tint(
-            capsule, state.battery, statusTint, batteryTint
-        )
-        positionedRingPaint.setColor(track)
-        positionedRingPaint.setAlpha(
-            DisplayPolicy.paintAlpha(
-                track, RingTrackStyle.alpha(capsule), opacity
-            )
-        )
-        positionedRing.drawTrack(canvas, positionedRingPaint)
-        if (state.battery > 0) {
-            positionedRingPaint.setColor(batteryTint)
-            positionedRingPaint.setAlpha(DisplayPolicy.paintAlpha(batteryTint, 255, opacity))
-            positionedRing.drawSuffix(canvas, Motion.clamp(state.battery / 100.0f), positionedRingPaint)
+        when (batteryRingGeometry.kind) {
+            RingGeometry.Kind.CIRCULAR -> {
+                circularRingArcRenderer.drawPositioned(
+                    canvas, batteryRingGeometry, state.battery, statusTint, batteryTint, opacity
+                )
+                return
+            }
+            RingGeometry.Kind.CAPSULE -> {
+                capsuleRingCanvasRenderer.drawPositioned(
+                    canvas, batteryRingGeometry, state.battery, statusTint, batteryTint, opacity
+                )
+                return
+            }
+            RingGeometry.Kind.INVALID -> return
         }
     }
     fun drawCircularBatteryRing(
@@ -156,6 +163,18 @@ class IconPainter {
         this.circularRingArcRenderer.draw(
             canvas, batteryRingGeometry, ring, topHalfAngle, bottomHalfAngle,
             state.battery, statusTint, batteryTint, weight, opacity
+        )
+    }
+    fun drawCircularBatteryRing(
+        canvas: Canvas,
+        state: IconState,
+        batteryTint: Int,
+        statusTint: Int,
+        topHalfAngle: Float
+    ) {
+        drawCircularBatteryRing(
+            canvas, state, batteryTint, statusTint, topHalfAngle,
+            batteryRingGeometry.bottomHalfAngle
         )
     }
     private fun flatOpeningBounds(state: IconState) {
@@ -216,8 +235,10 @@ class IconPainter {
         }
     }
     private fun prepareFlatRingGeometry(state: IconState, upper: Float, lower: Float) {
+        val fixedLowerOpening = hasFixedBottomOpening()
+        val lowerAngle = resolveBottomOpeningAngle(lower)
         contentOpeningReference.setCircular(
-            currentDualStyle(), ring.left, ring.top, ring.right, ring.bottom, upper, lower, 7.5f * weight
+            currentDualStyle(), ring.left, ring.top, ring.right, ring.bottom, upper, lowerAngle, 7.5f * weight
         )
         flatOpeningBounds(state)
         val outline = flatTopContentOutline(state)
@@ -229,11 +250,15 @@ class IconPainter {
             currentDualStyle(), ring.left, ring.top, ring.right, ring.bottom,
             if (outline.isNotEmpty()) 0f else adaptedOpeningEdge(upper, true, true, topOpeningBounds, tx, ty),
             if (outline.isNotEmpty()) 0f else adaptedOpeningEdge(upper, true, false, topOpeningBounds, tx, ty),
-            adaptedOpeningEdge(lower, false, true, bottomOpeningBounds, bx, by),
-            adaptedOpeningEdge(lower, false, false, bottomOpeningBounds, bx, by), 7.5f * weight
+            if (fixedLowerOpening) lowerAngle else adaptedOpeningEdge(lower, false, true, bottomOpeningBounds, bx, by),
+            if (fixedLowerOpening) lowerAngle else adaptedOpeningEdge(lower, false, false, bottomOpeningBounds, bx, by),
+            7.5f * weight
         )
         batteryRingGeometry.setTopContentOutline(outline)
-        applyContentCutouts(topOpeningBounds, centerOpeningBounds, bottomOpeningBounds)
+        applyContentCutouts(
+            topOpeningBounds, centerOpeningBounds,
+            if (fixedLowerOpening) null else bottomOpeningBounds
+        )
     }
 
     private fun flatTopContentOutline(state: IconState): FloatArray {
@@ -762,9 +787,7 @@ class IconPainter {
             if (hasContentOffsets()) {
                 drawPositionedRing(canvas, iconState, i2, i)
             } else {
-                drawCircularBatteryRing(
-                    canvas, iconState, i2, i, topHalfAngle, bottomHalfAngle
-                )
+                drawCircularBatteryRing(canvas, iconState, i2, i, topHalfAngle)
                 canvas2 = canvas
                 i4 = 255
             }

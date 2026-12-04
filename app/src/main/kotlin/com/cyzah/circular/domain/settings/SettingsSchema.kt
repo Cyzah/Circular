@@ -52,6 +52,8 @@ object SettingsSchema {
     const val CENTER_CONTENT_OFFSET_Y_HALF_PX: String = "center_content_offset_y_half_px"
     const val BOTTOM_CONTENT_OFFSET_X_HALF_PX: String = "bottom_content_offset_x_half_px"
     const val BOTTOM_CONTENT_OFFSET_Y_HALF_PX: String = "bottom_content_offset_y_half_px"
+    const val FIXED_BOTTOM_OPENING: String = "fixed_bottom_opening"
+    const val FIXED_BOTTOM_OPENING_ANGLE_TENTHS: String = "fixed_bottom_opening_angle_tenths"
 
     @JvmField val DEFINITIONS: List<Definition>
     @JvmField val CURSOR_COLUMNS: Array<String>
@@ -107,6 +109,9 @@ object SettingsSchema {
         add(definitions, BOTTOM_CONTENT_OFFSET_Y_HALF_PX, BOTTOM_CONTENT_OFFSET_Y_HALF_PX, Kind.INTEGER)
         add(definitions, STATUS_FONT_SOURCE, STATUS_FONT_SOURCE, Kind.STRING)
         add(definitions, SHOW_CHARGE_GLYPH, SHOW_CHARGE_GLYPH, Kind.BOOLEAN)
+        add(definitions, FIXED_BOTTOM_OPENING, FIXED_BOTTOM_OPENING, Kind.BOOLEAN)
+        add(definitions, FIXED_BOTTOM_OPENING_ANGLE_TENTHS,
+                FIXED_BOTTOM_OPENING_ANGLE_TENTHS, Kind.INTEGER)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }

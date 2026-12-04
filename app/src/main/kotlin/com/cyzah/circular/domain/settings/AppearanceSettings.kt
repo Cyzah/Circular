@@ -148,6 +148,14 @@ class AppearanceSettings private constructor(
         return snapshot.showChargeGlyph()
     }
 
+    fun fixedBottomOpening(): Boolean {
+        return snapshot.fixedBottomOpening()
+    }
+
+    fun fixedBottomOpeningAngleTenths(): Int {
+        return snapshot.fixedBottomOpeningAngleTenths()
+    }
+
     fun contentOffsets(): ContentOffsets {
         // Expanded native slots retain their solved geometry independently of merged offsets.
         return if (controlCenterProfile == null) snapshot.contentOffsets() else ContentOffsets.DEFAULT

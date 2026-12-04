@@ -15,6 +15,8 @@ import kotlin.math.max
 class BatteryTransferRingRenderer {
     private val path = RingPathAdapter()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val circularRings = CircularRingArcRenderer()
+    private val capsuleRings = CapsuleRingCanvasRenderer()
 
     fun draw(
         canvas: Canvas, geometry: RingGeometry, state: BatteryTransferState,
@@ -62,10 +64,6 @@ class BatteryTransferRingRenderer {
         if (unit <= 0.0f || opacity <= 0.0f) {
             return
         }
-        this.path.update(geometry)
-        if (!this.path.valid()) {
-            return
-        }
         this.paint.setStyle(Paint.Style.STROKE)
         this.paint.setStrokeCap(Paint.Cap.ROUND)
         this.paint.setStrokeJoin(Join.ROUND)
@@ -77,26 +75,42 @@ class BatteryTransferRingRenderer {
         try {
             canvas.translate(originX, originY)
             canvas.scale(unit, unit)
-            if (trackVisible) {
-                setColor(trackTint, trackAlpha, opacity)
-                this.path.drawTrack(canvas, this.paint)
-            }
-            if (temporaryAlpha > 0.0f) {
-                setColor(trackTint, trackAlpha, temporaryAlpha * opacity)
-                this.path.drawPrefix(canvas, traceProgress, this.paint)
-            }
-            if (fillProgress > 0.0f) {
-                setColor(BatteryTransferPolicy.realFillTint(batteryTint), 255, opacity)
-                this.path.drawSuffix(canvas, fillProgress, this.paint)
-            }
-            if (pointVisible) {
-                this.paint.setStyle(Paint.Style.FILL)
-                setColor(batteryTint, 255, opacity)
-                canvas.drawCircle(
-                    this.path.getPositionX(pointProgress),
-                    this.path.getPositionY(pointProgress), geometry.strokeWidth / 2.0f,
-                    this.paint
+            val fillTint = BatteryTransferPolicy.realFillTint(batteryTint)
+            val nativeDrawn = when (geometry.kind) {
+                RingGeometry.Kind.CIRCULAR -> this.circularRings.drawTransfer(
+                    canvas, geometry, trackTint, trackAlpha, trackVisible, temporaryAlpha, traceProgress,
+                    fillTint, fillProgress, pointVisible, pointProgress, opacity
                 )
+                RingGeometry.Kind.CAPSULE -> this.capsuleRings.drawTransfer(
+                    canvas, geometry, trackTint, trackAlpha, trackVisible, traceProgress,
+                    temporaryAlpha, fillTint, fillProgress, pointVisible, pointProgress, opacity
+                )
+                RingGeometry.Kind.INVALID -> false
+            }
+            if (!nativeDrawn) {
+                this.path.update(geometry)
+                if (!this.path.valid()) return
+                if (trackVisible) {
+                    setColor(trackTint, trackAlpha, opacity)
+                    this.path.drawTrack(canvas, this.paint)
+                }
+                if (temporaryAlpha > 0.0f) {
+                    setColor(trackTint, trackAlpha, temporaryAlpha * opacity)
+                    this.path.drawPrefix(canvas, traceProgress, this.paint)
+                }
+                if (fillProgress > 0.0f) {
+                    setColor(fillTint, 255, opacity)
+                    this.path.drawSuffix(canvas, fillProgress, this.paint)
+                }
+                if (pointVisible) {
+                    this.paint.setStyle(Paint.Style.FILL)
+                    setColor(batteryTint, 255, opacity)
+                    canvas.drawCircle(
+                        this.path.getPositionX(pointProgress),
+                        this.path.getPositionY(pointProgress), geometry.strokeWidth / 2.0f,
+                        this.paint
+                    )
+                }
             }
         } finally {
             canvas.restoreToCount(save)

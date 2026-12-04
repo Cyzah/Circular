@@ -3,8 +3,6 @@ package com.cyzah.circular.core.graphics
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Paint.Align
-import android.graphics.Paint.Join
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
@@ -23,7 +21,6 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 class CapsuleStyleRenderer {
-    private val ringPath = Path()
     private val oval = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val metrics = CapsuleMetrics()
@@ -610,9 +607,15 @@ class CapsuleStyleRenderer {
         this.paint.setStyle(Paint.Style.STROKE)
         this.paint.setStrokeWidth(strokeWidth * weight)
         this.paint.setStrokeCap(Paint.Cap.ROUND)
-        this.paint.setStrokeJoin(Join.ROUND)
-        this.ringPath.reset()
-        var previousRun = -1
+        drawCapsuleStrokeLayer(canvas, this.paint, 0.0f, 0.0f, width, height) {
+            drawRingSegments(canvas, width, height, halfTop, halfBottom, radius, segmentTop, segmentBottom, arc, start, end)
+        }
+    }
+
+    private fun drawRingSegments(
+        canvas: Canvas, width: Float, height: Float, halfTop: Float, halfBottom: Float,
+        radius: Float, segmentTop: Float, segmentBottom: Float, arc: Float, start: Float, end: Float
+    ) {
         var accumulated = 0.0f
         for (segment in 0..5) {
             val length = if (segment == 0 || segment == 5)
@@ -636,8 +639,8 @@ class CapsuleStyleRenderer {
             if (localEnd <= localStart) {
                 continue
             }
-            val run = if (segment <= 2) 0 else 1
             appendSegment(
+                canvas,
                 segment,
                 localStart,
                 localEnd,
@@ -645,15 +648,13 @@ class CapsuleStyleRenderer {
                 height,
                 halfTop,
                 halfBottom,
-                radius,
-                run != previousRun
+                radius
             )
-            previousRun = run
         }
-        canvas.drawPath(this.ringPath, this.paint)
     }
 
     private fun appendSegment(
+        canvas: Canvas,
         segment: Int,
         from: Float,
         to: Float,
@@ -661,18 +662,12 @@ class CapsuleStyleRenderer {
         height: Float,
         halfTop: Float,
         halfBottom: Float,
-        radius: Float,
-        move: Boolean
+        radius: Float
     ) {
         if (segment == 1 || segment == 4) {
             if (segment == 1) {
                 this.oval.set(0.0f, 0.0f, 2.0f * radius, 2.0f * radius)
-                this.ringPath.arcTo(
-                    this.oval,
-                    90.0f + (180.0f * from),
-                    180.0f * (to - from),
-                    move
-                )
+                canvas.drawArc(this.oval, 90.0f + (180.0f * from), 180.0f * (to - from), false, this.paint)
             } else {
                 this.oval.set(
                     width - (2.0f * radius),
@@ -680,12 +675,7 @@ class CapsuleStyleRenderer {
                     width,
                     2.0f * radius
                 )
-                this.ringPath.arcTo(
-                    this.oval,
-                    270.0f + (180.0f * from),
-                    180.0f * (to - from),
-                    move
-                )
+                canvas.drawArc(this.oval, 270.0f + (180.0f * from), 180.0f * (to - from), false, this.paint)
             }
             return
         }
@@ -711,12 +701,7 @@ class CapsuleStyleRenderer {
         }
         val startX = x1 + ((x2 - x1) * from)
         val endX = x1 + ((x2 - x1) * to)
-        if (move) {
-            this.ringPath.moveTo(startX, y)
-        } else {
-            this.ringPath.lineTo(startX, y)
-        }
-        this.ringPath.lineTo(endX, y)
+        canvas.drawLine(startX, y, endX, y, this.paint)
     }
 
     private fun drawRingSet(

@@ -2,6 +2,7 @@ package com.cyzah.circular.data.settings
 
 import com.cyzah.circular.core.graphics.BatteryHeader
 import com.cyzah.circular.core.graphics.TechnologyText
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.domain.settings.ContentOffsets
 import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.DisplayPolicy
@@ -136,6 +137,8 @@ class SettingsMutation private constructor(key: String?, value: Any?) {
                 SettingsSchema.PERCENT_SCALE_V2 -> normalized = BatteryHeader.scale(value)
                 SettingsSchema.PERCENT_WEIGHT_V2 -> normalized = BatteryHeader.weight(value)
                 SettingsSchema.LOW_BATTERY_THRESHOLD -> normalized = DisplayPolicy.lowBatteryThreshold(value)
+                SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS ->
+                    normalized = RingGapPolicy.clampFixedBottomOpeningTenths(value)
                 SettingsSchema.CHARGE_COLOR, SettingsSchema.LOW_COLOR, SettingsSchema.SAVER_COLOR, SettingsSchema.PERFORMANCE_COLOR -> normalized =
                     StatusColors.opaque(value)
 

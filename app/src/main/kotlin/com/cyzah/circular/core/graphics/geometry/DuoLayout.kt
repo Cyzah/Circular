@@ -101,6 +101,17 @@ object DuoLayout {
         return BatteryHeader.halfGap(max(0.0f, contentWidth), weightScale)
     }
 
+    /** The bottom opening when the DUO signal row is fully docked below the ring.  */
+    @JvmStatic fun dockedSignalHalfAngle(weightScale: Float): Float {
+        val safeWeight = if (java.lang.Float.isFinite(weightScale))
+            max(0.01f, weightScale)
+        else
+            DEFAULT_WEIGHT
+        val radius = SignalSpacing.radius(safeWeight)
+        val signalWidth = (dotX(3, safeWeight) + radius) - (dotX(0, safeWeight) - radius)
+        return gapHalfAngle(bottomContentWidth(0.0f, signalWidth, 1.0f), safeWeight)
+    }
+
     @JvmStatic fun bottomContentWidth(technologyWidth: Float, dockedSignalsWidth: Float, wifiProgress: Float): Float {
         val technologyBase = technologyWidth + 9.0f
         val dockedBase = dockedSignalsWidth + 9.0f

@@ -465,11 +465,9 @@ class StackedOverlayRenderer {
         target.hasBatteryObstacle = !this.batteryObstacle.isEmpty()
         // DUO's upper row crosses the battery bounds, so its side route must ease in and out.
         target.smoothBatteryAvoidance = dual && dualStyle == DualStyle.DUO
-        // A capsule's hollow interior is not an obstacle for its initial signal dots.
+        // Every opening contour is hollow, regardless of signal style or SIM count.
         target.openingBattery =
-            if (dual && (dualStyle == DualStyle.DUO || dualStyle == DualStyle.CAPSULE)
-                && this.openingObstacle != null && this.openingObstacle!!.valid
-            ) this.openingObstacle else null
+            if (this.openingObstacle?.valid == true) this.openingObstacle else null
         target.solidBatteryLeft = this.openingSolidBounds.left
         target.solidBatteryTop = this.openingSolidBounds.top
         target.solidBatteryRight = this.openingSolidBounds.right

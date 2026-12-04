@@ -29,6 +29,8 @@ try {
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Rect.java'),
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/RectF.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/CircularRingArcRendererTest.java'),
+        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/FixedBottomOpeningDrawTest.java'),
+        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/PositionedRingNativeRoutingTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/CapsuleRingArcRendererTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/ContentPixelReferenceTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/LayeredContentGroupingTest.java'),
@@ -38,6 +40,14 @@ try {
     $code = $LASTEXITCODE
     if ($code -eq 0) {
         & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.CircularRingArcRendererTest
+        $code = $LASTEXITCODE
+    }
+    if ($code -eq 0) {
+        & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.FixedBottomOpeningDrawTest
+        $code = $LASTEXITCODE
+    }
+    if ($code -eq 0) {
+        & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.PositionedRingNativeRoutingTest
         $code = $LASTEXITCODE
     }
     if ($code -eq 0) {

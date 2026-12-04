@@ -2,6 +2,7 @@ package com.cyzah.circular.domain.settings
 
 import com.cyzah.circular.core.graphics.BatteryHeader
 import com.cyzah.circular.core.graphics.TechnologyText
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 
 /** The provider's wire values, including compatibility columns for older clients.  */
 object SettingsRowSerializer {
@@ -94,6 +95,17 @@ object SettingsRowSerializer {
             prefs.getString(SettingsSchema.STATUS_FONT_SOURCE, null)
         ).encode())
         row.put(SettingsSchema.SHOW_CHARGE_GLYPH, if (prefs.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false)) 1 else 0)
+        row.put(SettingsSchema.FIXED_BOTTOM_OPENING,
+            if (prefs.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false)) 1 else 0)
+        row.put(
+            SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS,
+            if (prefs.contains(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS))
+                RingGapPolicy.clampFixedBottomOpeningTenths(
+                    prefs.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
+                )
+            else
+                RingGapPolicy.defaultDuoDockedHalfAngleTenths(AppearanceScale.ringWeight(ringWeight))
+        )
         return row.build()
     }
 
