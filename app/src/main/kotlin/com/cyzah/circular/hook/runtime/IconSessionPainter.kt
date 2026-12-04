@@ -41,10 +41,9 @@ class IconSessionPainter {
     @Throws(Throwable::class)
     fun paint(owner: IconSession, canvas: Canvas, nativeDraw: NativeDraw?) {
         // The outer hook samples this shift before prepare updates stackedAlpha.
-        canvasRowShift = if (owner.from == 5)
-            owner.module.rowAlignHostShift() * owner.stackedAlpha
-        else
-            0.0f
+        canvasRowShift = SessionPaintPolicy.controlCenterRowCanvasShift(
+            owner.from, owner.module.stackedOn(), owner.module.rowAlignHostShift(), owner.stackedAlpha
+        )
         val shapeHost = owner.module.preferredAttachedControlCenterHost()
         if (owner.from == 5 && shapeHost != null && shapeHost.from == 6) {
             // Both row selection and obstacle sampling must see this frame's row,

@@ -4,6 +4,7 @@ import android.graphics.Matrix
 import android.view.View
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.hook.runtime.IconSession
+import com.cyzah.circular.hook.runtime.SessionPaintPolicy
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -38,8 +39,10 @@ class BatteryTransferProjection {
     @JvmOverloads
     fun project(
         ringHost: IconSession?, geometry: RingGeometry?, shapeHost: IconSession?,
-        canvasShift: Float = if (shapeHost != null && shapeHost.from == 5)
-            shapeHost.module.rowAlignHostShift() * shapeHost.stackedAlpha
+        canvasShift: Float = if (shapeHost != null)
+            SessionPaintPolicy.controlCenterRowCanvasShift(
+                shapeHost.from, shapeHost.module.stackedOn(), shapeHost.module.rowAlignHostShift(), shapeHost.stackedAlpha
+            )
         else
             0.0f
     ): Boolean {

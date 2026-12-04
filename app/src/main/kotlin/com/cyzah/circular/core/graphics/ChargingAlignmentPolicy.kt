@@ -7,12 +7,13 @@ class ChargingAlignmentPolicy {
     private var capturedOffset = 0
     private var captured = false
 
+    /** Null keeps the native offset when no stable closed charging frame has been captured. */
     fun resolve(
         rawOffset: Int,
         charging: Boolean,
         dualRowEnabled: Boolean,
         panelClosed: Boolean
-    ): Int {
+    ): Int? {
         if (!charging) {
             clear()
             return rawOffset
@@ -25,7 +26,7 @@ class ChargingAlignmentPolicy {
             this.capturedOffset = rawOffset
             this.captured = true
         }
-        return if (this.captured) this.capturedOffset else 0
+        return if (this.captured) this.capturedOffset else null
     }
 
     private fun clear() {

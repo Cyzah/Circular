@@ -7,6 +7,7 @@ import android.graphics.Matrix;
 public class View {
     public static final int VISIBLE = 0, LAYOUT_DIRECTION_LTR = 0, LAYOUT_DIRECTION_RTL = 1;
     public int width, height, screenX, screenY, direction;
+    public int measuredWidth, measuredHeight;
     public boolean attached = true, layoutRequested;
     public Resources resources;
     public View root = this;
@@ -14,6 +15,9 @@ public class View {
     public View(Context context) { }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
+    public int getMeasuredWidth() { return measuredWidth; }
+    public int getMeasuredHeight() { return measuredHeight; }
+    public void setMeasuredDimension(int width, int height) { measuredWidth = width; measuredHeight = height; }
     public int getLayoutDirection() { return direction; }
     public boolean isAttachedToWindow() { return attached; }
     public boolean isLayoutRequested() { return layoutRequested; }

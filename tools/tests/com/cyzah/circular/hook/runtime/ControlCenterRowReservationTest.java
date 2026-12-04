@@ -5,16 +5,21 @@ import android.content.res.Resources;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
+import com.cyzah.circular.hook.platform.SystemUiHookBootstrap;
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.IdentityHashMap;
+import io.github.libxposed.api.XposedInterface;
 
 /** Real public pre-draw adapter, with two independently committed native layouts. */
 public final class ControlCenterRowReservationTest {
     private static final float OLD_NEIGHBOUR = 100f, OLD_ROW = 123f;
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws Throwable {
         String[] names = {"stable primary captures", "pending primary host retains endpoints",
                 "pending primary battery retains endpoints", "same-progress commit recaptures",
-                "unavailable primary retains endpoints", "pending closing frame records direction"};
+                "unavailable primary retains endpoints", "pending closing frame records direction",
+                "native fallback reserves battery width", "native charging width changes remeasure",
+                "native fallback keeps closed width", "custom row keeps its component width"};
         int failures = 0;
         for (int index = 0; index < names.length; index++) {
             try {
@@ -25,6 +30,10 @@ public final class ControlCenterRowReservationTest {
                     case 3 -> sameProgressCommitRecaptures();
                     case 4 -> unavailablePrimaryRetains();
                     case 5 -> pendingClosingFrameRecordsDirection();
+                    case 6 -> nativeFallbackReservesBatteryWidth();
+                    case 7 -> nativeChargingWidthChangesRemeasure();
+                    case 8 -> nativeFallbackKeepsClosedWidth();
+                    case 9 -> customRowKeepsItsComponentWidth();
                     default -> throw new AssertionError(index);
                 }
                 System.out.println("PASS " + names[index]);
@@ -34,7 +43,7 @@ public final class ControlCenterRowReservationTest {
             }
         }
         if (failures != 0) throw new AssertionError(failures + " row reservation checks failed");
-        System.out.println("Control-center committed-row capture checks passed (6)");
+        System.out.println("Control-center row capture and native measurement checks passed (10)");
     }
     private static void stablePrimaryCaptures() throws Exception {
         Fixture f = new Fixture(); f.preDraw();
@@ -69,6 +78,35 @@ public final class ControlCenterRowReservationTest {
         if (!f.target.expandedNeighbourCapture.closing()) throw new AssertionError("Pending frame lost closing direction");
         f.sourceHost.layoutRequested = false; f.preDraw();
         f.oldEndpoints();
+    }
+    private static void nativeFallbackReservesBatteryWidth() throws Throwable {
+        for (int from : new int[] {5, 6}) {
+            Fixture f = new Fixture();
+            set(f.target, "from", from);
+            equal(150f, f.measureBattery(80, 1f, false), "native row uses all 80px of battery plus 70px of slots");
+            equal(80f, f.target.stockWidth, "native measurement captured before reserving row");
+            equal(155f, f.measureBattery(80, .5f, false), "native row width follows the partial expansion");
+        }
+    }
+    private static void nativeChargingWidthChangesRemeasure() throws Throwable {
+        Fixture f = new Fixture();
+        equal(150f, f.measureBattery(80, 1f, false), "normal native width");
+        equal(182f, f.measureBattery(112, 1f, false), "charging native width must reserve its extra 32px");
+        equal(150f, f.measureBattery(80, 1f, false), "unplugging must release the extra native width");
+    }
+    private static void nativeFallbackKeepsClosedWidth() throws Throwable {
+        Fixture f = new Fixture();
+        equal(160f, f.measureBattery(112, 0f, false), "closed merged icon retains its configured width");
+        set(f.module, "keepMergedShade", true);
+        equal(160f, f.measureBattery(112, 0f, false), "keep-merged mode retains its configured width");
+    }
+    private static void customRowKeepsItsComponentWidth() throws Throwable {
+        Fixture f = new Fixture();
+        f.module.batteries.remove(f.sourceBattery);
+        f.module.batteries.remove(f.targetBattery);
+        f.module.batteries.put(f.targetBattery, f.target);
+        equal(f.module.controlCenterSettings().size() + 70f, f.measureBattery(112, 1f, true),
+                "custom replacement keeps the configured component base");
     }
     private static final class Fixture {
         final ModuleMain module = allocate(ModuleMain.class);
@@ -119,6 +157,29 @@ public final class ControlCenterRowReservationTest {
         void oldEndpoints() {
             equal(OLD_NEIGHBOUR, target.expandedNeighbourBoundary, "uncommitted copied-row endpoint");
             equal(OLD_ROW, target.expandedRowBoundary, "uncommitted primary-row endpoint");
+        }
+        int measureBattery(int stockWidth, float progress, boolean stacked) throws Throwable {
+            module.size = 160;
+            module.measuredDimension = View.class.getMethod("setMeasuredDimension", int.class, int.class);
+            set(module, "stackedShade", stacked);
+            target.draw = target.merge = true;
+            target.progress = progress;
+            target.networkWidth = 70;
+            int widthSpec = View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST);
+            int heightSpec = View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY);
+            XposedInterface.Chain chain = (XposedInterface.Chain) Proxy.newProxyInstance(
+                    XposedInterface.Chain.class.getClassLoader(), new Class<?>[] {XposedInterface.Chain.class},
+                    (proxy, method, arguments) -> switch (method.getName()) {
+                        case "getThisObject" -> targetBattery;
+                        case "getArg" -> ((Integer) arguments[0]) == 0 ? widthSpec : heightSpec;
+                        case "proceed" -> {
+                            targetBattery.setMeasuredDimension(stockWidth, 48);
+                            yield null;
+                        }
+                        default -> throw new AssertionError(method.getName());
+                    });
+            new SystemUiHookBootstrap(module).onBatteryMeasure(chain);
+            return targetBattery.getMeasuredWidth();
         }
     }
     public static final class TestResources extends Resources {

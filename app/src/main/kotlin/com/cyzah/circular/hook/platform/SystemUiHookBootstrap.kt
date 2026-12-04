@@ -772,10 +772,13 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
                         )
                     else
                         iDp
-                    val iMergedBase = SessionPaintPolicy.controlCenterHostBaseWidth(
+                    val iMergedBase = SessionPaintPolicy.measuredControlCenterHostBaseWidth(
                         iClosedBase,
                         iControlDp,
-                        session.progress
+                        session.stockWidth,
+                        session.progress,
+                        (session.from == 5 || session.from == 6)
+                                && !module.stackedOn() && !module.oemKeepMergedShade()
                     )
                     val solvedRowWidth = ControlCenterRowReservation.measuredWidth(session)
                     val iWidth = if (solvedRowWidth > 0)
@@ -879,7 +882,9 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
                 // 平移量乘形变进度 stackedAlpha：steady 状态（0）谁都不动，形变结束（1）时
                 // 双排块、三合一电量环、原生电池一起落到控制中心那一行的实际位置上；
                 // 中途按比例渐变，所以不会出现"图标已定形却还在动"或电池留在原地的情况。
-                val fRowShift = if (session.from == 5) (module.rowAlignHostShift() * session.stackedAlpha) else 0.0f
+                val fRowShift = SessionPaintPolicy.controlCenterRowCanvasShift(
+                    session.from, module.stackedOn(), module.rowAlignHostShift(), session.stackedAlpha
+                )
                 if (fRowShift != 0.0f) {
                     canvas.translate(fRowShift, 0.0f)
                 }

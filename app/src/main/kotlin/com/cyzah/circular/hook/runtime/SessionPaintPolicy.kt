@@ -102,6 +102,12 @@ object SessionPaintPolicy {
                 - (appliedCanvasShift * Motion.clamp(stackedAlpha)))
     }
 
+    @JvmStatic fun controlCenterRowCanvasShift(
+        from: Int, stackedEnabled: Boolean, hostShift: Float, stackedAlpha: Float
+    ): Float {
+        return if (from == 5 && stackedEnabled) hostShift * Motion.clamp(stackedAlpha) else 0.0f
+    }
+
     @JvmStatic fun rowTranslationWithDrift(
         translation: Float,
         driftX: Float,
@@ -433,6 +439,21 @@ object SessionPaintPolicy {
         return Motion.width(
             max(0, closedBaseWidth),
             max(0, componentBaseWidth),
+            progress
+        )
+    }
+
+    /** Native fallback paints the complete measured battery, including its charging content. */
+    @JvmStatic fun measuredControlCenterHostBaseWidth(
+        closedBaseWidth: Int,
+        componentBaseWidth: Int,
+        measuredStockWidth: Int,
+        progress: Float,
+        nativeBattery: Boolean
+    ): Int {
+        return controlCenterHostBaseWidth(
+            closedBaseWidth,
+            if (nativeBattery) measuredStockWidth else componentBaseWidth,
             progress
         )
     }

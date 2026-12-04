@@ -14,6 +14,8 @@ import java.util.Map;
 public final class DrawFailureOwnershipTest {
     public static void main(String[] args) throws Throwable {
         int failed = 0;
+        try { rowShiftFollowsStackedOwnership(); System.out.println("PASS row alignment releases the native fallback"); }
+        catch (Throwable error) { failed++; System.out.println("FAIL row alignment releases the native fallback: " + error); }
         for (boolean oem : new boolean[]{false, true}) for (int stage = 0; stage < 4; stage++) {
             try { failureDoesNotRedrawThisDispatch(oem, stage, false); System.out.println("PASS draw " + oem + "/" + stage); }
             catch (Throwable error) { failed++; System.out.println("FAIL draw " + oem + "/" + stage + ": " + error); }
@@ -25,6 +27,46 @@ public final class DrawFailureOwnershipTest {
             catch (Throwable error) { failed++; System.out.println("FAIL cleanup-only-failure " + oem + ": " + error); }
         }
         if (failed != 0) throw new AssertionError(failed + " draw dispatch behavior checks failed");
+    }
+    private static void rowShiftFollowsStackedOwnership() throws Throwable {
+        // host, stacked enabled, cached frame alpha, expected outer Canvas shift.
+        float[][] cases = {{5, 0, 1, 0}, {5, 0, .5f, 0}, {5, 0, 0, 0},
+                {5, 1, 0, 0}, {5, 1, .5f, -31}, {5, 1, 1, -62},
+                {0, 1, 1, 0}, {6, 1, 1, 0}};
+        for (float[] sample : cases) {
+            ModuleMain module = OemHostAttachTest.allocate(ModuleMain.class);
+            module.batteries = new IdentityHashMap<>();
+            module.nativeStatusIconHold = new NativeStatusIconHold();
+            module.rowHostShift = -62;
+            module.stackedEnabled = sample[1] != 0;
+            View battery = new View();
+            Canvas canvas = new Canvas();
+            String before = canvas.snapshot();
+            IconSession session = new IconSession();
+            session.from = (int) sample[0];
+            session.stackedAlpha = sample[2];
+            session.scenario = 3;
+            module.batteries.put(battery, session);
+            final int[] nativeCalls = {0};
+            XposedInterface.Chain chain = (XposedInterface.Chain) Proxy.newProxyInstance(
+                    XposedInterface.Chain.class.getClassLoader(), new Class<?>[]{XposedInterface.Chain.class},
+                    (proxy, method, arguments) -> {
+                        switch (method.getName()) {
+                            case "getThisObject": return battery;
+                            case "getArg": return canvas;
+                            case "proceed": nativeCalls[0]++; return null;
+                            default: throw new AssertionError(method.getName());
+                        }
+                    });
+            invoke(new SystemUiHookBootstrap(module), chain);
+            OemHostAttachTest.check(session.lastFailure == null, "row shift draw must succeed");
+            OemHostAttachTest.check(Math.abs(sample[3] - session.paintEntryX) < .001f,
+                    "host=" + session.from + " stacked=" + module.stackedEnabled + " alpha="
+                            + session.stackedAlpha + " expected shift=" + sample[3] + " actual=" + session.paintEntryX);
+            OemHostAttachTest.check(nativeCalls[0] == 1, "row fallback must reach the native layer once");
+            OemHostAttachTest.check(canvas.getSaveCount() == 1 && before.equals(canvas.snapshot()),
+                    "row alignment must restore the dispatch Canvas after painting");
+        }
     }
     private static void failureDoesNotRedrawThisDispatch(boolean oem, int stage, boolean cleanupFailure) throws Throwable {
         ModuleMain module = OemHostAttachTest.allocate(ModuleMain.class);

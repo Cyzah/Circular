@@ -5,6 +5,27 @@ import org.junit.Test
 
 class RowAlignmentCalibrationTest {
     @Test
+    fun disabledStackedRowsIgnoreCachedCanvasAlignment() {
+        for (alpha in floatArrayOf(0.0f, 0.5f, 1.0f)) {
+            Assert.assertEquals(
+                0.0f, SessionPaintPolicy.controlCenterRowCanvasShift(5, false, -62.0f, alpha), 0.0f
+            )
+        }
+    }
+
+    @Test
+    fun enabledCanvasAlignmentOnlyMovesTheCopiedControlCenterHost() {
+        Assert.assertEquals(0.0f, SessionPaintPolicy.controlCenterRowCanvasShift(5, true, -62.0f, 0.0f), 0.0f)
+        Assert.assertEquals(-31.0f, SessionPaintPolicy.controlCenterRowCanvasShift(5, true, -62.0f, 0.5f), 0.0f)
+        Assert.assertEquals(-62.0f, SessionPaintPolicy.controlCenterRowCanvasShift(5, true, -62.0f, 1.0f), 0.0f)
+        for (host in intArrayOf(0, 1, 6)) {
+            Assert.assertEquals(
+                0.0f, SessionPaintPolicy.controlCenterRowCanvasShift(host, true, -62.0f, 1.0f), 0.0f
+            )
+        }
+    }
+
+    @Test
     fun zeroShiftLocksAfterTwoStableSamples() {
         val calibration = RowAlignmentCalibration()
         Assert.assertFalse(calibration.sample(100f, 100f))

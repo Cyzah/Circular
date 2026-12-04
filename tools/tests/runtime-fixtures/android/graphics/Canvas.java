@@ -22,4 +22,5 @@ public RuntimeException restoreFailure;
 if (++restoreCalls == restoreFailureOnCall && restoreFailure != null) throw restoreFailure;
     }
     public String snapshot() { return Arrays.toString(state); }
+    public float horizontalTranslation() { return state[0]; }
 }

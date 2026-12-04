@@ -23,7 +23,10 @@ public class ModuleMain extends XposedModule {
     public void oemContext(Context context) { contextCalls++; }
     public void oemHostsChanged() { hostChangeCalls++; }
     public boolean oemEnabled() { return false; }
-    public float rowAlignHostShift() { return 0.0f; }
+    public boolean stackedEnabled;
+    public float rowHostShift;
+    public boolean stackedOn() { return stackedEnabled; }
+    public float rowAlignHostShift() { return rowHostShift; }
     public IconSession owner(Object object) { return null; }
     public void releaseClosedAnchors() { }
     public boolean alignmentSyncing() { return true; }

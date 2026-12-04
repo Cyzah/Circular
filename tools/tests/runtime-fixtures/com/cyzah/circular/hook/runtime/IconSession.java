@@ -5,6 +5,7 @@ public class IconSession {
     public boolean draw = true;
     public int from;
     public float stackedAlpha;
+    public float paintEntryX;
     public int scenario, failures, hiddenSignalCount = 2;
     public Throwable lastFailure;
     public final DrawCallStack nativeDrawStack = new DrawCallStack(4);
@@ -12,6 +13,7 @@ public class IconSession {
         public Object run() throws Throwable { return ((XposedInterface.Chain) nativeDrawStack.current()).proceed(); }
     };
     public void paint(Canvas canvas, NativeDraw nativeDraw) throws Throwable {
+        paintEntryX = canvas.horizontalTranslation();
         canvas.translate(13, 9);
         canvas.clipRect(2, 3, 20, 30);
         if (scenario > 0) canvas.ink++;

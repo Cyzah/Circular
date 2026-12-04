@@ -277,7 +277,7 @@ class AlignmentController(private val module: ModuleMain) {
                     this.module.state.charging,
                     this.module.stackedOn(),
                     this.module.control <= BatteryTransferConfig.HANDOFF_MAX
-                )
+                ) ?: return null
                 this.alignmentDiff!!.setInt(this.alignmentController, appliedOffset)
                 if (appliedOffset != this.lastAlignmentApplied) {
                     this.lastAlignmentApplied = appliedOffset
