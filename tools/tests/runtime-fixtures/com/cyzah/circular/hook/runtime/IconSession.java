@@ -8,6 +8,7 @@ public class IconSession {
     public float paintEntryX;
     public int scenario, failures, hiddenSignalCount = 2;
     public Throwable lastFailure;
+    public boolean nativeClosingOverlayRoute() { return false; }
     public final DrawCallStack nativeDrawStack = new DrawCallStack(4);
     public final NativeDraw nativeDrawAdapter = new NativeDraw() {
         public Object run() throws Throwable { return ((XposedInterface.Chain) nativeDrawStack.current()).proceed(); }

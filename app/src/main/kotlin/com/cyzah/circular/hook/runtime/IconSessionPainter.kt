@@ -748,7 +748,7 @@ class IconSessionPainter {
     }
 
     /**
-     * 画控制中心双排信号，并把每个元素按形变进度插值到三合一的信号点上。
+     * 画控制中心替换样式的信号栏，并把每个元素插值到三合一的目标点。
      */
     fun drawStacked(
         owner: IconSession,

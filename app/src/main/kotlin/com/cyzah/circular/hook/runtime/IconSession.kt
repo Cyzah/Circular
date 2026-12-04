@@ -21,6 +21,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferState
 import com.cyzah.circular.core.graphics.animation.ClosedAnchor
 import com.cyzah.circular.core.graphics.animation.KeyguardHandoff
 import com.cyzah.circular.core.graphics.animation.MotionHandoff
+import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.core.graphics.animation.PanelMotionFrame
 import com.cyzah.circular.core.graphics.animation.StartupReveal
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
@@ -93,6 +94,7 @@ class IconSession(
     @JvmField var expandedNeighbourRootHeight: Int = 0
     @JvmField val painter: IconPainter = IconPainter()
     @JvmField val renderer: IconSessionPainter = IconSessionPainter()
+    @JvmField val nativeClosingOverlay: NativeControlCenterTransition = NativeControlCenterTransition()
     @JvmField val batteryShapeRenderer: BatteryShapeRenderer = BatteryShapeRenderer()
     @JvmField val batteryShapeGeometry: BatteryShapeGeometry = BatteryShapeGeometry()
     @JvmField var lastBatteryShapeStage: BatteryShapeGeometry.Stage? = null
@@ -326,6 +328,18 @@ class IconSession(
         return DisplayPolicy.expansion(this.from, this.ambient, module.shade, module.control)
     }
 
+    fun nativeClosingOverlayRoute(): Boolean {
+        val settings = module.sessionSettings()
+        return this.from == 5 && !this.closed && !this.ambient
+                && settings.mode() == 2 && settings.compatible()
+                && NativeClosingMotion.eligible(
+            settings.stackedShade(), settings.keepMergedShade()
+        )
+                && module.state.readyForMerge() && module.state.stackedReady()
+                && module.networks?.uiReady() == true
+                && module.control > 0.0001f
+    }
+
     fun prepareKeyguard(): Boolean {
         return this.keyguardHandoff.prepare(
             this.rootShown,
@@ -407,7 +421,12 @@ class IconSession(
 
     @Throws(Exception::class)
     fun reconcileIsland() {
-        if (this.islandDepth > 0 || module.updateBatteryIsland == null || !module.has(Compatibility.Capability.CHARGING_ISLAND)) {
+        val settings = module.sessionSettings()
+        if (SessionPaintPolicy.delegatesControlCenterStatusBar(
+                this.from, settings.stackedShade(), settings.keepMergedShade()
+            ) || this.islandDepth > 0 || module.updateBatteryIsland == null
+            || !module.has(Compatibility.Capability.CHARGING_ISLAND)
+        ) {
             return
         }
         val z = module.storedBatteryIsland!!.getBoolean(this.battery)
@@ -435,8 +454,24 @@ class IconSession(
             this.reason = "unsupported"
             return false
         }
+        val settings = module.sessionSettings()
+        if (SessionPaintPolicy.delegatesNativeStatusHostDuringControlCenter(
+                this.from, module.control,
+                settings.stackedShade(), settings.keepMergedShade()
+            )
+        ) {
+            this.reason = "control-center-native-status-host"
+            return false
+        }
         if (module.sessionSettings().mode() == 0) {
             this.reason = "mode-off"
+            return false
+        }
+        if (SessionPaintPolicy.delegatesControlCenterStatusBar(
+                this.from, settings.stackedShade(), settings.keepMergedShade()
+            ) && !nativeClosingOverlayRoute()
+        ) {
+            this.reason = if (this.from == 6) "control-center-final-native" else "control-center-replacement-off"
             return false
         }
         if (SystemClock.elapsedRealtime() < this.failedUntil) {
@@ -703,9 +738,8 @@ class IconSession(
     }
 
     /**
-     * 控制中心双排信号是否生效：开关打开、合并显示中、非 AOD、
-     * 宿主是控制中心（5 = 假状态栏副本，6 = 面板状态栏），且信号已就绪
-     * （双卡两张都读到、单卡唯一那张读到）。
+     * 控制中心替换是否可绘制：开关打开、合并显示中、非 AOD、宿主属于控制中心且蜂窝状态就绪。
+     * 双卡绘制两排；单卡沿用模块已有的单排样式。
      */
     fun stackedWanted(z: Boolean): Boolean {
         return z && module.stackedOn() && module.sessionSettings()
@@ -862,6 +896,16 @@ class IconSession(
                 }
                 if (this.merge && !this.ambient) {
                     val zPart = wanted(childAt)
+                    val overlayRoute = nativeClosingOverlayRoute()
+                    if (overlayRoute) {
+                        // FAKE stays laid out by SystemUI. The transition pass masks only
+                        // native component ink and draws its replacement in the same host.
+                        module.visibleState!!.invoke(
+                            childAt, 0,
+                            SessionPaintPolicy.preservesNativeSignalVisibilityForOverlay(overlayRoute, zPart)
+                        )
+                        continue
+                    }
                     // 合并态下原生的 Wi-Fi / 蜂窝图标一律隐藏（模块自己画）：wanted 只决定它要不要参与排布，
                     // 不参与的那些也要藏，否则 MIUI 中途点亮（Wi-Fi 刚连上）时会在模块的块上叠一个原生图标
                     module.visibleState!!.invoke(childAt, 0, false)

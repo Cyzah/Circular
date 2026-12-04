@@ -226,8 +226,14 @@ class AlignmentController(private val module: ModuleMain) {
     @Throws(Exception::class)
     private fun retainsIslandBattery(obj: Any?): Boolean {
         if (!this.module.compatibility!!.isAvailable(Compatibility.Capability.CHARGING_ISLAND)) return false
-        val batteryIsland = this.module.batteryIsland ?: return false
         val session = this.module.containers[this.alignmentReal!!.get(obj)] ?: return false
+        val settings = this.module.sessionSettings()
+        if (!SessionPaintPolicy.ownsControlCenterStatusBar(
+                settings.stackedShade(), settings.keepMergedShade()
+            ) || SessionPaintPolicy.delegatesControlCenterStatusBar(
+                session.from, settings.stackedShade(), settings.keepMergedShade()
+            )) return false
+        val batteryIsland = this.module.batteryIsland ?: return false
         return session.merge && !session.ambient && !batteryIsland.getBoolean(session.battery)
     }
 
@@ -275,7 +281,6 @@ class AlignmentController(private val module: ModuleMain) {
                 val appliedOffset = this.chargingAlignmentPolicy.resolve(
                     rawOffset,
                     this.module.state.charging,
-                    this.module.stackedOn(),
                     this.module.control <= BatteryTransferConfig.HANDOFF_MAX
                 ) ?: return null
                 this.alignmentDiff!!.setInt(this.alignmentController, appliedOffset)

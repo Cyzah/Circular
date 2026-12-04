@@ -376,7 +376,7 @@ class NetworkSource
 
     /**
      * 指定 subId 的制式文本：系统原生 showName → 模块映射 → 用户自定义规则。
-     * 控制中心双排信号用它给每一排各显示一张卡的制式。
+     * 控制中心替换信号栏用它为双卡的每一排提供对应制式。
      */
     fun technology(i: Int): String? {
         val str = this.nativeTechnologies.label(i)

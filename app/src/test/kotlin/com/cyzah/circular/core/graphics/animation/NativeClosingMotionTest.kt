@@ -1,0 +1,207 @@
+package com.cyzah.circular.core.graphics.animation
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NativeClosingMotionTest {
+    @Test
+    fun nativeClosingOverlayOwnsFakeOnlyWhenBothDisplayFeaturesAreOff() {
+        assertTrue(NativeClosingMotion.eligible(replacement = false, keepMerged = false))
+        assertFalse(NativeClosingMotion.eligible(replacement = true, keepMerged = false))
+        assertFalse(NativeClosingMotion.eligible(replacement = false, keepMerged = true))
+        assertFalse(NativeClosingMotion.eligible(replacement = true, keepMerged = true))
+    }
+
+    @Test
+    fun unpreparedOrUnmaskableFrameMustNotCommitTheReplacementOverlay() {
+        assertTrue(NativeClosingMotion.shouldRenderOverlay(prepared = true, sourceMaskReady = true))
+        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = false, sourceMaskReady = true))
+        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = true, sourceMaskReady = false))
+        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = false, sourceMaskReady = false))
+    }
+
+    @Test
+    fun closingDetectionUsesThresholdAndRejectsInvalidSamples() {
+        assertTrue(NativeClosingMotion.closing(previous = 0.8f, current = 0.7998f))
+        assertFalse(NativeClosingMotion.closing(previous = 0.8f, current = 0.79995f))
+        assertFalse(NativeClosingMotion.closing(previous = 0.4f, current = 0.6f))
+        assertFalse(NativeClosingMotion.closing(previous = 0.4f, current = 0.4f))
+        assertFalse(NativeClosingMotion.closing(previous = 0.0001f, current = 0f))
+        assertTrue(NativeClosingMotion.closing(previous = 0.0002f, current = 0f))
+        assertFalse(NativeClosingMotion.closing(previous = 2f, current = 1f))
+        assertFalse(NativeClosingMotion.closing(previous = 0f, current = -1f))
+        assertFalse(NativeClosingMotion.closing(previous = Float.NaN, current = 0.2f))
+        assertFalse(NativeClosingMotion.closing(previous = 0.8f, current = Float.NEGATIVE_INFINITY))
+    }
+
+    @Test
+    fun pendingCaptureKeepsTheFirstEligibleClosingStartUntilGeometryIsReady() {
+        assertTrue(
+            NativeClosingMotion.shouldCaptureStart(
+                ready = false, capturePending = false, routeEligible = true,
+                candidate = 0.8f, current = 0.7f
+            )
+        )
+        assertFalse(
+            NativeClosingMotion.shouldCaptureStart(
+                ready = false, capturePending = true, routeEligible = true,
+                candidate = 0.7f, current = 0.6f
+            )
+        )
+        assertFalse(
+            NativeClosingMotion.shouldCaptureStart(
+                ready = true, capturePending = false, routeEligible = true,
+                candidate = 0.8f, current = 0.7f
+            )
+        )
+    }
+
+    @Test
+    fun progressStartsAtCaptureAndReachesOneAtClosedEndpoint() {
+        assertEquals(0f, NativeClosingMotion.progress(startControl = 0.75f, current = 0.75f), 0f)
+        assertEquals(1f, NativeClosingMotion.progress(startControl = 0.75f, current = 0f), 0f)
+        assertEquals(0.5f, NativeClosingMotion.progress(startControl = 0.75f, current = 0.375f), EPSILON)
+    }
+
+    @Test
+    fun progressIsClampedAndReversesWithTheCurrentControl() {
+        assertEquals(0f, NativeClosingMotion.progress(startControl = 0.5f, current = 1f), 0f)
+        assertEquals(1f, NativeClosingMotion.progress(startControl = 0.5f, current = -1f), 0f)
+        assertEquals(0f, NativeClosingMotion.progress(startControl = Float.NaN, current = 0.2f), 0f)
+        assertEquals(0f, NativeClosingMotion.progress(startControl = 0.8f, current = Float.NaN), 0f)
+        assertEquals(0f, NativeClosingMotion.progress(startControl = 0f, current = 0f), 0f)
+        assertEquals(0f, NativeClosingMotion.progress(startControl = -1f, current = -1f), 0f)
+        assertEquals(0.5f, NativeClosingMotion.progress(startControl = 2f, current = 0.5f), EPSILON)
+
+        val afterClosing = NativeClosingMotion.progress(startControl = 0.8f, current = 0.3f)
+        val afterReversal = NativeClosingMotion.progress(startControl = 0.8f, current = 0.5f)
+        assertTrue(afterReversal < afterClosing)
+        assertEquals(0.625f, afterClosing, EPSILON)
+        assertEquals(0.375f, afterReversal, EPSILON)
+    }
+
+    @Test
+    fun sourceOpacityPreservesNativeAlphaAndTracksReversibleProgress() {
+        assertEquals(0.64f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 0f), EPSILON)
+        assertEquals(0.32f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 0.5f), EPSILON)
+        assertEquals(0.48f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 0.25f), EPSILON)
+        assertEquals(0f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 1f), EPSILON)
+        assertEquals(0f, NativeClosingMotion.sourceOpacity(nativeAlpha = Float.NaN, progress = 0.5f), EPSILON)
+    }
+
+    @Test
+    fun componentClipViewportMovesFromNativeBoundsToTheMergedIconFrame() {
+        val source = NativeClosingMotion.Bounds(200f, 20f, 230f, 50f)
+        val mergedIcon = NativeClosingMotion.Bounds(10f, 10f, 100f, 100f)
+
+        assertEquals(source, NativeClosingMotion.componentViewport(source, mergedIcon, 0f))
+        assertEquals(
+            NativeClosingMotion.Bounds(105f, 15f, 165f, 75f),
+            NativeClosingMotion.componentViewport(source, mergedIcon, 0.5f)
+        )
+        assertEquals(mergedIcon, NativeClosingMotion.componentViewport(source, mergedIcon, 1f))
+        val closing = NativeClosingMotion.componentViewport(source, mergedIcon, 0.75f)
+        val reversing = NativeClosingMotion.componentViewport(source, mergedIcon, 0.25f)
+        assertEquals(39.6875f, closing.left, EPSILON)
+        assertEquals(170.3125f, reversing.left, EPSILON)
+    }
+
+    @Test
+    fun framePreservesExactEndpointsAndUsesEasedInterpolationBetweenThem() {
+        val source = NativeClosingMotion.Element(
+            bounds = NativeClosingMotion.Bounds(10f, 20f, 30f, 60f),
+            alpha = 0.2f,
+            radius = 2f
+        )
+        val target = NativeClosingMotion.Element(
+            bounds = NativeClosingMotion.Bounds(50f, 60f, 90f, 100f),
+            alpha = 1f,
+            radius = 10f
+        )
+
+        assertEquals(source, NativeClosingMotion.frame(source, target, 0f))
+        assertEquals(target, NativeClosingMotion.frame(source, target, 1f))
+
+        val quarter = NativeClosingMotion.frame(source, target, 0.25f)
+        assertEquals(16.25f, quarter.bounds.left, EPSILON)
+        assertEquals(26.25f, quarter.bounds.top, EPSILON)
+        assertEquals(39.375f, quarter.bounds.right, EPSILON)
+        assertEquals(66.25f, quarter.bounds.bottom, EPSILON)
+        assertEquals(0.325f, quarter.alpha, EPSILON)
+        assertEquals(3.25f, quarter.radius, EPSILON)
+    }
+
+    @Test
+    fun frameClampsOutOfRangeProgressAndKeepsSourceForNonFiniteProgress() {
+        val source = element(left = 10f, alpha = 0.2f)
+        val target = element(left = 50f, alpha = 0.8f)
+
+        assertEquals(source, NativeClosingMotion.frame(source, target, -1f))
+        assertEquals(target, NativeClosingMotion.frame(source, target, 2f))
+        assertEquals(source, NativeClosingMotion.frame(source, target, Float.NaN))
+        assertEquals(source, NativeClosingMotion.frame(source, target, Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun reversingProgressRetracesMotionTowardALeftAndUpTarget() {
+        val source = NativeClosingMotion.Element(NativeClosingMotion.Bounds(80f, 60f, 100f, 80f))
+        val target = NativeClosingMotion.Element(NativeClosingMotion.Bounds(0f, 20f, 20f, 40f))
+        val firstPass = NativeClosingMotion.frame(source, target, 0.25f)
+
+        NativeClosingMotion.frame(source, target, 0.75f)
+        val afterReversal = NativeClosingMotion.frame(source, target, 0.25f)
+
+        assertEquals(67.5f, firstPass.bounds.left, EPSILON)
+        assertEquals(53.75f, firstPass.bounds.top, EPSILON)
+        assertEquals(firstPass, afterReversal)
+    }
+
+    @Test
+    fun eachSimFrameUsesOnlyItsOwnSourceAndTarget() {
+        val firstSource = element(left = 10f, alpha = 0.2f)
+        val firstTarget = element(left = 50f, alpha = 0.8f)
+        val secondSource = element(left = 100f, alpha = 1f)
+        val secondTarget = element(left = 180f, alpha = 0.4f)
+
+        val first = NativeClosingMotion.frame(firstSource, firstTarget, 0.5f)
+        val second = NativeClosingMotion.frame(secondSource, secondTarget, 0.5f)
+        val firstAgain = NativeClosingMotion.frame(firstSource, firstTarget, 0.5f)
+
+        assertEquals(30f, first.bounds.left, EPSILON)
+        assertEquals(140f, second.bounds.left, EPSILON)
+        assertEquals(0.5f, first.alpha, EPSILON)
+        assertEquals(0.7f, second.alpha, EPSILON)
+        assertEquals(first, firstAgain)
+    }
+
+    @Test
+    fun boundsRejectNonFiniteAndNonPositiveRectangles() {
+        assertInvalidBounds(Float.NaN, 0f, 10f, 10f)
+        assertInvalidBounds(0f, 0f, Float.POSITIVE_INFINITY, 10f)
+        assertInvalidBounds(0f, 0f, 0f, 10f)
+        assertInvalidBounds(0f, 10f, 10f, 0f)
+        assertInvalidBounds(-Float.MAX_VALUE, 0f, Float.MAX_VALUE, 10f)
+    }
+
+    private fun assertInvalidBounds(left: Float, top: Float, right: Float, bottom: Float) {
+        try {
+            NativeClosingMotion.Bounds(left, top, right, bottom)
+            throw AssertionError("Expected invalid bounds to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected for malformed native geometry.
+        }
+    }
+
+    private fun element(left: Float, alpha: Float): NativeClosingMotion.Element {
+        return NativeClosingMotion.Element(
+            NativeClosingMotion.Bounds(left, 0f, left + 10f, 20f),
+            alpha = alpha
+        )
+    }
+
+    companion object {
+        private const val EPSILON = 0.0001f
+    }
+}

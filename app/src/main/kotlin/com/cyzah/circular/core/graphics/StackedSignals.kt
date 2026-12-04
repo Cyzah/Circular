@@ -14,7 +14,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 控制中心双排信号，以及「双排 ↔ 三合一」的逐元素形变。
+ * 控制中心替换样式的信号栏，以及「状态栏样式 ↔ 三合一」的逐元素形变。
  * 
  * 
  * 条带几何：每排 4 格，整体等比放大至双排总高 13dp，
@@ -294,13 +294,11 @@ class StackedSignals {
         private val TOP_ROW_RISE: Float = 1.5f * EXPANDED_SCALE
         private val TOP_ROW_TOP: Float = TOP_ROW_BASE + (TOP_ROW_RISE * (BARS - 1))
         private const val SINGLE_ROW_TOP = 11.5f
-        private const val SINGLE_ROW_SCALE = SINGLE_ROW_TOP / 25.0f
-        private const val SINGLE_ROW_WIDTH = 6.5f * SINGLE_ROW_SCALE
-        private const val SINGLE_ROW_SPAN = 39.12f * SINGLE_ROW_SCALE
-        private val SINGLE_ROW_X = floatArrayOf(3.25f, 14.12f, 24.99f, 35.87f)
-            .also { points -> for (i in points.indices) points[i] *= SINGLE_ROW_SCALE }
-        private val SINGLE_ROW_HEIGHT = floatArrayOf(14.5f, 17.5f, 21.5f, 25.0f)
-            .also { heights -> for (i in heights.indices) heights[i] *= SINGLE_ROW_SCALE }
+        private val SINGLE_ROW_SCALE = SINGLE_ROW_TOP / ControlCenterSignalGeometry.HEIGHT
+        private val SINGLE_ROW_WIDTH = ControlCenterSignalGeometry.STROKE_WIDTH * SINGLE_ROW_SCALE
+        private val SINGLE_ROW_SPAN = ControlCenterSignalGeometry.WIDTH * SINGLE_ROW_SCALE
+        private val SINGLE_ROW_X = FloatArray(BARS) { ControlCenterSignalGeometry.barCenterX(it) * SINGLE_ROW_SCALE }
+        private val SINGLE_ROW_HEIGHT = FloatArray(BARS) { ControlCenterSignalGeometry.barHeight(it) * SINGLE_ROW_SCALE }
         private const val SINGLE_LABEL_GAP = 1.5f
         private val BOTTOM_ROW_HEIGHT: Float = 3.0f * EXPANDED_SCALE
         private const val TEXT_SIZE = 7.0f

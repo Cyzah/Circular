@@ -21,7 +21,9 @@ class StackedTechnologyStyleTest {
     @Test
     fun singleCardControlCenterUsesAnElevenAndAHalfDpSignalRow() {
         Assert.assertEquals(11.5f, StackedSignals.Companion.singleRowHeight(), EPSILON)
-        Assert.assertEquals(6.67f, StackedSignals.Companion.singleRowBarHeight(0), EPSILON)
+        Assert.assertEquals(5.2014f, StackedSignals.Companion.singleRowBarHeight(0), EPSILON)
+        Assert.assertEquals(7.0456f, StackedSignals.Companion.singleRowBarHeight(1), EPSILON)
+        Assert.assertEquals(9.2345f, StackedSignals.Companion.singleRowBarHeight(2), EPSILON)
         Assert.assertEquals(11.5f, StackedSignals.Companion.singleRowBarHeight(3), EPSILON)
         Assert.assertEquals(5.75f, StackedSignals.Companion.sourceVisualBottomOffset(1, 1.0f), EPSILON)
     }
@@ -46,7 +48,7 @@ class StackedTechnologyStyleTest {
             Assert.assertEquals(barCentre, labelLeft + textWidth / 2.0f, EPSILON)
         }
         Assert.assertEquals(
-            -5.57f,
+            -4.1014f,
             StackedSignals.Companion.singleRowLabelCentreOffset(6.3f, 1.0f),
             EPSILON
         )

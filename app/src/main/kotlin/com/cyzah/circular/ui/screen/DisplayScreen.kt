@@ -20,7 +20,7 @@ internal fun DisplayScreen(state: SettingsState, onThemeSettings: () -> Unit) {
     }
     Section("下拉显示") {
         Toggle("下拉后保持三合一", state.bool("keep_merged_shade", false), "下拉时不展开。") { state.setBoolean("keep_merged_shade", it) }
-        Toggle("控制中心双排信号", state.bool("stacked_shade", true), "控制中心信号排成两排。") { state.setBoolean("stacked_shade", it) }
+        Toggle("替换控制中心状态栏", state.bool("stacked_shade", true), "将信号栏，WiFi，网络制式以及电池替换为模块绘制的圆润样式。") { state.setBoolean("stacked_shade", it) }
         ChoicePreference("电池电量数字", labels, placement, state.darkTheme) {
             state.setInt(SettingsSchema.BATTERY_NUMBER_PLACEMENT, it)
         }

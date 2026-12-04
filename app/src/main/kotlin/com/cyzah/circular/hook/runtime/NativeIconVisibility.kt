@@ -22,4 +22,8 @@ object NativeIconVisibility {
     @JvmStatic fun alpha(battery: View?, icons: View?): Float {
         return NativeIconVisibilityPolicy.alpha<View?>(battery, icons, NODES)
     }
+
+    @JvmStatic fun branchAlpha(view: View?, host: View?): Float {
+        return NativeIconVisibilityPolicy.branchAlpha<View?>(view, host, NODES)
+    }
 }

@@ -34,7 +34,8 @@ try {
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/CapsuleRingArcRendererTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/ContentPixelReferenceTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/LayeredContentGroupingTest.java'),
-        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/DuoSignalMotionTest.java'))
+        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/DuoSignalMotionTest.java'),
+        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/IconPainterComponentBoundsTest.java'))
     $ErrorActionPreference = 'Continue'
     & javac --release 17 -encoding UTF-8 -cp "$classpath" -d $fixtures @tests
     $code = $LASTEXITCODE
@@ -63,6 +64,10 @@ try {
         }
         if ($code -eq 0) {
             & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.DuoSignalMotionTest
+            $code = $LASTEXITCODE
+        }
+        if ($code -eq 0) {
+            & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.IconPainterComponentBoundsTest
             $code = $LASTEXITCODE
         }
     }

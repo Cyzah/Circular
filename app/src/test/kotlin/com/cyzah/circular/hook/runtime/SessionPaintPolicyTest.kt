@@ -630,6 +630,11 @@ class SessionPaintPolicyTest {
     }
     @Test
     fun controlCenterHostsKeepNativeSignalStateHidden() {
+        Assert.assertTrue(SessionPaintPolicy.delegatesControlCenterStatusBar(5, false))
+        Assert.assertTrue(SessionPaintPolicy.delegatesControlCenterStatusBar(6, false))
+        Assert.assertFalse(SessionPaintPolicy.delegatesControlCenterStatusBar(5, true))
+        Assert.assertFalse(SessionPaintPolicy.delegatesControlCenterStatusBar(6, true))
+        Assert.assertFalse(SessionPaintPolicy.delegatesControlCenterStatusBar(0, false))
         Assert.assertTrue(
             SessionPaintPolicy.hidesNativeSignalState(
                 6, false, false, true, false
@@ -643,6 +648,11 @@ class SessionPaintPolicyTest {
         Assert.assertFalse(
             SessionPaintPolicy.hidesNativeSignalState(
                 0, false, false, true, false
+            )
+        )
+        Assert.assertFalse(
+            SessionPaintPolicy.hidesNativeSignalState(
+                6, true, false, false, false, true, true
             )
         )
     }

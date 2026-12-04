@@ -14,6 +14,7 @@ import android.widget.TextView
 import com.cyzah.circular.core.diagnostics.HookOrderRecorder
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState
 import com.cyzah.circular.core.graphics.animation.Motion
+import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.core.graphics.animation.NotificationMotionWork
 import com.cyzah.circular.core.graphics.geometry.CompactGeometry
 import com.cyzah.circular.core.network.NetworkSource
@@ -298,6 +299,19 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
                 @Throws(Throwable::class)
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     return onStatusBarDispatchDraw(chain)
+                }
+            })
+        )
+        module.installed.add(
+            module.hook(
+                ModuleMain.Companion.method(
+                    ViewGroup::class.java, "drawChild", Canvas::class.java,
+                    View::class.java, Long::class.javaPrimitiveType!!
+                )
+            ).intercept(object : Hooker {
+                @Throws(Throwable::class)
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    return onNativeSignalDrawChild(chain)
                 }
             })
         )
@@ -750,7 +764,7 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
                 session.stockHeight = session.battery.getMeasuredHeight()
                 session.batteryWidthMeasureSpec = (chain.getArg(0) as Int)
                 session.hasBatteryWidthMeasureSpec = true
-                if (session.draw) {
+                if (session.draw && !session.nativeClosingOverlayRoute()) {
                     val iDp = session.dp(module.size)
                     val iControlDp = session.dp(
                         if (session.from == 5 || session.from == 6)
@@ -820,7 +834,7 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
     @Throws(Throwable::class)
     fun onBatteryLayout(chain: XposedInterface.Chain): Any? {
         val session = module.batteries.get(chain.getThisObject())
-        if (session != null && session.draw) {
+        if (session != null && session.draw && !session.nativeClosingOverlayRoute()) {
             val array = chain.getArgs().toTypedArray()
             array[3] = (array[1] as Int) + session.stockWidth
             return chain.proceed(array)
@@ -871,7 +885,40 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         if (module.bypass) {
             return chain.proceed()
         }
+        val view = chain.getThisObject() as? ViewGroup
+        val fakeSession = if (view == null) null else module.containers.get(view)
+        if (fakeSession != null && fakeSession.from == 5
+        ) {
+            val canvas = chain.getArg(0) as Canvas
+            val prepared = fakeSession.nativeClosingOverlay.prepare(fakeSession)
+            val maskReady = prepared && fakeSession.nativeClosingOverlay.canClipNativeSources(canvas)
+            if (NativeClosingMotion.shouldRenderOverlay(prepared, maskReady)
+                && fakeSession.nativeClosingOverlay.draw(canvas)
+            ) {
+                val save = canvas.save()
+                var restoredBeforeFallback = false
+                fakeSession.nativeClosingOverlay.beginTraversal()
+                try {
+                    val clipped = fakeSession.nativeClosingOverlay.clipNativeSources(canvas)
+                    if (!clipped) {
+                        // Remove any partial clip before the native pass. The source-leaf hook
+                        // remains active for the selected signal/Wi-Fi views during this fallback.
+                        canvas.restoreToCount(save)
+                        restoredBeforeFallback = true
+                        module.log(5, ModuleMain.TAG, "nativeTransition host=5 stage=source-mask-failed")
+                    }
+                    return chain.proceed()
+                } finally {
+                    fakeSession.nativeClosingOverlay.endTraversal()
+                    if (!restoredBeforeFallback) canvas.restoreToCount(save)
+                }
+            }
+        }
         val session = module.batteries.get(chain.getThisObject())
+        if (session != null && session.nativeClosingOverlayRoute()) {
+            if (!session.nativeClosingOverlay.active()) return chain.proceed()
+            if (session.nativeClosingOverlay.suppressesBattery(session.battery)) return null
+        }
         if (session != null && session.draw) {
             val canvas = chain.getArg(0) as Canvas
             val iSave = canvas.save()
@@ -915,6 +962,19 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         val session2 = module.owner(chain.getThisObject())
         if (module.nativeStatusIconHold.ownsSignals(session2)) {
             return null
+        }
+        return chain.proceed()
+    }
+
+    @Throws(Throwable::class)
+    fun onNativeSignalDrawChild(chain: XposedInterface.Chain): Any? {
+        if (!module.bypass) {
+            val parent = chain.getThisObject() as? ViewGroup
+            val child = chain.getArg(1) as? View
+            val session = module.owner(child)
+            if (parent != null && child != null && session?.from == 5
+                && session.nativeClosingOverlay.suppressesChild(parent, child)
+            ) return false
         }
         return chain.proceed()
     }
@@ -1260,6 +1320,7 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
     }
 
     fun applyExpansionChange(f: Float, z: Boolean) {
+        val previousControl = module.control
         val update = NotificationMotionWork.update(
             z, module.control, module.shade, f,
             module.batteryTransferState().phase() != BatteryTransferState.Phase.NORMAL_RING
@@ -1277,6 +1338,9 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         }
         if (z) {
             module.control = f
+            for (session in module.batteries.values) {
+                if (session.from == 5) session.nativeClosingOverlay.observeControl(session, previousControl, f)
+            }
         } else {
             module.shade = f
         }
@@ -1325,6 +1389,20 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
     fun onChargingIslandChanged(chain: XposedInterface.Chain): Any? {
         val session = module.batteries.get(chain.getThisObject())
         if (session == null) {
+            return chain.proceed()
+        }
+        val settings = module.sessionSettings()
+        if (SessionPaintPolicy.delegatesControlCenterStatusBar(
+                session.from, settings.stackedShade(), settings.keepMergedShade()
+            )
+        ) {
+            return chain.proceed()
+        }
+        if (SessionPaintPolicy.delegatesNativeStatusHostDuringControlCenter(
+                session.from, module.control,
+                settings.stackedShade(), settings.keepMergedShade()
+            )
+        ) {
             return chain.proceed()
         }
         val zBooleanValue = (chain.getArg(0) as Boolean)

@@ -1,5 +1,7 @@
 package com.cyzah.circular.hook.runtime;
 import com.cyzah.circular.hook.platform.Compatibility;
+import com.cyzah.circular.domain.settings.SettingsSnapshot;
+import com.cyzah.circular.domain.settings.SettingsValues;
 
 
 import io.github.libxposed.api.XposedInterface;
@@ -15,12 +17,16 @@ public final class AlignmentControllerTest {
     public static void main(String[] args) throws Throwable {
         AlignmentControllerTest tests = new AlignmentControllerTest();
         tests.nativeUpdateSeesMaskedIslandAndOriginalValueIsRestored();
+        tests.nativeIslandAlignmentRemainsActiveWhenControlCenterReplacementIsDisabled();
+        tests.keepMergedMasksFinalIslandAlignment();
+        tests.replacementMasksFinalIslandAlignment();
+        tests.finalControlCenterAlignmentIsReadOnlyWhenBothOptionsAreDisabled();
         tests.nativeFailureStillRestoresIslandAndPreservesFailure();
         tests.nativeIslandBatteryIsNeverMasked();
         tests.callbackCaptureAndOffsetRestoreUseTheOriginalController();
         tests.acceptedZeroSkipsHostLookupAndScreenCoordinates();
         tests.onlyDetachOfACalibratedHostResetsSampling();
-        System.out.println("Alignment controller behavior checks passed (6)");
+        System.out.println("Alignment controller behavior checks passed (10)");
     }
 
     private static void assertTrue(boolean actual) {
@@ -62,14 +68,55 @@ public final class AlignmentControllerTest {
 
     public void nativeUpdateSeesMaskedIslandAndOriginalValueIsRestored() throws Throwable {
         Fixture fixture = new Fixture();
+        fixture.controlCenterOwnership(true, false);
         Object expected = new Object();
         assertSame(expected, fixture.update(expected, null));
         assertTrue(fixture.nativeController.island);
         assertSame(fixture.nativeController, fixture.alignment.controller());
     }
 
+    public void nativeIslandAlignmentRemainsActiveWhenControlCenterReplacementIsDisabled() throws Throwable {
+        Fixture fixture = new Fixture();
+        nativeBatteryIsland = false;
+        fixture.controlCenterOwnership(false, false);
+        fixture.expectMask = false;
+        fixture.update(null, null);
+        assertTrue(fixture.nativeController.island);
+    }
+
+    public void finalControlCenterAlignmentIsReadOnlyWhenBothOptionsAreDisabled() throws Throwable {
+        Fixture fixture = new Fixture();
+        set(fixture.module.containers.get(fixture.nativeController.realIcons), "from", 6);
+        fixture.controlCenterOwnership(false, false);
+        nativeBatteryIsland = false;
+        fixture.expectMask = false;
+        fixture.update(null, null);
+        assertTrue(fixture.nativeController.island);
+    }
+
+    public void keepMergedMasksFinalIslandAlignment() throws Throwable {
+        Fixture fixture = new Fixture();
+        set(fixture.module.containers.get(fixture.nativeController.realIcons), "from", 6);
+        fixture.controlCenterOwnership(false, true);
+        nativeBatteryIsland = false;
+        fixture.expectMask = true;
+        fixture.update(null, null);
+        assertTrue(fixture.nativeController.island);
+    }
+
+    public void replacementMasksFinalIslandAlignment() throws Throwable {
+        Fixture fixture = new Fixture();
+        set(fixture.module.containers.get(fixture.nativeController.realIcons), "from", 6);
+        fixture.controlCenterOwnership(true, false);
+        nativeBatteryIsland = false;
+        fixture.expectMask = true;
+        fixture.update(null, null);
+        assertTrue(fixture.nativeController.island);
+    }
+
     public void nativeFailureStillRestoresIslandAndPreservesFailure() throws Throwable {
         Fixture fixture = new Fixture();
+        fixture.controlCenterOwnership(true, false);
         Throwable expected = new IllegalStateException("native update");
         try {
             fixture.update(null, expected);
@@ -82,6 +129,7 @@ public final class AlignmentControllerTest {
 
     public void nativeIslandBatteryIsNeverMasked() throws Throwable {
         Fixture fixture = new Fixture();
+        fixture.controlCenterOwnership(true, false);
         nativeBatteryIsland = true;
         fixture.expectMask = false;
         fixture.update(null, null);
@@ -148,6 +196,7 @@ public final class AlignmentControllerTest {
             nativeBatteryIsland = false;
             module.compatibility = new Compatibility.Result();
             set(module, "containers", new HashMap<>());
+            controlCenterOwnership(true, false);
             IconSession session = allocate(IconSession.class);
             session.merge = true;
             // The battery field is static so no Android View is needed for this reflection path.
@@ -158,6 +207,24 @@ public final class AlignmentControllerTest {
             set(alignment, "alignmentIsland", NativeController.class.getField("island"));
             set(alignment, "alignmentDiff", NativeController.class.getField("offset"));
             set(alignment, "alignmentOuter", NativeCallback.class.getField("controller"));
+        }
+
+        void controlCenterOwnership(final boolean replacement, final boolean keepMerged) {
+            SettingsValues values = new SettingsValues() {
+                @Override public boolean contains(String key) { return false; }
+                @Override public int getInt(String key, int fallback) { return fallback; }
+                @Override public boolean getBoolean(String key, boolean fallback) {
+                    if ("stacked_shade".equals(key)) return replacement;
+                    if ("keep_merged_shade".equals(key)) return keepMerged;
+                    return fallback;
+                }
+                @Override public String getString(String key, String fallback) { return fallback; }
+            };
+            try {
+                set(module, "sessionSettings", SessionSettings.from(SettingsSnapshot.from(values), true));
+            } catch (Exception error) {
+                throw new AssertionError(error);
+            }
         }
 
         Object update(final Object result, final Throwable failure) throws Throwable {

@@ -11,6 +11,28 @@ import kotlin.math.max
 import kotlin.math.min
 
 object SessionPaintPolicy {
+    @JvmStatic fun ownsControlCenterStatusBar(replacementEnabled: Boolean, keepMerged: Boolean): Boolean =
+        replacementEnabled || keepMerged
+
+    @JvmStatic fun usesNativeControlCenterTransition(replacementEnabled: Boolean, keepMerged: Boolean): Boolean =
+        !replacementEnabled && !keepMerged
+
+    @JvmStatic fun preservesNativeSignalVisibilityForOverlay(overlayRoute: Boolean, wanted: Boolean): Boolean =
+        overlayRoute && wanted
+
+    @JvmStatic fun delegatesNativeStatusHostDuringControlCenter(
+        from: Int, control: Float, replacementEnabled: Boolean, keepMerged: Boolean
+    ): Boolean = from == 0 && control > 0.02f
+            && !ownsControlCenterStatusBar(replacementEnabled, keepMerged)
+
+    @JvmStatic fun delegatesControlCenterStatusBar(from: Int, replacementEnabled: Boolean): Boolean =
+        (from == 5 || from == 6) && !replacementEnabled
+
+    @JvmStatic fun delegatesControlCenterStatusBar(
+        from: Int, replacementEnabled: Boolean, keepMerged: Boolean
+    ): Boolean = (from == 5 || from == 6)
+            && usesNativeControlCenterTransition(replacementEnabled, keepMerged)
+
     @JvmStatic fun defersClosedControlCenterCopy(
         controlCenterHost: Boolean,
         statusHostAvailable: Boolean, control: Float, shade: Float, morph: Float
@@ -467,6 +489,7 @@ object SessionPaintPolicy {
         ambient: Boolean,
         transitionHold: Boolean = false
     ): Boolean {
+        if (ambient || delegatesControlCenterStatusBar(from, stackedEnabled)) return false
         return !ambient
                 && (transitionHold
                 || merge
@@ -487,6 +510,25 @@ object SessionPaintPolicy {
             from, merge, stackedHold,
             stackedEnabled, ambient, transitionHold
         )
+    }
+
+    @JvmStatic fun hidesNativeSignalState(
+        from: Int,
+        merge: Boolean,
+        stackedHold: Boolean,
+        stackedEnabled: Boolean,
+        ambient: Boolean,
+        transitionHold: Boolean,
+        rendererAvailable: Boolean,
+        keepMerged: Boolean
+    ): Boolean {
+        if (!rendererAvailable || ambient) {
+            return false
+        }
+        if ((from == 5 || from == 6)
+            && !ownsControlCenterStatusBar(stackedEnabled, keepMerged)
+        ) return false
+        return transitionHold || merge || stackedHold || (stackedEnabled && from == 5)
     }
 
     @JvmStatic fun shouldHoldNativeIcons(

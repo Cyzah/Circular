@@ -152,7 +152,7 @@ class ModuleMain : XposedModule() {
     @JvmField var signalTagHook: Boolean = false
     @JvmField var spacingField: Field? = null
 
-    /** 控制中心双排信号  */
+    /** 控制中心状态栏替换开关；信号排数由当前 SIM 数决定。 */
     private var stackedShade = true
 
     /** 双卡信号点第二种样式：下面四个点分两组（左 = 卡一、右 = 卡二）  */
@@ -1168,7 +1168,7 @@ class ModuleMain : XposedModule() {
         return StackedSignals.Companion.clip(this.networks!!.technology(iconState.subId))
     }
 
-    /** 双排信号是否真的生效：开关打开、且没有勾「下拉后保持三合一」（两者互斥）  */
+    /** 控制中心状态栏替换是否启用；与「下拉后保持三合一」互斥。 */
     fun stackedOn(): Boolean {
         return this.stackedShade && !this.keepMergedShade
     }

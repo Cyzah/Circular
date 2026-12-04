@@ -6,6 +6,9 @@ import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
 import com.cyzah.circular.hook.platform.SystemUiHookBootstrap;
+import com.cyzah.circular.core.network.IconState;
+import com.cyzah.circular.domain.settings.SettingsSnapshot;
+import com.cyzah.circular.domain.settings.SettingsValues;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.IdentityHashMap;
@@ -19,7 +22,8 @@ public final class ControlCenterRowReservationTest {
                 "pending primary battery retains endpoints", "same-progress commit recaptures",
                 "unavailable primary retains endpoints", "pending closing frame records direction",
                 "native fallback reserves battery width", "native charging width changes remeasure",
-                "native fallback keeps closed width", "custom row keeps its component width"};
+                "native fallback keeps closed width", "custom row keeps its component width",
+                "native fallback leaves control-center row geometry to SystemUI"};
         int failures = 0;
         for (int index = 0; index < names.length; index++) {
             try {
@@ -34,6 +38,7 @@ public final class ControlCenterRowReservationTest {
                     case 7 -> nativeChargingWidthChangesRemeasure();
                     case 8 -> nativeFallbackKeepsClosedWidth();
                     case 9 -> customRowKeepsItsComponentWidth();
+                    case 10 -> nativeFallbackLeavesRowGeometryToSystemUI();
                     default -> throw new AssertionError(index);
                 }
                 System.out.println("PASS " + names[index]);
@@ -43,7 +48,7 @@ public final class ControlCenterRowReservationTest {
             }
         }
         if (failures != 0) throw new AssertionError(failures + " row reservation checks failed");
-        System.out.println("Control-center row capture and native measurement checks passed (10)");
+        System.out.println("Control-center row capture and native measurement checks passed (" + names.length + ")");
     }
     private static void stablePrimaryCaptures() throws Exception {
         Fixture f = new Fixture(); f.preDraw();
@@ -108,6 +113,24 @@ public final class ControlCenterRowReservationTest {
         equal(f.module.controlCenterSettings().size() + 70f, f.measureBattery(112, 1f, true),
                 "custom replacement keeps the configured component base");
     }
+    private static void nativeFallbackLeavesRowGeometryToSystemUI() throws Throwable {
+        Fixture f = new Fixture();
+        SettingsValues values = new SettingsValues() {
+            public boolean contains(String key) { return "mode".equals(key); }
+            public int getInt(String key, int fallback) { return "mode".equals(key) ? 2 : fallback; }
+            public boolean getBoolean(String key, boolean fallback) {
+                return "stacked_shade".equals(key) ? false : fallback;
+            }
+            public String getString(String key, String fallback) { return fallback; }
+        };
+        set(f.module, "sessionSettings", SessionSettings.from(SettingsSnapshot.from(values), true));
+        set(f.module, "stackedShade", false);
+        f.module.state.battery = 50; f.module.state.wifiKnown = true;
+        f.module.state.mobileKnown = true; f.module.state.simPresent = true;
+        f.module.state.inService = true; f.module.state.mobileLevel = 3;
+        f.module.control = .57f;
+        equal(154f, f.measureBattery(80, .57f, false), "native fallback keeps SystemUI's measured width");
+    }
     private static final class Fixture {
         final ModuleMain module = allocate(ModuleMain.class);
         final IconSession target = allocate(IconSession.class), source = allocate(IconSession.class);
@@ -125,6 +148,8 @@ public final class ControlCenterRowReservationTest {
             SessionSettings settings = SessionSettings.defaults(), control = settings.controlCenter();
             set(module, "sessionSettings", settings); set(module, "controlCenterSettings", control);
             set(module, "batteries", new IdentityHashMap<View, IconSession>());
+            // Unsafe skips ModuleMain's production field initializers.
+            set(module, "state", new IconState());
             set(module, "stackedShade", true); module.mode = 2; module.control = 0.98f;
             PanelMotionController motion = allocate(PanelMotionController.class);
             set(motion, "module", module); set(module, "motion", motion);

@@ -66,7 +66,8 @@ class NativeStatusIconHold(module: ModuleMain) {
             this.module!!.stackedOn() && this.module.mode == 2,
             session.ambient,
             active(),
-            session.draw && !session.closed
+            session.draw && !session.closed,
+            this.module!!.sessionSettings().keepMergedShade()
         )
     }
 

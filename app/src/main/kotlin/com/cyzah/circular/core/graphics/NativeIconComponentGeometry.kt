@@ -1,0 +1,234 @@
+package com.cyzah.circular.core.graphics
+
+import android.graphics.RectF
+import com.cyzah.circular.core.graphics.geometry.DuoLayout
+import com.cyzah.circular.core.graphics.geometry.IconGeometry
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
+import com.cyzah.circular.core.network.IconState
+import kotlin.math.max
+
+/** Visible component bounds in the same 120-unit frame used by [IconPainter]. */
+internal object NativeIconComponentGeometry {
+    /** Maps painter-frame bounds into the drawable frame inside a padded View. */
+    fun mapToViewBounds(
+        iconBounds: RectF,
+        unit: Float,
+        insetLeft: Float,
+        insetTop: Float,
+        out: RectF
+    ): Boolean {
+        val left = iconBounds.left
+        val top = iconBounds.top
+        val right = iconBounds.right
+        val bottom = iconBounds.bottom
+        if (!finiteRect(iconBounds) || !unit.isFinite() || unit <= 0f
+            || !insetLeft.isFinite() || insetLeft < 0f
+            || !insetTop.isFinite() || insetTop < 0f
+        ) {
+            out.setEmpty()
+            return false
+        }
+
+        val mappedLeft = insetLeft + left * unit
+        val mappedTop = insetTop + top * unit
+        val mappedRight = insetLeft + right * unit
+        val mappedBottom = insetTop + bottom * unit
+        if (!mappedLeft.isFinite() || !mappedTop.isFinite() || !mappedRight.isFinite()
+            || !mappedBottom.isFinite() || mappedRight <= mappedLeft || mappedBottom <= mappedTop
+        ) {
+            out.setEmpty()
+            return false
+        }
+        out.set(mappedLeft, mappedTop, mappedRight, mappedBottom)
+        return true
+    }
+
+    fun wifiBounds(painter: IconPainter, state: IconState, out: RectF): Boolean = with(painter) {
+        out.setEmpty()
+        val glyph = wifiGlyphs.bounds()
+        if (!state.showWifi() || glyph.isEmpty || !finiteRect(glyph)) return@with false
+
+        val centreX: Float
+        val centreY: Float
+        val scale: Float
+        when {
+            capsuleDual -> {
+                centreX = capsuleTextX(state)
+                centreY = 60f + contentY(1)
+                scale = capsuleWifiScale(state)
+            }
+            state.dualSim() && duoRenderer.enabled() -> {
+                centreX = 60f + contentX(1)
+                centreY = DuoLayout.wifiCentreY() + contentY(1)
+                scale = wifiScale
+            }
+            swapContents -> {
+                prepareNetworkHeader(state)
+                centreX = 60f + contentX(0)
+                centreY = headerY - (if (state.dualSim()) 2f else 0f) + contentY(0)
+                scale = headerWifiScale
+            }
+            else -> {
+                val wifiY = if (state.dualSim())
+                    RingGapPolicy.wifiCentreY(currentDualStyle(), showPercent, normalWifiY())
+                else normalWifiY()
+                centreX = 60f + contentX(1)
+                centreY = wifiY + contentY(1)
+                scale = wifiScale
+            }
+        }
+        if (!scale.isFinite() || scale <= 0f || !centreX.isFinite() || !centreY.isFinite()) return@with false
+        out.set(
+            centreX + (glyph.left - glyph.centerX()) * scale,
+            centreY + (glyph.top - glyph.centerY()) * scale,
+            centreX + (glyph.right - glyph.centerX()) * scale,
+            centreY + (glyph.bottom - glyph.centerY()) * scale
+        )
+        finiteRect(out)
+    }
+
+    /** `cardIndex` uses Circular's card order: 0 is slot one, 1 slot two, -1 is both. */
+    fun signalBounds(painter: IconPainter, state: IconState, cardIndex: Int, out: RectF): Boolean = with(painter) {
+        out.setEmpty()
+        if (cardIndex !in -1..1 || (!state.dualSim() && cardIndex == 1)) return@with false
+
+        var included = false
+        val offsetX = contentX(2)
+        val offsetY = contentY(2)
+        if (capsuleDual) {
+            if (state.dualSim()) {
+                for (row in 0..1) {
+                    if (cardIndex >= 0 && cardIndex != row) continue
+                    val y = capsuleDotY(state, row)
+                    val radius = capsuleDotRadius(state)
+                    for (dot in 0..<IconPainter.CAPSULE_DOTS) {
+                        val x = capsuleDotX(state, row, dot)
+                        included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
+                    }
+                    val cross = if (row == 0) state.card1Cross() else state.card2Cross()
+                    if (cross) included = includeCross(
+                        painter, out, capsuleRowCrossX(painter, state, row), y, radius, included
+                    )
+                }
+            } else {
+                for (bar in 0..3) {
+                    capsuleSingleBarBounds(state, bar, signalBoundsScratch)
+                    included = includeInk(
+                        out, signalBoundsScratch.left, signalBoundsScratch.top,
+                        signalBoundsScratch.right, signalBoundsScratch.bottom, included
+                    )
+                }
+                if (state.showMobileCross()) {
+                    included = includeCross(
+                        painter, out, out.centerX(), out.centerY(),
+                        IconGeometry.singleBarWidth(weight) / 2f, included
+                    )
+                }
+            }
+            return@with included && finiteRect(out)
+        }
+
+        if (state.dualSim() && duoRenderer.enabled()) {
+            val progress = duoWifiProgressValue
+            val rowOffsetX = DuoStyleRenderer.contentOffset(contentX(1), contentX(2), progress)
+            val rowOffsetY = DuoStyleRenderer.contentOffset(contentY(1), contentY(2), progress)
+            val radius = weight * 4.9f
+            for (row in 0..1) {
+                if (cardIndex >= 0 && cardIndex != row) continue
+                val y = DuoLayout.dotY(row, progress, weight) + rowOffsetY
+                for (dot in 0..3) {
+                    val x = DuoLayout.dotX(dot, weight) + rowOffsetX
+                    included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
+                }
+                val cross = if (row == 0) state.card1Cross() else state.card2Cross()
+                if (cross) included = includeCross(painter, out, 60f + rowOffsetX, y, radius, included)
+            }
+            return@with included && finiteRect(out)
+        }
+
+        if (state.dualSim() && groupedDots) {
+            val radius = weight * 4.9f
+            for (dot in 0..3) {
+                val card = if (dot < 2) 0 else 1
+                if (cardIndex >= 0 && cardIndex != card) continue
+                val x = IconGeometry.groupedDotX(dot, motion, weight) + offsetX
+                val y = IconGeometry.groupedDotY(dot, weight) + offsetY
+                included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
+            }
+            val crossY = (IconGeometry.groupedDotY(0, weight)
+                    + IconGeometry.groupedDotY(1, weight)) / 2f + offsetY
+            for (card in 0..1) {
+                if (cardIndex >= 0 && cardIndex != card) continue
+                val cross = if (card == 0) state.card1Cross() else state.card2Cross()
+                if (cross) {
+                    val first = if (card == 0) 0 else 2
+                    val centreX = (IconGeometry.groupedDotX(first, motion, weight)
+                            + IconGeometry.groupedDotX(first + 1, motion, weight)) / 2f + offsetX
+                    included = includeCross(painter, out, centreX, crossY, radius, included)
+                }
+            }
+            return@with included && finiteRect(out)
+        }
+
+        if (state.dualSim()) {
+            val radius = weight * 4.9f
+            if (cardIndex == -1 || cardIndex == 1) {
+                for (dot in 0..3) {
+                    val x = IconGeometry.outerDotX(dot, weight) + offsetX
+                    val y = IconGeometry.outerDotY(dot, weight) + offsetY
+                    included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
+                }
+                if (state.card2Cross()) included = includeCross(
+                    painter, out, 60f + offsetX, IconGeometry.outerDotY(1, weight) + offsetY, radius, included
+                )
+            }
+            if (cardIndex == -1 || cardIndex == 0) {
+                for (dot in 0..2) {
+                    val x = IconGeometry.innerDotX(dot, motion, weight) + offsetX
+                    val y = IconGeometry.innerDotY(dot, motion, weight) + offsetY
+                    included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
+                }
+                if (state.card1Cross()) included = includeCross(
+                    painter, out, 60f + offsetX,
+                    IconGeometry.innerDotY(1, motion, weight) + offsetY, radius, included
+                )
+            }
+            return@with included && finiteRect(out)
+        }
+
+        val radius = IconGeometry.singleBarWidth(weight) / 2f
+        val bottom = IconGeometry.singleBarBottom(weight) + offsetY
+        for (bar in 0..3) {
+            val x = IconGeometry.singleBarX(bar, weight) + offsetX
+            val top = IconGeometry.singleBarTop(bar, weight) + offsetY
+            included = includeInk(out, x - radius, top - radius, x + radius, bottom + radius, included)
+        }
+        if (state.showMobileCross()) included = includeCross(
+            painter, out, 60f + offsetX,
+            IconGeometry.singleBarCentreY(weight) + offsetY, radius, included
+        )
+        included && finiteRect(out)
+    }
+
+    private fun includeCross(
+        painter: IconPainter, out: RectF, x: Float, y: Float, glyphRadius: Float, hadBounds: Boolean
+    ): Boolean {
+        val extent = SignalCrossPolicy.ARM + SignalCrossPolicy.STROKE_WIDTH * max(0.01f, painter.weight) / 2f
+        val padding = max(glyphRadius, extent)
+        return includeInk(out, x - padding, y - padding, x + padding, y + padding, hadBounds)
+    }
+
+    private fun includeInk(out: RectF, left: Float, top: Float, right: Float, bottom: Float, hadBounds: Boolean): Boolean {
+        if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()
+            || right <= left || bottom <= top
+        ) return hadBounds
+        if (!hadBounds) out.set(left, top, right, bottom) else out.union(left, top, right, bottom)
+        return true
+    }
+
+    private fun finiteRect(rect: RectF): Boolean = rect.left.isFinite() && rect.top.isFinite()
+            && rect.right.isFinite() && rect.bottom.isFinite() && rect.right > rect.left && rect.bottom > rect.top
+
+    private fun capsuleRowCrossX(painter: IconPainter, state: IconState, row: Int): Float =
+        painter.capsuleDotX(state, row, 1)
+}

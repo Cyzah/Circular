@@ -803,6 +803,17 @@ class SystemUiSignalHooks(private val module: ModuleMain) {
             return session2
         }
         val view = obj
+        if (view is ImageView) {
+            var ancestor: View? = view.parent as? View
+            var depth = 0
+            while (ancestor != null && depth++ < 12) {
+                val ancestorName = ancestor.javaClass.name
+                if (ModuleMain.MOBILE == ancestorName || ModuleMain.WIFI == ancestorName) {
+                    return module.signals.get(ancestor)
+                }
+                ancestor = ancestor.parent as? View
+            }
+        }
         val name = view.javaClass.getName()
         if ("com.android.systemui.statusbar.pipeline.wifi.ui.view.ModernStatusBarWifiView" != name && "com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernStatusBarMobileView" != name) {
             return null

@@ -12,6 +12,21 @@ class NativeIconVisibilityPolicyTest {
     }
 
     @Test
+    fun branchAlphaMeasuresViewOpacityBelowItsHostWithoutRatioInversion() {
+        val root: Node = node(null, 0.1f)
+        val host: Node = node(root, 0.4f)
+        val iconParent: Node = node(host, 0.5f)
+        val image: Node = node(iconParent, 0.25f)
+
+        Assert.assertEquals(0.125f, branchAlpha(image, host), 0.0001f)
+
+        iconParent.visible = false
+        Assert.assertEquals(0f, branchAlpha(image, host), 0f)
+        iconParent.visible = true
+        Assert.assertTrue(branchAlpha(image, node(null, 1f)).isNaN())
+    }
+
+    @Test
     fun accountsForBothUniqueBranchesBeforeTheirCommonAncestor() {
         val shared: Node = node(null, 0.2f)
         val battery: Node = node(node(shared, 0.5f), 0.8f)
@@ -129,6 +144,9 @@ class NativeIconVisibilityPolicyTest {
         private fun alpha(battery: Node?, icons: Node?): Float {
             return NativeIconVisibilityPolicy.alpha<Node?>(battery, icons, NODES)
         }
+
+        private fun branchAlpha(view: Node?, host: Node?): Float =
+            NativeIconVisibilityPolicy.branchAlpha<Node?>(view, host, NODES)
 
         private fun node(parent: Node?, alpha: Float): Node {
             val node = Node()

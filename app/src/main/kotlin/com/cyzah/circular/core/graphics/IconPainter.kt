@@ -25,22 +25,22 @@ class IconPainter {
     private var statusFont = StatusFont.DEFAULT
     private var headerHeight = 0f
     private var headerWidth = 0f
-    private var headerWifiScale = 0f
-    private var headerY = 0f
+    internal var headerWifiScale = 0f
+    internal var headerY = 0f
     @JvmField var showPercent: Boolean = false
     @JvmField var showChargeGlyph: Boolean = false
     @JvmField var swapContents: Boolean = false
     /** 双卡时下面四个点分两组显示（左组 = 卡一、右组 = 卡二），组间距比组内间距稍大  */
-    private var groupedDots = false
+    internal var groupedDots = false
     @JvmField var opacity: Float = 1.0f
     @JvmField var weight: Float = 1.0f
     @JvmField var wifiScale: Float = 1.0f
     @JvmField var technologyPercent: Int = 100
     private var lowBatteryThreshold = DisplayPolicy.DEFAULT_LOW_BATTERY_THRESHOLD
     @JvmField val wifiGlyphs: WifiGlyphRenderer = WifiGlyphRenderer()
-    private val capsuleRenderer = CapsuleStyleRenderer()
+    internal val capsuleRenderer = CapsuleStyleRenderer()
     private val duoSignals = DuoSignalRenderer()
-    private val duoRenderer: DuoStyleRenderer
+    internal val duoRenderer: DuoStyleRenderer
     @JvmField val textPaint: StatusNumberPaint = StatusNumberPaint()
     @JvmField val networkPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     /** 制式文字的小号后缀（"5GA" 的 A、"5G+" 的 +），与 networkPaint 同色同字重  */
@@ -51,7 +51,8 @@ class IconPainter {
     private var batteryWeightPercent = -1
     @JvmField var percentScale: Int = 100
     /** 控制中心展开进度（0=收起，1=完全展开），由绘制分支按帧写入  */
-    private var motion = 0f
+    internal var motion = 0f
+    internal var duoWifiProgressValue = 0f
     private var contentOffsets = ContentOffsets.DEFAULT
     private var contentPixelUnit = 1.0f
     private var fixedBottomOpening = false
@@ -60,6 +61,7 @@ class IconPainter {
     private val topOpeningBounds = RectF()
     private val bottomOpeningBounds = RectF()
     private val centerOpeningBounds = RectF()
+    internal val signalBoundsScratch = RectF()
     private val contentCutoutBounds = FloatArray(16)
     private val originalContentBounds = FloatArray(16)
     @JvmField val contentOpeningReference: RingGeometry = RingGeometry()
@@ -497,7 +499,8 @@ class IconPainter {
         this.duoRenderer.setEnabled(z)
     }
     fun setDuoWifiProgress(f: Float) {
-        this.duoRenderer.setWifiProgress(f)
+        this.duoWifiProgressValue = Motion.clamp(f)
+        this.duoRenderer.setWifiProgress(this.duoWifiProgressValue)
     }
     /**
      * 由宿主写入实际可用区域的宽高比（父容器限宽后的真实值）。
@@ -646,7 +649,7 @@ class IconPainter {
         )
     }
     /** Wi-Fi 在环内的竖直位置：跟着圆弧的下边缘走，保证整块 Wi-Fi 不越出电量环  */
-    private fun normalWifiY(): Float {
+    internal fun normalWifiY(): Float {
         return min(0.0f, 84.0f - (((this.wifiGlyphs.bounds().bottom - 57.0f) * this.wifiScale) + 57.0f)) + 57.0f
     }
     private fun anchorYInternal(i: Int, iconState: IconState): Float {
@@ -691,7 +694,7 @@ class IconPainter {
             this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(iCentrePercent))
         }
     }
-    private fun prepareNetworkHeader(iconState: IconState) {
+    internal fun prepareNetworkHeader(iconState: IconState) {
         this.compactTechnology = iconState.dualSim() && !this.capsuleDual
         if (iconState.showWifi()) {
             // 表头 Wi-Fi 直接用「Wi-Fi 大小」比例，不做 fit 收缩
@@ -822,7 +825,7 @@ class IconPainter {
             canvas2.restoreToCount(contentSave)
         }
     }
-    private fun currentDualStyle(): DualStyle {
+    internal fun currentDualStyle(): DualStyle {
         if (this.capsuleDual) {
             return DualStyle.CAPSULE
         }
@@ -1030,6 +1033,15 @@ class IconPainter {
             canvas, tint, this.duoRenderer.wifiLevelFor(iconState), centreX, centreY, scale, this.opacity * Motion.clamp(alpha)
         )
     }
+
+    /** Returns current-style visible Wi-Fi ink bounds in the 120-unit painter frame. */
+    fun wifiBounds(state: IconState, out: RectF): Boolean =
+        NativeIconComponentGeometry.wifiBounds(this, state, out)
+
+    /** cardIndex: 0 = module card one, 1 = card two, -1 = union of both. */
+    fun signalBounds(state: IconState, cardIndex: Int, out: RectF): Boolean =
+        NativeIconComponentGeometry.signalBounds(this, state, cardIndex, out)
+
     /** 「双卡双层」形变用：胶囊里那串制式文字的中心 x（120 坐标系，已计入内容横向压缩）  */
     fun capsuleTextX(iconState: IconState): Float {
         return this.capsuleRenderer.textX(this, iconState)

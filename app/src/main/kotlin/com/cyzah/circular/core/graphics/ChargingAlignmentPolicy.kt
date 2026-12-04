@@ -1,8 +1,6 @@
 package com.cyzah.circular.core.graphics
 
-/**
- * Preserves the native charging offset while the control-center row is disabled.
- */
+/** Holds the measured native alignment captured while the charging panel is closed. */
 class ChargingAlignmentPolicy {
     private var capturedOffset = 0
     private var captured = false
@@ -11,16 +9,11 @@ class ChargingAlignmentPolicy {
     fun resolve(
         rawOffset: Int,
         charging: Boolean,
-        dualRowEnabled: Boolean,
         panelClosed: Boolean
     ): Int? {
         if (!charging) {
             clear()
             return rawOffset
-        }
-        if (dualRowEnabled) {
-            clear()
-            return 0
         }
         if (panelClosed && rawOffset != 0) {
             this.capturedOffset = rawOffset

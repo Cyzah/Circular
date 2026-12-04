@@ -9,11 +9,23 @@ object NativeIconVisibilityPolicy {
         try {
             val common = commonAncestor<T?>(battery, icons, nodes)
             if (common == null) return 1.0f
-            return gain(branchAlpha<T?>(battery, common, nodes), branchAlpha<T?>(icons, common, nodes))
+            return gain(branchAlphaBelow<T?>(battery, common, nodes), branchAlphaBelow<T?>(icons, common, nodes))
         } catch (unavailable: RuntimeException) {
             return 1.0f
         } catch (unavailable: LinkageError) {
             return 1.0f
+        }
+    }
+
+    /** Absolute alpha from a native view through, but excluding, its drawing host. */
+    @JvmStatic fun <T> branchAlpha(view: T?, host: T?, nodes: Nodes<T?>?): Float {
+        if (view == null || host == null || nodes == null) return Float.NaN
+        return try {
+            branchAlphaBelow(view, host, nodes)
+        } catch (_: RuntimeException) {
+            Float.NaN
+        } catch (_: LinkageError) {
+            Float.NaN
         }
     }
 
@@ -34,7 +46,7 @@ object NativeIconVisibilityPolicy {
         return null
     }
 
-    private fun <T> branchAlpha(start: T?, common: T?, nodes: Nodes<T?>): Float {
+    private fun <T> branchAlphaBelow(start: T?, common: T?, nodes: Nodes<T?>): Float {
         var node = start
         var alpha = 1.0f
         var depth = 0
