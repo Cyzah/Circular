@@ -106,6 +106,7 @@ object SettingsRowSerializer {
             else
                 RingGapPolicy.defaultDuoDockedHalfAngleTenths(AppearanceScale.ringWeight(ringWeight))
         )
+        row.put(SettingsSchema.SIGNAL_WEIGHT_V2, signalWeight(prefs))
         return row.build()
     }
 
@@ -154,6 +155,13 @@ object SettingsRowSerializer {
 
     @JvmStatic fun ringWeight(prefs: SettingsValues): Int {
         return DisplayPolicy.weight(prefs.getInt(SettingsSchema.WEIGHT_V2, 100))
+    }
+
+    @JvmStatic fun signalWeight(prefs: SettingsValues): Int {
+        return if (prefs.contains(SettingsSchema.SIGNAL_WEIGHT_V2))
+            DisplayPolicy.weight(prefs.getInt(SettingsSchema.SIGNAL_WEIGHT_V2, 100))
+        else
+            ringWeight(prefs)
     }
 
     @JvmStatic fun technologyScale(prefs: SettingsValues): Int {

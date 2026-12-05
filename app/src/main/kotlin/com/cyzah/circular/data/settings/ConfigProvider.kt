@@ -145,7 +145,7 @@ class ConfigProvider : ContentProvider() {
                         100
                 ).apply()
             }
-            if (!sharedPreferences.contains(SettingsSchema.WIFI_WEIGHT) || !sharedPreferences.contains(SettingsSchema.WEIGHT_V2) || !sharedPreferences.contains(
+            if (!sharedPreferences.contains(SettingsSchema.WIFI_WEIGHT) || !sharedPreferences.contains(SettingsSchema.WEIGHT_V2) || !sharedPreferences.contains(SettingsSchema.SIGNAL_WEIGHT_V2) || !sharedPreferences.contains(
                     SettingsSchema.TECHNOLOGY_SCALE_V2
                 ) || !sharedPreferences.contains(SettingsSchema.TECHNOLOGY_WEIGHT_V2)
             ) {
@@ -165,6 +165,10 @@ class ConfigProvider : ContentProvider() {
 
         @JvmStatic fun ringWeight(sharedPreferences: SharedPreferences): Int {
             return SettingsRowSerializer.ringWeight(SettingsCursorRow.values(sharedPreferences))
+        }
+
+        @JvmStatic fun signalWeight(sharedPreferences: SharedPreferences): Int {
+            return SettingsRowSerializer.signalWeight(SettingsCursorRow.values(sharedPreferences))
         }
 
         @JvmStatic fun technologyScale(sharedPreferences: SharedPreferences): Int {

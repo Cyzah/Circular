@@ -33,7 +33,10 @@ class IconPainter {
     /** 双卡时下面四个点分两组显示（左组 = 卡一、右组 = 卡二），组间距比组内间距稍大  */
     internal var groupedDots = false
     @JvmField var opacity: Float = 1.0f
+    /** Battery-ring stroke and ring-clearance scale.  */
     @JvmField var weight: Float = 1.0f
+    /** Signal-dot size and spacing scale, independent from the battery ring.  */
+    @JvmField var signalWeight: Float = 1.0f
     @JvmField var wifiScale: Float = 1.0f
     @JvmField var technologyPercent: Int = 100
     private var lowBatteryThreshold = DisplayPolicy.DEFAULT_LOW_BATTERY_THRESHOLD
@@ -213,26 +216,26 @@ class IconPainter {
         if (!network.isEmpty()) network.offset(
             contentX(if (this.swapContents) 0 else 1), contentY(if (this.swapContents) 0 else 1)
         )
-        val radius = if (state.dualSim()) 4.9f * weight else IconGeometry.singleBarWidth(weight) / 2f
+        val radius = if (state.dualSim()) 4.9f * signalWeight else IconGeometry.singleBarWidth(signalWeight) / 2f
         for (dot in 0..3) {
             val px =
-                if (!state.dualSim()) IconGeometry.singleBarX(dot, weight)
-                else if (!groupedDots) IconGeometry.outerDotX(dot, weight) else IconGeometry.singleDotX(
-                    dot, weight
+                if (!state.dualSim()) IconGeometry.singleBarX(dot, signalWeight)
+                else if (!groupedDots) IconGeometry.outerDotX(dot, signalWeight) else IconGeometry.singleDotX(
+                    dot, signalWeight
                 )
             val py =
-                if (!state.dualSim()) IconGeometry.singleBarTop(dot, weight)
-                else if (!groupedDots) IconGeometry.outerDotY(dot, weight) else IconGeometry.singleDotY(
-                    dot, weight
+                if (!state.dualSim()) IconGeometry.singleBarTop(dot, signalWeight)
+                else if (!groupedDots) IconGeometry.outerDotY(dot, signalWeight) else IconGeometry.singleDotY(
+                    dot, signalWeight
                 )
             bottomOpeningBounds.union(
                 px - radius + contentX(2), py - radius + contentY(2), px + radius + contentX(2),
-                (if (state.dualSim()) py else IconGeometry.singleBarBottom(weight)) + radius + contentY(2)
+                (if (state.dualSim()) py else IconGeometry.singleBarBottom(signalWeight)) + radius + contentY(2)
             )
         }
         if (state.dualSim() && !groupedDots) for (dot in 0..2) {
-            val px = IconGeometry.innerDotX(dot, motion, weight) + contentX(2)
-            val py = IconGeometry.innerDotY(dot, motion, weight) + contentY(2)
+            val px = IconGeometry.innerDotX(dot, motion, signalWeight) + contentX(2)
+            val py = IconGeometry.innerDotY(dot, motion, signalWeight) + contentY(2)
             bottomOpeningBounds.union(px - radius, py - radius, px + radius, py + radius)
         }
     }
@@ -299,10 +302,16 @@ class IconPainter {
                         textPaint.numberBounds(digits, numberBounds)
                         batteryReadoutBaseline(state, numberBounds) + numberBounds.top
                     } else {
-                        BatteryHeader.centreY(swapContents) - glyphHeight / 2f
+                        0f
                     }
+                    val glyphTop = ChargeGlyphLayout.glyphTop(
+                        digitTop,
+                        if (width > 0f) numberBounds.height().toFloat() else 0f,
+                        glyphHeight,
+                        BatteryHeader.centreY(swapContents)
+                    )
                     ChargingBoltGlyph.addOutline(
-                        topContent, left, width, digitTop + contentY(0), glyphHeight
+                        topContent, left, width, glyphTop + contentY(0), glyphHeight
                     )
                 }
             } finally {
@@ -379,28 +388,28 @@ class IconPainter {
         val x = contentX(2)
         val y = contentY(2)
         if (!state.dualSim()) {
-            val radius = IconGeometry.singleBarWidth(weight) / 2f
+            val radius = IconGeometry.singleBarWidth(signalWeight) / 2f
             return adaptedHalfGap(
-                original, false, IconGeometry.singleBarX(0, weight) - radius + x,
-                IconGeometry.singleBarTop(3, weight) - radius + y,
-                IconGeometry.singleBarX(3, weight) + radius + x,
-                IconGeometry.singleBarBottom(weight) + radius + y
+                original, false, IconGeometry.singleBarX(0, signalWeight) - radius + x,
+                IconGeometry.singleBarTop(3, signalWeight) - radius + y,
+                IconGeometry.singleBarX(3, signalWeight) + radius + x,
+                IconGeometry.singleBarBottom(signalWeight) + radius + y
             )
         }
-        val radius = this.weight * 4.9f
+        val radius = this.signalWeight * 4.9f
         var left = 200f
         var upper = 200f
         var right = -200f
         var bottom = -200f
         for (dot in 0..3) {
             val px = if (state.dualSim() && !this.groupedDots)
-                IconGeometry.outerDotX(dot, weight)
+                IconGeometry.outerDotX(dot, signalWeight)
             else
-                IconGeometry.singleDotX(dot, weight)
+                IconGeometry.singleDotX(dot, signalWeight)
             val py = if (state.dualSim() && !this.groupedDots)
-                IconGeometry.outerDotY(dot, weight)
+                IconGeometry.outerDotY(dot, signalWeight)
             else
-                IconGeometry.singleDotY(dot, weight)
+                IconGeometry.singleDotY(dot, signalWeight)
             left = min(left, px - radius)
             right = max(right, px + radius)
             upper = min(upper, py - radius)
@@ -435,12 +444,16 @@ class IconPainter {
         this.networkPaint.setFontFeatureSettings("'tnum' 1")
         this.suffixPaint.setFontFeatureSettings(this.networkPaint.getFontFeatureSettings())
         setWeightPercent(100)
+        setSignalWeightPercent(100)
         setNetworkWeights(100, 100)
         setBatteryWeightPercent(100)
     }
     fun setWeightPercent(i: Int) {
         this.weight = AppearanceScale.ringWeight(i)
         this.ring.top = AppearanceScale.ringTop(i)
+    }
+    fun setSignalWeightPercent(i: Int) {
+        this.signalWeight = AppearanceScale.ringWeight(i)
     }
     fun setNetworkWeights(i: Int, i2: Int) {
         val iWeight = DisplayPolicy.weight(i2)
@@ -601,11 +614,17 @@ class IconPainter {
                 }
                 val glyphWidth = ChargeGlyphLayout.glyphWidth(glyphHeight)
                 val glyphLeft = ChargeGlyphLayout.glyphLeft(digitsLeft, digitsWidth, glyphHeight)
-                val glyphTop = if (!digits.isEmpty() && digitsWidth > 0f) {
+                val digitTop = if (!digits.isEmpty() && digitsWidth > 0f) {
                     batteryReadoutBaseline(state, this.batteryReadoutInk) + this.batteryReadoutInk.top
                 } else {
-                    BatteryHeader.centreY(this.swapContents) - glyphHeight / 2f
+                    0f
                 }
+                val glyphTop = ChargeGlyphLayout.glyphTop(
+                    digitTop,
+                    if (!digits.isEmpty() && digitsWidth > 0f) this.batteryReadoutInk.height().toFloat() else 0f,
+                    glyphHeight,
+                    BatteryHeader.centreY(this.swapContents)
+                )
                 out.union(glyphLeft, glyphTop, glyphLeft + glyphWidth, glyphTop + glyphHeight)
             }
         } finally {
@@ -621,7 +640,9 @@ class IconPainter {
         var width = this.textPaint.measureNumber(digits)
         val measuredDigits = if (digits.isEmpty() && glyph) "88" else digits
         this.textPaint.numberBounds(measuredDigits, this.numberBounds)
-        val glyphHeight = if (glyph) this.numberBounds.height().toFloat() else 0f
+        var glyphHeight = ChargeGlyphLayout.glyphHeight(
+            this.textPaint, digits, glyph, this.numberBounds
+        )
         val readoutWidth = ChargeGlyphLayout.totalReadoutWidth(width, glyphHeight, false)
         val digitGap = if (width > 0f && glyphHeight > 0f) ChargeGlyphLayout.DIGIT_GAP else 0f
         val fit = BatteryHeader.fit(readoutWidth - digitGap, this.numberBounds.height().toFloat(),
@@ -630,6 +651,9 @@ class IconPainter {
             this.textPaint.setTextSize(this.textPaint.getTextSize() * fit)
             width = this.textPaint.measureNumber(digits)
             this.textPaint.numberBounds(measuredDigits, this.numberBounds)
+            glyphHeight = if (glyph)
+                ChargeGlyphLayout.glyphHeight(this.numberBounds.height().toFloat())
+            else 0f
         }
         return width
     }
@@ -819,7 +843,13 @@ class IconPainter {
             if (glyphHeight > 0f) {
                 val glyphLeft = ChargeGlyphLayout.glyphLeft(f12, fMeasureText, glyphHeight)
                 fill(numberTint, 255)
-                ChargingBoltGlyph.draw(canvas2, glyphLeft, digitTop, glyphHeight, p)
+                val glyphTop = ChargeGlyphLayout.glyphTop(
+                    digitTop,
+                    if (fMeasureText > 0f) this.numberBounds.height().toFloat() else 0f,
+                    glyphHeight,
+                    BatteryHeader.centreY(this.swapContents)
+                )
+                ChargingBoltGlyph.draw(canvas2, glyphLeft, glyphTop, glyphHeight, p)
             }
         } finally {
             canvas2.restoreToCount(contentSave)
@@ -977,6 +1007,8 @@ class IconPainter {
     fun capsuleDotRadius(iconState: IconState): Float {
         return this.capsuleRenderer.dotRadius(this, iconState)
     }
+    fun capsuleDualTransitionViewport(iconState: IconState, out: FloatArray): Boolean =
+        this.capsuleDual && this.capsuleRenderer.dualSignalViewportBounds(this, iconState, out)
     fun capsuleSingleBarBounds(iconState: IconState, index: Int, out: RectF) {
         this.capsuleRenderer.singleBarBounds(this, iconState, index, out)
     }
@@ -1092,14 +1124,14 @@ class IconPainter {
         cross: Boolean, dotX: Float, dotY: Float, centreX: Float, centreY: Float, dotRadius: Float
     ): Boolean {
         return DuoSignalRenderer.Companion.dotRemains(
-            cross, dotX, dotY, centreX, centreY, dotRadius, this.weight
+            cross, dotX, dotY, centreX, centreY, dotRadius, this.signalWeight
         )
     }
     fun drawSignalCross(
         canvas: Canvas, tint: Int, centreX: Float, centreY: Float
     ) {
         this.duoSignals.drawCross(
-            canvas, tint, centreX, centreY, this.weight, this.opacity
+            canvas, tint, centreX, centreY, this.signalWeight, this.opacity
         )
     }
     private fun drawMask(
@@ -1216,16 +1248,16 @@ class IconPainter {
                     (iconState.mobileKnown && iconState.simPresent && iconState.inService && !iconState.airplane)
                 val singleCross = iconState.showMobileCross()
                 val card2Cross = zDual && iconState.card2Cross()
-                val dotRadius = this.weight * 4.9f
-                val singleCrossY = IconGeometry.singleDotY(1, this.weight) + contentY(2)
-                val card2CrossY = IconGeometry.outerDotY(1, this.weight) + contentY(2)
+                val dotRadius = this.signalWeight * 4.9f
+                val singleCrossY = IconGeometry.singleDotY(1, this.signalWeight) + contentY(2)
+                val card2CrossY = IconGeometry.outerDotY(1, this.signalWeight) + contentY(2)
                 val iCard2Level = if (zDual) iconState.card2Level() else iconState.mobileLevel
                 while (i5 < 4) {
-                    val x = (if (zDual) IconGeometry.outerDotX(i5, this.weight) else IconGeometry.singleDotX(
-                        i5, this.weight
+                    val x = (if (zDual) IconGeometry.outerDotX(i5, this.signalWeight) else IconGeometry.singleDotX(
+                        i5, this.signalWeight
                     )) + contentX(2)
-                    val y = (if (zDual) IconGeometry.outerDotY(i5, this.weight) else IconGeometry.singleDotY(
-                        i5, this.weight
+                    val y = (if (zDual) IconGeometry.outerDotY(i5, this.signalWeight) else IconGeometry.singleDotY(
+                        i5, this.signalWeight
                     )) + contentY(2)
                     val cross = if (zDual) card2Cross else singleCross
                     val crossY = if (zDual) card2CrossY else singleCrossY
@@ -1246,10 +1278,10 @@ class IconPainter {
                     // 5 档信号映射到 3 个点（每点覆盖 4/3 档），用末点透明度体现半档，保证 0/1/2/3/4 各不相同
                     val iCard1Level = max(0, min(4, iconState.card1Level()))
                     val fSpan = 4.0f / 3.0f
-                    val fCross1 = IconGeometry.innerDotY(1, this.motion, this.weight) + contentY(2)
+                    val fCross1 = IconGeometry.innerDotY(1, this.motion, this.signalWeight) + contentY(2)
                     for (i7 in 0..2) {
-                        val x = IconGeometry.innerDotX(i7, this.motion, this.weight) + contentX(2)
-                        val y = IconGeometry.innerDotY(i7, this.motion, this.weight) + contentY(2)
+                        val x = IconGeometry.innerDotX(i7, this.motion, this.signalWeight) + contentX(2)
+                        val y = IconGeometry.innerDotY(i7, this.motion, this.signalWeight) + contentY(2)
                         if (!signalDotRemains(zCard1Cross, x, y, 60.0f + contentX(2), fCross1, dotRadius)) {
                             continue
                         }
@@ -1262,7 +1294,7 @@ class IconPainter {
                     // 哪张卡无服务，就在它自己那条圆弧中间画叉
                     if (iconState.card1Cross()) {
                         drawSignalCross(
-                            canvas2, i3, 60.0f + contentX(2), IconGeometry.innerDotY(1, this.motion, this.weight) + contentY(2)
+                            canvas2, i3, 60.0f + contentX(2), IconGeometry.innerDotY(1, this.motion, this.signalWeight) + contentY(2)
                         )
                     }
                     if (card2Cross) {
@@ -1298,16 +1330,16 @@ class IconPainter {
         }
     }
     private fun drawSingleSignal(canvas: Canvas, state: IconState, tint: Int) {
-        val radius = IconGeometry.singleBarWidth(weight) / 2f
-        val bottom = IconGeometry.singleBarBottom(weight) + contentY(2)
+        val radius = IconGeometry.singleBarWidth(signalWeight) / 2f
+        val bottom = IconGeometry.singleBarBottom(signalWeight) + contentY(2)
         val crossX = 60f + contentX(2)
-        val crossY = IconGeometry.singleBarCentreY(weight) + contentY(2)
+        val crossY = IconGeometry.singleBarCentreY(signalWeight) + contentY(2)
         val cross = state.showMobileCross()
         val available = state.mobileKnown && state.simPresent && state.inService && !state.airplane
         for (bar in 0..3) {
-            val x = IconGeometry.singleBarX(bar, weight) + contentX(2)
-            val top = IconGeometry.singleBarTop(bar, weight) + contentY(2)
-            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, crossX, crossY, radius, weight)) continue
+            val x = IconGeometry.singleBarX(bar, signalWeight) + contentX(2)
+            val top = IconGeometry.singleBarTop(bar, signalWeight) + contentY(2)
+            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, crossX, crossY, radius, signalWeight)) continue
             fill(tint, if (available && state.mobileLevel > bar) 255 else 48)
             pathBounds.set(x - radius, top - radius, x + radius, bottom + radius)
             canvas.drawRoundRect(pathBounds, radius, radius, p)
@@ -1334,18 +1366,18 @@ class IconPainter {
         val card2Cross = iconState.card2Cross()
         val iCard1 = max(0, min(4, iconState.card1Level()))
         val iCard2 = max(0, min(4, iconState.card2Level()))
-        val crossY = (IconGeometry.groupedDotY(0, this.weight) + IconGeometry.groupedDotY(1, this.weight)) / 2.0f
-        val card1CrossX = (IconGeometry.groupedDotX(0, this.motion, this.weight)
-                + IconGeometry.groupedDotX(1, this.motion, this.weight)) / 2.0f
-        val card2CrossX = (IconGeometry.groupedDotX(2, this.motion, this.weight)
-                + IconGeometry.groupedDotX(3, this.motion, this.weight)) / 2.0f
-        val dotRadius = this.weight * 4.9f
+        val crossY = (IconGeometry.groupedDotY(0, this.signalWeight) + IconGeometry.groupedDotY(1, this.signalWeight)) / 2.0f
+        val card1CrossX = (IconGeometry.groupedDotX(0, this.motion, this.signalWeight)
+                + IconGeometry.groupedDotX(1, this.motion, this.signalWeight)) / 2.0f
+        val card2CrossX = (IconGeometry.groupedDotX(2, this.motion, this.signalWeight)
+                + IconGeometry.groupedDotX(3, this.motion, this.signalWeight)) / 2.0f
+        val dotRadius = this.signalWeight * 4.9f
         for (iDot in XS.indices) {
             val zLeft = iDot < 2
             val iLevel = if (zLeft) iCard1 else iCard2
             val zOk = if (zLeft) zCard1Ok else zCard2Ok
-            val x = IconGeometry.groupedDotX(iDot, this.motion, this.weight)
-            val y = IconGeometry.groupedDotY(iDot, this.weight)
+            val x = IconGeometry.groupedDotX(iDot, this.motion, this.signalWeight)
+            val y = IconGeometry.groupedDotY(iDot, this.signalWeight)
             val cross = if (zLeft) card1Cross else card2Cross
             val crossX = if (zLeft) card1CrossX else card2CrossX
             if (!signalDotRemains(cross, x, y, crossX, crossY, dotRadius)) {

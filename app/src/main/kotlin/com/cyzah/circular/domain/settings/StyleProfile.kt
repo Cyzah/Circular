@@ -4,7 +4,8 @@ package com.cyzah.circular.domain.settings
 class StyleProfile @JvmOverloads constructor(
     @JvmField val size: Int, @JvmField val weight: Int, @JvmField val wifiScale: Int, @JvmField val wifiWeight: Int, @JvmField val technologyScale: Int,
     @JvmField val technologyWeight: Int, @JvmField val showPercent: Boolean, @JvmField val percentScale: Int, @JvmField val percentWeight: Int,
-    @JvmField val swapContents: Boolean, contentOffsets: ContentOffsets? = ContentOffsets.DEFAULT
+    @JvmField val swapContents: Boolean, contentOffsets: ContentOffsets? = ContentOffsets.DEFAULT,
+    @JvmField val signalWeight: Int = weight
 ) {
     @JvmField val contentOffsets: ContentOffsets
 
@@ -18,17 +19,17 @@ class StyleProfile @JvmOverloads constructor(
                 + "|" + percentScale + "|" + percentWeight + "|" + (if (swapContents) 1 else 0)
                 + "|" + contentOffsets.topX + "|" + contentOffsets.topY
                 + "|" + contentOffsets.centerX + "|" + contentOffsets.centerY
-                + "|" + contentOffsets.bottomX + "|" + contentOffsets.bottomY)
+                + "|" + contentOffsets.bottomX + "|" + contentOffsets.bottomY + "|" + signalWeight)
     }
 
     fun sameAs(other: StyleProfile?): Boolean {
-        return other != null && size == other.size && weight == other.weight && wifiScale == other.wifiScale && wifiWeight == other.wifiWeight && technologyScale == other.technologyScale && technologyWeight == other.technologyWeight && showPercent == other.showPercent && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && contentOffsets.equals(
+        return other != null && size == other.size && weight == other.weight && signalWeight == other.signalWeight && wifiScale == other.wifiScale && wifiWeight == other.wifiWeight && technologyScale == other.technologyScale && technologyWeight == other.technologyWeight && showPercent == other.showPercent && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && contentOffsets.equals(
             other.contentOffsets
         )
     }
 
     companion object {
-        private const val VERSION = "v3"
+        private const val VERSION = "v4"
         @JvmStatic fun defaults(style: DualStyle?): StyleProfile? {
             if (style == DualStyle.CAPSULE) {
                 return StyleProfile(22, 135, 120, 110, 110, 110, false, 80, 145, false)
@@ -46,7 +47,9 @@ class StyleProfile @JvmOverloads constructor(
             val parts: Array<String?> = value.split("\\|".toRegex()).toTypedArray()
             val legacy = parts.size == 11 && "v1" == parts[0]
             val legacyPixels = parts.size == 17 && "v2" == parts[0]
-            if (!legacy && !legacyPixels && !(parts.size == 17 && VERSION == parts[0])) {
+            val legacyCurrent = parts.size == 17 && "v3" == parts[0]
+            val current = parts.size == 18 && VERSION == parts[0]
+            if (!legacy && !legacyPixels && !legacyCurrent && !current) {
                 return null
             }
             try {
@@ -73,7 +76,8 @@ class StyleProfile @JvmOverloads constructor(
                     parseBoolean(parts[7]),
                     parts[8]!!.toInt(),
                     parts[9]!!.toInt(),
-                    parseBoolean(parts[10]), offsets
+                    parseBoolean(parts[10]), offsets,
+                    if (current) parts[17]!!.toInt() else parts[2]!!.toInt()
                 )
             } catch (exception: NumberFormatException) {
                 return null

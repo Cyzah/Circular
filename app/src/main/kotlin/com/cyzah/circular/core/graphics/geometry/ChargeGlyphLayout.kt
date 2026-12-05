@@ -6,8 +6,9 @@ import com.cyzah.circular.core.graphics.StatusNumberPaint
 
 /** Shared readout sizing for the charging glyph that follows the battery digits. */
 object ChargeGlyphLayout {
-    const val SVG_WIDTH = 9.63f
-    const val SVG_HEIGHT = 16.56f
+    const val SVG_WIDTH = 9.17f
+    const val SVG_HEIGHT = 14.75f
+    const val GLYPH_TO_DIGIT_HEIGHT_RATIO = 0.9f
     const val DIGIT_GAP = 4f
 
     @JvmStatic fun glyphWidth(height: Float): Float {
@@ -24,8 +25,12 @@ object ChargeGlyphLayout {
     @JvmStatic fun glyphHeight(paint: StatusNumberPaint, digits: String, enabled: Boolean, out: Rect): Float =
         if (enabled) {
             paint.numberBounds(if (digits.isEmpty()) "88" else digits, out)
-            out.height().toFloat()
+            glyphHeight(out.height().toFloat())
         } else 0f
+
+    /** Returns a bolt height at 90% of the measured digit ink height. */
+    @JvmStatic fun glyphHeight(digitInkHeight: Float): Float =
+        positive(digitInkHeight) * GLYPH_TO_DIGIT_HEIGHT_RATIO
 
     @JvmStatic fun totalReadoutWidth(digitsWidth: Float, glyphHeight: Float, leadingBolt: Boolean): Float {
         val content = contentWidth(digitsWidth, glyphHeight)

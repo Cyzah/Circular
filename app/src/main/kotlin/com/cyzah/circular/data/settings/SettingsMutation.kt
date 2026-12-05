@@ -7,6 +7,7 @@ import com.cyzah.circular.domain.settings.ContentOffsets
 import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import com.cyzah.circular.domain.settings.SettingsSchema
+import com.cyzah.circular.domain.settings.SettingsSnapshot
 import com.cyzah.circular.domain.settings.StatusColors
 import com.cyzah.circular.domain.settings.StyleSettings
 import java.util.LinkedHashMap
@@ -20,6 +21,15 @@ class SettingsMutation private constructor(key: String?, value: Any?) {
     }
 
     fun apply(store: StyleSettings.Store, changed: Runnable): Boolean {
+        if (values.containsKey(SettingsSchema.WEIGHT_V2)
+            && !store.contains(SettingsSchema.SIGNAL_WEIGHT_V2)
+        ) {
+            val previousRingWeight = SettingsSnapshot.from(store).weight()
+            val requestedRingWeight = values[SettingsSchema.WEIGHT_V2] as? Int
+            if (requestedRingWeight != previousRingWeight) {
+                values.put(SettingsSchema.SIGNAL_WEIGHT_V2, previousRingWeight)
+            }
+        }
         var different = false
         for (entry in values.entries) {
             if (!matches(store, entry.key, entry.value)) {
@@ -128,7 +138,8 @@ class SettingsMutation private constructor(key: String?, value: Any?) {
             when (key) {
                 SettingsSchema.MODE -> normalized = DisplayPolicy.mode(value)
                 SettingsSchema.SIZE -> normalized = DisplayPolicy.size(value)
-                SettingsSchema.WEIGHT_V2, SettingsSchema.WIFI_WEIGHT, SettingsSchema.TECHNOLOGY_WEIGHT_V2 -> normalized =
+                SettingsSchema.WEIGHT_V2, SettingsSchema.SIGNAL_WEIGHT_V2,
+                SettingsSchema.WIFI_WEIGHT, SettingsSchema.TECHNOLOGY_WEIGHT_V2 -> normalized =
                     DisplayPolicy.weight(value)
 
                 SettingsSchema.WIFI_SCALE, SettingsSchema.TECHNOLOGY_SCALE_V2 -> normalized =

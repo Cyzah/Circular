@@ -832,7 +832,7 @@ class IconSessionPainter {
             owner.module.currentDuoWifiProgress(),
             targetRadius,
             i,
-            endpointSettings.weight(),
+            endpointSettings.signalWeight(),
             rtl,
             SessionPaintPolicy.fitsStackedLabels(
                 owner.from == 5 || owner.from == 6

@@ -92,7 +92,46 @@ object CapsuleGeometry {
                 * safeLength(bodyScale))
     }
 
+    /** Full capsule viewport, including its stroke and both rows of signal dots. */
+    @JvmStatic fun dualSignalViewportBounds(
+        bodyLeft: Float,
+        bodyTop: Float,
+        bodyRight: Float,
+        bodyBottom: Float,
+        strokeInset: Float,
+        firstTopX: Float,
+        topStep: Float,
+        topY: Float,
+        firstBottomX: Float,
+        bottomStep: Float,
+        bottomY: Float,
+        dotRadius: Float,
+        out: FloatArray
+    ): Boolean {
+        if (out.size < 4 || !finite(bodyLeft, bodyTop, bodyRight, bodyBottom, strokeInset,
+                firstTopX, topStep, topY, firstBottomX, bottomStep, bottomY, dotRadius)
+            || bodyRight <= bodyLeft || bodyBottom <= bodyTop || strokeInset < 0f
+            || topStep < 0f || bottomStep < 0f || dotRadius < 0f
+        ) return false
+
+        out[0] = bodyLeft - strokeInset
+        out[1] = bodyTop - strokeInset
+        out[2] = bodyRight + strokeInset
+        out[3] = bodyBottom + strokeInset
+        for (dot in 0..<IconPainter.Companion.CAPSULE_DOTS) {
+            val topX = firstTopX + dot * topStep
+            val bottomX = firstBottomX + dot * bottomStep
+            out[0] = minOf(out[0], topX - dotRadius, bottomX - dotRadius)
+            out[1] = minOf(out[1], topY - dotRadius, bottomY - dotRadius)
+            out[2] = maxOf(out[2], topX + dotRadius, bottomX + dotRadius)
+            out[3] = maxOf(out[3], topY + dotRadius, bottomY + dotRadius)
+        }
+        return out[2] > out[0] && out[3] > out[1]
+    }
+
     @JvmStatic fun safeLength(value: Float): Float {
         return if (java.lang.Float.isFinite(value) && value > 0.0f) value else 0.0f
     }
+
+    private fun finite(vararg values: Float): Boolean = values.all(Float::isFinite)
 }

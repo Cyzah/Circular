@@ -115,6 +115,32 @@ class StyleSettingsTest {
     }
 
     @Test
+    fun profilesArchiveIndependentSignalWeightAndMigrateOldSharedValues() {
+        val legacy = StyleProfile.decode("v3|27|135|120|110|110|110|0|80|145|0|0|0|0|0|0|0")!!
+        Assert.assertEquals(135, legacy.signalWeight.toLong())
+
+        val profile = StyleProfile(
+            27, 135, 120, 110, 110, 110, false, 80, 145, false,
+            ContentOffsets.DEFAULT, 85
+        )
+        val restored = StyleProfile.decode(profile.encode())!!
+        Assert.assertTrue(profile.sameAs(restored))
+        Assert.assertEquals(85, restored.signalWeight.toLong())
+    }
+
+    @Test
+    fun styleSwitchesSaveAndRestoreSignalWeight() {
+        val store = MemoryStore()
+        val settings = StyleSettings(store)
+        Assert.assertTrue(settings.select(DualStyle.DUO, true))
+        store.values[SettingsSchema.SIGNAL_WEIGHT_V2] = 155
+        Assert.assertTrue(settings.select(DualStyle.LAYERED, true))
+        Assert.assertTrue(settings.select(DualStyle.DUO, true))
+
+        Assert.assertEquals(155, settings.currentProfile().signalWeight.toLong())
+    }
+
+    @Test
     fun initializationRepairsCurrentConstraintsWithoutOverwritingArchives() {
         val store = MemoryStore()
         store.values.put("duo_dual", true)

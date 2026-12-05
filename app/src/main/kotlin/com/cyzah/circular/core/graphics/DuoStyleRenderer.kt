@@ -175,7 +175,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         val measuredDigits = if (digits.isEmpty() && showGlyph) "88" else digits
         this.owner.textPaint.numberBounds(measuredDigits, this.owner.numberBounds)
         var width = this.owner.textPaint.measureNumber(digits)
-        val glyphHeight = if (showGlyph) this.owner.numberBounds.height().toFloat() else 0f
+        val glyphHeight = if (showGlyph) ChargeGlyphLayout.glyphHeight(this.owner.numberBounds.height().toFloat()) else 0f
         val contentWidth = ChargeGlyphLayout.contentWidth(width, glyphHeight)
         val digitGap = if (width > 0f && glyphHeight > 0f) ChargeGlyphLayout.DIGIT_GAP else 0f
         val fit = DuoLayout.fitBatteryReadout(
@@ -310,7 +310,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
     private fun chargeGlyphHeight(digits: String, state: IconState): Float {
         if (!ChargeBoltPolicy.showBolt(state.charging, owner.showChargeGlyph)) return 0f
         owner.textPaint.numberBounds(if (digits.isEmpty()) "88" else digits, owner.numberBounds)
-        return owner.numberBounds.height().toFloat()
+        return ChargeGlyphLayout.glyphHeight(owner.numberBounds.height().toFloat())
     }
 
     private fun batteryBaseline(belowProgress: Float): Float {
@@ -467,10 +467,11 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         progress: Float,
         batteryBelowProgress: Float
     ) {
-        val weight = this.owner.weight
-        val dotRadius = weight * 4.9f
-        val dockedSignalWidth = ((DuoLayout.dotX(3, weight) + dotRadius)
-                - (DuoLayout.dotX(0, weight) - dotRadius))
+        val ringWeight = this.owner.weight
+        val signalWeight = this.owner.signalWeight
+        val dotRadius = signalWeight * 4.9f
+        val dockedSignalWidth = ((DuoLayout.dotX(3, signalWeight) + dotRadius)
+                - (DuoLayout.dotX(0, signalWeight) - dotRadius))
         val glyphHeight = chargeGlyphHeight(batteryDigits(state), state)
         val readoutWidth = ChargeGlyphLayout.contentWidth(digitsWidth, glyphHeight)
         val batteryContentWidth = readoutWidth + 9.0f
@@ -487,15 +488,15 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         )
         val fixedLowerOpening = owner.hasFixedBottomOpening()
         this.preparedBottomHalfAngle = owner.resolveBottomOpeningAngle(
-            DuoLayout.gapHalfAngle(bottomContentWidth, weight)
+            DuoLayout.gapHalfAngle(bottomContentWidth, ringWeight)
         )
         this.preparedTopHalfAngle = DuoLayout.gapHalfAngle(
             topContentWidth,
-            weight
+            ringWeight
         )
         owner.contentOpeningReference.setCircular(
             DualStyle.DUO, owner.ring.left, owner.ring.top,
-            owner.ring.right, owner.ring.bottom, preparedTopHalfAngle, preparedBottomHalfAngle, 7.5f * weight
+            owner.ring.right, owner.ring.bottom, preparedTopHalfAngle, preparedBottomHalfAngle, 7.5f * ringWeight
         )
         this.preparedTopRight = this.preparedTopHalfAngle
         this.preparedTopLeft = this.preparedTopRight
@@ -515,10 +516,10 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             val signalX: Float = contentOffset(owner.contentX(1), owner.contentX(2), progress)
             val signalY: Float = contentOffset(owner.contentY(1), owner.contentY(2), progress)
             this.signalOpening.set(
-                DuoLayout.dotX(0, weight) - dotRadius + signalX,
-                DuoLayout.dotY(0, progress, weight) - dotRadius + signalY,
-                DuoLayout.dotX(3, weight) + dotRadius + signalX,
-                DuoLayout.dotY(1, progress, weight) + dotRadius + signalY
+                DuoLayout.dotX(0, signalWeight) - dotRadius + signalX,
+                DuoLayout.dotY(0, progress, signalWeight) - dotRadius + signalY,
+                DuoLayout.dotX(3, signalWeight) + dotRadius + signalX,
+                DuoLayout.dotY(1, progress, signalWeight) + dotRadius + signalY
             )
             adaptOpening(this.signalOpening, signalX, signalY, 0.0f, normalBottomWeight * progress)
             if (DuoLayout.wifiAlpha(progress) > 0.0f) {
@@ -563,7 +564,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             if (outline.isNotEmpty()) 0f else this.preparedTopRight,
             this.preparedBottomLeft,
             this.preparedBottomRight,
-            7.5f * weight
+            7.5f * ringWeight
         )
         owner.batteryRingGeometry.setTopContentOutline(outline)
         owner.applyContentCutouts(
@@ -655,7 +656,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
                 canvas,
                 state,
                 statusTint,
-                this.owner.weight,
+                this.owner.signalWeight,
                 this.owner.opacity,
                 progress,
                 mask

@@ -9,6 +9,7 @@ object SettingsSchema {
     const val COLOUR: String = "colour"
     const val WEIGHT: String = "weight"
     const val WEIGHT_V2: String = "weight_v2"
+    const val SIGNAL_WEIGHT_V2: String = "signal_weight_v2"
     const val WIFI_WEIGHT: String = "wifi_weight"
     const val TECHNOLOGY_WEIGHT: String = "technology_weight"
     const val TECHNOLOGY_WEIGHT_V2: String = "technology_weight_v2"
@@ -112,6 +113,8 @@ object SettingsSchema {
         add(definitions, FIXED_BOTTOM_OPENING, FIXED_BOTTOM_OPENING, Kind.BOOLEAN)
         add(definitions, FIXED_BOTTOM_OPENING_ANGLE_TENTHS,
                 FIXED_BOTTOM_OPENING_ANGLE_TENTHS, Kind.INTEGER)
+        // Append this new wire column so existing provider column positions stay stable.
+        add(definitions, SIGNAL_WEIGHT_V2, SIGNAL_WEIGHT_V2, Kind.INTEGER)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }

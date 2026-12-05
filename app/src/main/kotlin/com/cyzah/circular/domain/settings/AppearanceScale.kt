@@ -73,6 +73,13 @@ object AppearanceScale {
         if (!map.containsKey("weight_v2")) {
             linkedHashMap.put("weight_v2", if (map.containsKey("weight")) weightFromLegacy(iWeight) else 100)
         }
+        if (!map.containsKey(SettingsSchema.SIGNAL_WEIGHT_V2)) {
+            val ringWeight = if (map.containsKey(SettingsSchema.WEIGHT_V2))
+                DisplayPolicy.weight(integer(map, SettingsSchema.WEIGHT_V2, 100))
+            else
+                linkedHashMap[SettingsSchema.WEIGHT_V2] ?: 100
+            linkedHashMap.put(SettingsSchema.SIGNAL_WEIGHT_V2, ringWeight)
+        }
         if (!map.containsKey("technology_scale_v2")) {
             linkedHashMap.put(
                 "technology_scale_v2",

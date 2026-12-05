@@ -10,6 +10,7 @@ object PainterConfigurator {
         duoWifiProgress: Float
     ) {
         painter.setWeightPercent(settings.weight())
+        painter.setSignalWeightPercent(settings.signalWeight())
         painter.setContentOffsets(settings.contentOffsets())
         painter.setFixedBottomOpening(
             settings.fixedBottomOpening(),

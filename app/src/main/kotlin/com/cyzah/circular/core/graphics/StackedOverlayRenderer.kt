@@ -58,7 +58,7 @@ class StackedOverlayRenderer {
     private var duoWifiProgress = 0f
     private var capsuleRadius = 0f
     private var tint = 0
-    private var ringWeightPercent = 0
+    private var signalWeightPercent = 0
     private var rtl = false
     private var fitLabels = false
     private var centreBarsWhenLabelsHidden = false
@@ -125,7 +125,7 @@ class StackedOverlayRenderer {
         duoWifiProgress: Float,
         capsuleRadius: Float,
         tint: Int,
-        ringWeightPercent: Int,
+        signalWeightPercent: Int,
         rtl: Boolean,
         fitLabels: Boolean,
         centreBarsWhenLabelsHidden: Boolean,
@@ -146,7 +146,7 @@ class StackedOverlayRenderer {
         this.duoWifiProgress = duoWifiProgress
         this.capsuleRadius = capsuleRadius
         this.tint = tint
-        this.ringWeightPercent = ringWeightPercent
+        this.signalWeightPercent = signalWeightPercent
         this.rtl = rtl
         this.fitLabels = fitLabels
         this.centreBarsWhenLabelsHidden = centreBarsWhenLabelsHidden
@@ -164,7 +164,7 @@ class StackedOverlayRenderer {
         unit: Float,
         duoWifiProgress: Float,
         rtl: Boolean,
-        ringWeightPercent: Int,
+        signalWeightPercent: Int,
         dualStyle: DualStyle,
         numberPlacement: BatteryNumberPlacement?
     ) {
@@ -187,7 +187,7 @@ class StackedOverlayRenderer {
             else
                 0f,
             tint = -1,
-            ringWeightPercent = ringWeightPercent,
+            signalWeightPercent = signalWeightPercent,
             rtl = rtl,
             fitLabels = false,
             centreBarsWhenLabelsHidden = false,
@@ -296,8 +296,8 @@ class StackedOverlayRenderer {
             density
         )
 
-        val signalWeight = AppearanceScale.ringWeight(ringWeightPercent)
-        val radius = IconGeometry.dotRadius(ringWeightPercent) * unit
+        val signalWeight = AppearanceScale.ringWeight(signalWeightPercent)
+        val radius = IconGeometry.dotRadius(signalWeightPercent) * unit
         target.width.fill(0.0f)
         target.height.fill(0.0f)
         // Capsule rows keep three real dots; only their duplicated fourth slot merges away.
@@ -560,7 +560,7 @@ class StackedOverlayRenderer {
         target.rowCrossY.fill(0f)
         target.rowCrossWeight.fill(0f)
         val rows = if (dual) StackedSignals.Companion.ROWS else 1
-        val signalWeight = AppearanceScale.ringWeight(ringWeightPercent)
+        val signalWeight = AppearanceScale.ringWeight(signalWeightPercent)
         val contentX = endpointPainter.contentX(2)
         val contentY = endpointPainter.contentY(2)
         for (row in 0 until rows) {
@@ -603,7 +603,7 @@ class StackedOverlayRenderer {
             }
             target.rowCrossX[row] = cross.first
             target.rowCrossY[row] = cross.second
-            target.rowCrossWeight[row] = endpointPainter.weight * unit
+            target.rowCrossWeight[row] = endpointPainter.signalWeight * unit
         }
     }
 

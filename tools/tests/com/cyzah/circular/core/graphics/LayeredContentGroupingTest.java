@@ -583,6 +583,7 @@ public final class LayeredContentGroupingTest {
             set(painter, name, new RectF());
         }
         set(painter, "weight", WEIGHT);
+        set(painter, "signalWeight", WEIGHT);
         set(painter, "technologyPercent", 100);
         set(painter, "percentScale", 100);
         painter.setContentOffsets(offsets);

@@ -10,6 +10,7 @@ class SettingsSnapshot private constructor(
     private val batterySize: Int,
     private val coloured: Boolean,
     private val weight: Int,
+    private val signalWeight: Int,
     private val wifiWeight: Int,
     private val technologyWeight: Int,
     private val wifiScale: Int,
@@ -45,7 +46,7 @@ class SettingsSnapshot private constructor(
 
     /** Effective icon configuration; diagnostic commands have their own delivery channel.  */
     fun sameAppearanceAs(other: SettingsSnapshot?): Boolean {
-        return other != null && mode == other.mode && size == other.size && batterySize == other.batterySize && coloured == other.coloured && weight == other.weight && wifiWeight == other.wifiWeight && technologyWeight == other.technologyWeight && wifiScale == other.wifiScale && technologyScale == other.technologyScale && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && keepMergedShade == other.keepMergedShade && stackedShade == other.stackedShade && groupedDots == other.groupedDots && capsuleDual == other.capsuleDual && duoDual == other.duoDual && chargeColor == other.chargeColor && lowColor == other.lowColor && saverColor == other.saverColor && performanceColor == other.performanceColor && lowBatteryThreshold == other.lowBatteryThreshold && showPercent == other.showPercent && lockscreen == other.lockscreen && aod == other.aod && technologyText == other.technologyText
+        return other != null && mode == other.mode && size == other.size && batterySize == other.batterySize && coloured == other.coloured && weight == other.weight && signalWeight == other.signalWeight && wifiWeight == other.wifiWeight && technologyWeight == other.technologyWeight && wifiScale == other.wifiScale && technologyScale == other.technologyScale && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && keepMergedShade == other.keepMergedShade && stackedShade == other.stackedShade && groupedDots == other.groupedDots && capsuleDual == other.capsuleDual && duoDual == other.duoDual && chargeColor == other.chargeColor && lowColor == other.lowColor && saverColor == other.saverColor && performanceColor == other.performanceColor && lowBatteryThreshold == other.lowBatteryThreshold && showPercent == other.showPercent && lockscreen == other.lockscreen && aod == other.aod && technologyText == other.technologyText
                 && batteryNumberPlacement == other.batteryNumberPlacement && contentOffsets.equals(other.contentOffsets)
                 && statusFont == other.statusFont && showChargeGlyph == other.showChargeGlyph
                 && fixedBottomOpening == other.fixedBottomOpening
@@ -66,6 +67,10 @@ class SettingsSnapshot private constructor(
 
     fun weight(): Int {
         return weight
+    }
+
+    fun signalWeight(): Int {
+        return signalWeight
     }
 
     fun wifiWeight(): Int {
@@ -190,6 +195,10 @@ class SettingsSnapshot private constructor(
                     AppearanceScale.weightFromLegacy(legacyWeight)
                 else
                     100
+            val signalWeight = if (values.contains(SettingsSchema.SIGNAL_WEIGHT_V2))
+                DisplayPolicy.weight(values.getInt(SettingsSchema.SIGNAL_WEIGHT_V2, weight))
+            else
+                weight
             val wifiWeight = DisplayPolicy.weight(
                 values.getInt(
                     SettingsSchema.WIFI_WEIGHT,
@@ -292,6 +301,7 @@ class SettingsSnapshot private constructor(
                 batterySize,
                 values.getBoolean(SettingsSchema.COLOUR, true),
                 weight,
+                signalWeight,
                 wifiWeight,
                 technologyWeight,
                 wifiScale,

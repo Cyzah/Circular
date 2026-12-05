@@ -68,6 +68,43 @@ class CapsuleGeometryTest {
     }
 
     @Test
+    fun dualCapsuleViewportContainsTheOutlineAndSignalDotsOutsideTheIconSquare() {
+        val bounds = FloatArray(4)
+
+        Assert.assertTrue(
+            CapsuleGeometry.dualSignalViewportBounds(
+                bodyLeft = -90.8f,
+                bodyTop = 10f,
+                bodyRight = 112f,
+                bodyBottom = 110f,
+                strokeInset = 3.4f,
+                firstTopX = -11.55f,
+                topStep = 24f,
+                topY = 30f,
+                firstBottomX = -15f,
+                bottomStep = 24f,
+                bottomY = 90f,
+                dotRadius = 4.9f,
+                out = bounds
+            )
+        )
+
+        Assert.assertEquals(-94.2f, bounds[0], 0.001f)
+        Assert.assertEquals(6.6f, bounds[1], 0.001f)
+        Assert.assertEquals(115.4f, bounds[2], 0.001f)
+        Assert.assertEquals(113.4f, bounds[3], 0.001f)
+        Assert.assertTrue("Capsule dots start outside the centred 120-unit square", bounds[0] < 0f)
+        for (dot in 0..2) {
+            val topX = -11.55f + dot * 24f
+            val bottomX = -15f + dot * 24f
+            Assert.assertTrue(topX - 4.9f >= bounds[0])
+            Assert.assertTrue(topX + 4.9f <= bounds[2])
+            Assert.assertTrue(bottomX - 4.9f >= bounds[0])
+            Assert.assertTrue(bottomX + 4.9f <= bounds[2])
+        }
+    }
+
+    @Test
     fun wifiScaleIsZeroWhenGlyphBoundsAreUnavailable() {
         Assert.assertEquals(
             2.0f,

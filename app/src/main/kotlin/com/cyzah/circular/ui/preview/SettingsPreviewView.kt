@@ -786,7 +786,7 @@ class SettingsPreviewView(
             ringLeft, ringTop, unit, unit, density, progress,
             this.runtime.duoWifiProgress(),
             this.painter.capsuleDotRadius(this.state) * unit,
-            tint, settings.weight(), getLayoutDirection() == LAYOUT_DIRECTION_RTL,
+            tint, settings.signalWeight(), getLayoutDirection() == LAYOUT_DIRECTION_RTL,
             SessionPaintPolicy.fitsStackedLabels(true), true,
             style, expanded.batteryNumberPlacement()
         )

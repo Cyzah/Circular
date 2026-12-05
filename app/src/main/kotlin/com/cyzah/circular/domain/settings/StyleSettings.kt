@@ -94,7 +94,8 @@ class StyleSettings(private val store: Store) {
             SettingsRowSerializer.percentScale(store),
             SettingsRowSerializer.percentWeight(store),
             store.getBoolean(SettingsSchema.SWAP_CONTENTS, false),
-            SettingsRowSerializer.contentOffsets(store)
+            SettingsRowSerializer.contentOffsets(store),
+            SettingsRowSerializer.signalWeight(store)
         )
     }
 
@@ -112,7 +113,8 @@ class StyleSettings(private val store: Store) {
             return StyleProfile(
                 size, profile.weight, profile.wifiScale, profile.wifiWeight,
                 profile.technologyScale, profile.technologyWeight, profile.showPercent,
-                profile.percentScale, profile.percentWeight, swap, profile.contentOffsets
+                profile.percentScale, profile.percentWeight, swap, profile.contentOffsets,
+                profile.signalWeight
             )
         }
 
@@ -193,7 +195,8 @@ class StyleSettings(private val store: Store) {
                     com.cyzah.circular.domain.settings.SettingsSchema.BOTTOM_CONTENT_OFFSET_X_HALF_PX,
                     profile.contentOffsets.bottomX
                 )!!
-                .putInt(SettingsSchema.BOTTOM_CONTENT_OFFSET_Y_HALF_PX, profile.contentOffsets.bottomY)
+                .putInt(SettingsSchema.BOTTOM_CONTENT_OFFSET_Y_HALF_PX, profile.contentOffsets.bottomY)!!
+                .putInt(SettingsSchema.SIGNAL_WEIGHT_V2, profile.signalWeight)
         }
     }
 }

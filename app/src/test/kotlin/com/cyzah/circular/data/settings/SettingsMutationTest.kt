@@ -98,6 +98,30 @@ class SettingsMutationTest {
     }
 
     @Test
+    fun changingRingWeightKeepsTheFormerSharedSignalWeightOnFirstSplit() {
+        val store = Store()
+        store.values["weight_v2"] = 135
+
+        Assert.assertTrue(SettingsMutation.integer("weight_v2", 160).apply(store, store))
+
+        Assert.assertEquals(160, store.values["weight_v2"])
+        Assert.assertEquals(135, store.values["signal_weight_v2"])
+        Assert.assertEquals(3, store.lastTransaction!!.size)
+    }
+
+    @Test
+    fun signalWeightWritesClampAndRemainIndependentFromRingWeight() {
+        val store = Store()
+        store.values["weight_v2"] = 120
+
+        SettingsMutation.integer("signal_weight_v2", 1).apply(store, store)
+        Assert.assertEquals(80, store.values["signal_weight_v2"])
+        Assert.assertEquals(120, store.values["weight_v2"])
+        SettingsMutation.integer("signal_weight_v2", 200).apply(store, store)
+        Assert.assertEquals(180, store.values["signal_weight_v2"])
+    }
+
+    @Test
     fun missingFalseValueIsMaterializedAndOnlyThenDeduplicated() {
         val store = Store()
         Assert.assertTrue(SettingsMutation.Companion.bool("show_percent", false).apply(store, store))

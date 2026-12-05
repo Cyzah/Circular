@@ -53,6 +53,10 @@ class SessionSettings private constructor(
         return appearance.weight()
     }
 
+    fun signalWeight(): Int {
+        return appearance.signalWeight()
+    }
+
     fun wifiWeight(): Int {
         return appearance.wifiWeight()
     }

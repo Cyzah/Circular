@@ -5,22 +5,22 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 
-/** The caller-provided charging SVG, drawn in its original 9.63 × 16.56 viewBox. */
+/** The caller-provided charging SVG, drawn in its original 9.17 × 14.75 viewBox. */
 object ChargingBoltGlyph {
     @JvmField val path: Path = Path().apply {
-        moveTo(7.57f, 0.13f)
-        cubicTo(7.61f, 0.03f, 7.48f, -0.05f, 7.41f, 0.03f)
-        lineTo(0.04f, 8.88f)
-        cubicTo(-0.04f, 8.98f, 0.03f, 9.13f, 0.15f, 9.13f)
-        lineTo(4.60f, 9.13f)
-        cubicTo(4.73f, 9.13f, 4.83f, 9.26f, 4.78f, 9.39f)
-        lineTo(2.52f, 16.44f)
-        cubicTo(2.49f, 16.54f, 2.62f, 16.61f, 2.69f, 16.53f)
-        lineTo(9.60f, 7.44f)
-        cubicTo(9.68f, 7.34f, 9.60f, 7.20f, 9.48f, 7.20f)
-        lineTo(5.01f, 7.14f)
-        cubicTo(4.91f, 7.14f, 4.84f, 7.04f, 4.87f, 6.94f)
-        lineTo(7.57f, 0.13f)
+        moveTo(6.24f, 0.11f)
+        lineTo(0.10f, 7.64f)
+        cubicTo(-0.14f, 7.93f, 0.07f, 8.37f, 0.45f, 8.37f)
+        lineTo(3.92f, 8.37f)
+        cubicTo(4.23f, 8.37f, 4.44f, 8.67f, 4.35f, 8.96f)
+        lineTo(2.56f, 14.35f)
+        cubicTo(2.45f, 14.67f, 2.88f, 14.90f, 3.08f, 14.63f)
+        lineTo(9.11f, 6.70f)
+        cubicTo(9.26f, 6.50f, 9.11f, 6.22f, 8.87f, 6.22f)
+        lineTo(5.13f, 6.22f)
+        cubicTo(4.81f, 6.22f, 4.60f, 5.90f, 4.71f, 5.61f)
+        lineTo(6.75f, 0.41f)
+        cubicTo(6.88f, 0.09f, 6.45f, -0.15f, 6.24f, 0.11f)
         close()
     }
 

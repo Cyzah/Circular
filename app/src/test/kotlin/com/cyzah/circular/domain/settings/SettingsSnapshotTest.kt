@@ -32,6 +32,7 @@ class SettingsSnapshotTest {
         Assert.assertEquals(24, snapshot.size().toLong())
         Assert.assertEquals(26, snapshot.batterySize().toLong())
         Assert.assertEquals(100, snapshot.weight().toLong())
+        Assert.assertEquals(100, snapshot.signalWeight().toLong())
         Assert.assertTrue(snapshot.coloured())
         Assert.assertFalse(snapshot.showPercent())
         Assert.assertFalse(snapshot.showChargeGlyph())
@@ -86,6 +87,23 @@ class SettingsSnapshotTest {
         Assert.assertEquals(29, snapshot.size().toLong())
         Assert.assertEquals(80, snapshot.weight().toLong())
         Assert.assertEquals(50, snapshot.wifiScale().toLong())
+    }
+
+    @Test
+    fun signalWeightDefaultsToTheRingForOldSettingsAndThenVariesIndependently() {
+        val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
+        values[SettingsSchema.WEIGHT_V2] = 145
+        val legacy = SettingsSnapshot.from(MapValues(values))
+        Assert.assertEquals(145, legacy.signalWeight().toLong())
+
+        values[SettingsSchema.SIGNAL_WEIGHT_V2] = 85
+        val independent = SettingsSnapshot.from(MapValues(values))
+        Assert.assertEquals(145, independent.weight().toLong())
+        Assert.assertEquals(85, independent.signalWeight().toLong())
+        Assert.assertFalse(legacy.sameAppearanceAs(independent))
+
+        values[SettingsSchema.SIGNAL_WEIGHT_V2] = 999
+        Assert.assertEquals(180, SettingsSnapshot.from(MapValues(values)).signalWeight().toLong())
     }
 
     @Test

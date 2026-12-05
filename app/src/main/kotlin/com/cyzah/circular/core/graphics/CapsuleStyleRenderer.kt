@@ -169,7 +169,7 @@ class CapsuleStyleRenderer {
         this.metrics.glyphWidth = 0f
         if (showGlyph) {
             owner.textPaint.numberBounds(if (this.metrics.digits.isEmpty()) "88" else this.metrics.digits, this.readoutInk)
-            this.metrics.glyphHeight = this.readoutInk.height().toFloat()
+            this.metrics.glyphHeight = ChargeGlyphLayout.glyphHeight(this.readoutInk.height().toFloat())
             this.metrics.glyphWidth = ChargeGlyphLayout.glyphWidth(this.metrics.glyphHeight)
         }
         owner.textPaint.setTextAlign(Align.LEFT)
@@ -205,9 +205,9 @@ class CapsuleStyleRenderer {
         this.frame.centreX = this.frame.width / 2.0f
         this.frame.centreY = this.frame.height / 2.0f
         this.frame.capInset = (IconPainter.Companion.CAPSULE_STROKE * owner.weight) / 2.0f
-        this.frame.dotRadius = IconPainter.Companion.CAPSULE_DOT_R * owner.weight
+        this.frame.dotRadius = IconPainter.Companion.CAPSULE_DOT_R * owner.signalWeight
         // Fit the single-card SVG below the central readout and inside the 120-unit host.
-        this.frame.singleBarScale = min(max(0.01f, owner.weight) / 1.2f, this.frame.height / 100f)
+        this.frame.singleBarScale = min(max(0.01f, owner.signalWeight) / 1.2f, this.frame.height / 100f)
         val singleBottom = min(
             this.frame.height + this.frame.dotRadius,
             this.frame.height / 2f + 59.5f / max(0.0001f, this.frame.scale)
@@ -302,7 +302,7 @@ class CapsuleStyleRenderer {
         measure(owner, state)
         val width = bodyWidth(owner)
         val scale = scale(owner)
-        val dotRadius: Float = IconPainter.Companion.CAPSULE_DOT_R * owner.weight
+        val dotRadius: Float = IconPainter.Companion.CAPSULE_DOT_R * owner.signalWeight
         val step: Float = ((2.0f * dotRadius)
                 + (if (row == 0) IconPainter.Companion.CAPSULE_DOT_GAP_TOP else IconPainter.Companion.CAPSULE_DOT_GAP_BOT))
         val first: Float = ((width
@@ -332,8 +332,37 @@ class CapsuleStyleRenderer {
         measure(owner, state)
         return CapsuleLayout.dotRadius(
             IconPainter.Companion.CAPSULE_DOT_R,
-            owner.weight,
+            owner.signalWeight,
             scale(owner)
+        )
+    }
+
+    /** Exact 120-unit target viewport for the dual-SIM capsule and its signal ink. */
+    fun dualSignalViewportBounds(owner: IconPainter, state: IconState, out: FloatArray): Boolean {
+        if (!state.dualSim() || out.size < 4) return false
+        measure(owner, state)
+        prepareFrame(owner, state)
+        val scale = this.frame.scale
+        if (!scale.isFinite() || scale <= 0f) return false
+        val originX = CapsuleLayout.originX(
+            this.frame.width, scale, owner.capsuleCentred, IconPainter.Companion.CAPSULE_SHIFT_X
+        )
+        val originY = 60f - this.frame.height * scale / 2f
+        val dotRadius = this.frame.dotRadius * scale
+        return CapsuleGeometry.dualSignalViewportBounds(
+            bodyLeft = originX,
+            bodyTop = originY,
+            bodyRight = originX + this.frame.width * scale,
+            bodyBottom = originY + this.frame.height * scale,
+            strokeInset = IconPainter.Companion.CAPSULE_STROKE * owner.weight * scale / 2f,
+            firstTopX = originX + (this.frame.firstTop + this.frame.topX) * scale,
+            topStep = this.frame.stepTop * scale,
+            topY = originY + this.frame.topY * scale,
+            firstBottomX = originX + (this.frame.firstBottom + this.frame.bottomX) * scale,
+            bottomStep = this.frame.stepBottom * scale,
+            bottomY = originY + (this.frame.height + this.frame.bottomY) * scale,
+            dotRadius = dotRadius,
+            out = out
         )
     }
 
@@ -765,7 +794,7 @@ class CapsuleStyleRenderer {
                 val radius = this.singleBarInk.width() / 2.0f
                 if (cross && SignalCrossPolicy.coversBar(
                         this.singleBarInk.centerX(), this.singleBarInk.top + radius, this.singleBarInk.bottom - radius,
-                        crossX, crossY, radius, owner.weight
+                        crossX, crossY, radius, owner.signalWeight
                     )
                 ) continue
                 owner.fill(tint, if (bars > bar) 255 else 48)

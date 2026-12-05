@@ -33,7 +33,7 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
         val availableStyleLabels = availableStyles.map {
             if (state.dualSimAvailable) dualStyleLabels[it.ordinal] else singleStyleLabels[it.ordinal]
         }
-        Section(if (state.dualSimAvailable) "信号样式" else "单卡样式") {
+        Section(if (state.dualSimAvailable) "双卡样式" else "单卡样式") {
             ChoicePreference(
                 title = "排列方式",
                 options = availableStyleLabels,

@@ -25,7 +25,8 @@ internal fun IconScaleScreen(state: SettingsState) {
     val style = remember(state.revision) { state.style() }
     Section("图标比例") {
         IntSlider("整体尺寸", DisplayPolicy.size(state.int("size", 24)), SizePolicy.minimum(style), SizePolicy.maximum(style), suffix = " dp", onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("size", it) }) { state.setIntContinuously("size", it) }
-        IntSlider("圆环与信号点粗细", ConfigProvider.ringWeight(state.prefs), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("weight_v2", it) }) { state.setIntContinuously("weight_v2", it) }
+        IntSlider("电量环粗细", ConfigProvider.ringWeight(state.prefs), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("weight_v2", it) }) { state.setIntContinuously("weight_v2", it) }
+        IntSlider("信号点粗细", ConfigProvider.signalWeight(state.prefs), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("signal_weight_v2", it) }) { state.setIntContinuously("signal_weight_v2", it) }
         IntSlider("Wi-Fi 大小", DisplayPolicy.centrePercent(state.int("wifi_scale", 100)), 50, DisplayPolicy.MAX_CENTRE_PERCENT, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("wifi_scale", it) }) { state.setIntContinuously("wifi_scale", it) }
         IntSlider("Wi-Fi 粗细", ConfigProvider.networkWeight(state.prefs, "wifi_weight"), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("wifi_weight", it) }) { state.setIntContinuously("wifi_weight", it) }
         IntSlider("网络制式文字大小", ConfigProvider.technologyScale(state.prefs), 50, DisplayPolicy.MAX_CENTRE_PERCENT, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("technology_scale_v2", it) }) { state.setIntContinuously("technology_scale_v2", it) }

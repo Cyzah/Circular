@@ -51,6 +51,13 @@ class AppearanceSettings private constructor(
             controlCenterProfile.weight
     }
 
+    fun signalWeight(): Int {
+        return if (controlCenterProfile == null)
+            snapshot.signalWeight()
+        else
+            controlCenterProfile.signalWeight
+    }
+
     fun wifiWeight(): Int {
         return if (controlCenterProfile == null)
             snapshot.wifiWeight()

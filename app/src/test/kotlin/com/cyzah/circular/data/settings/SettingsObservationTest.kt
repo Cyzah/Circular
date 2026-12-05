@@ -23,6 +23,23 @@ class SettingsObservationTest {
     }
 
     @Test
+    fun signalWeightChangePublishesAnAppearanceRevisionWithoutChangingRingWeight() {
+        val fixture = Fixture()
+        fixture.source.store.values.put("weight_v2", 135)
+        fixture.source.store.values.put("signal_weight_v2", 100)
+        fixture.source.signal("weight_v2")
+        fixture.drain()
+
+        fixture.source.store.values.put("signal_weight_v2", 165)
+        fixture.source.signal("signal_weight_v2")
+        fixture.drain()
+
+        Assert.assertEquals(2, fixture.appearances.toLong())
+        Assert.assertEquals(135, fixture.observer.snapshot()!!.weight().toLong())
+        Assert.assertEquals(165, fixture.observer.snapshot()!!.signalWeight().toLong())
+    }
+
+    @Test
     fun knownUnrelatedWritesDoNotBuildAppearanceSnapshots() {
         val fixture = Fixture()
         val reads = fixture.source.iconReads
@@ -101,7 +118,7 @@ class SettingsObservationTest {
 
         init {
             if (complete) {
-                for (key in arrayOf<String>("weight_v2", "wifi_weight", "technology_weight_v2", "percent_weight_v2")) {
+                for (key in arrayOf<String>("weight_v2", "signal_weight_v2", "wifi_weight", "technology_weight_v2", "percent_weight_v2")) {
                     source.store.values.put(key, 100)
                 }
             }
