@@ -66,6 +66,76 @@ class NativeClosingMotionTest {
     }
 
     @Test
+    fun openingCaptureAndProgressRunFromTheCollapsedEndpointToTheExpandedEndpoint() {
+        assertTrue(
+            NativeClosingMotion.shouldCaptureOpeningStart(
+                ready = false, capturePending = false, routeEligible = true,
+                previous = 0f, current = 0.01f
+            )
+        )
+        assertFalse(
+            NativeClosingMotion.shouldCaptureOpeningStart(
+                ready = true, capturePending = false, routeEligible = true,
+                previous = 0f, current = 0.01f
+            )
+        )
+        assertFalse(
+            NativeClosingMotion.shouldCaptureOpeningStart(
+                ready = false, capturePending = true, routeEligible = true,
+                previous = 0f, current = 0.01f
+            )
+        )
+        assertFalse(
+            NativeClosingMotion.shouldCaptureOpeningStart(
+                ready = false, capturePending = false, routeEligible = false,
+                previous = 0f, current = 0.01f
+            )
+        )
+        assertEquals(0f, NativeClosingMotion.openingProgress(0f, 0f), 0f)
+        assertEquals(0.5f, NativeClosingMotion.openingProgress(0f, 0.5f), EPSILON)
+        assertEquals(1f, NativeClosingMotion.openingProgress(0f, 1f), 0f)
+        assertEquals(0.25f, NativeClosingMotion.openingProgress(0f, 0.25f), EPSILON)
+    }
+
+    @Test
+    fun openingCandidateSurvivesUntilTheNativeRouteBecomesReady() {
+        val firstCandidate = NativeClosingMotion.openingCandidate(0f, 0.01f, Float.NaN)
+        assertEquals(0f, firstCandidate, EPSILON)
+        assertFalse(
+            NativeClosingMotion.shouldCaptureOpeningStart(
+                ready = false, capturePending = false, routeEligible = false,
+                previous = firstCandidate, current = 0.01f
+            )
+        )
+
+        val retainedCandidate = NativeClosingMotion.openingCandidate(0.01f, 0.2f, firstCandidate)
+        assertEquals(firstCandidate, retainedCandidate, EPSILON)
+        assertTrue(
+            NativeClosingMotion.shouldCaptureOpeningStart(
+                ready = false, capturePending = false, routeEligible = true,
+                previous = retainedCandidate, current = 0.2f
+            )
+        )
+        assertFalse(NativeClosingMotion.openingCandidate(0.2f, 0.1f, retainedCandidate).isFinite())
+    }
+
+    @Test
+    fun recapturePreservesOpeningDirectionAndOriginalAnchorAfterLayoutChanges() {
+        val opening = NativeClosingMotion.recaptureAnchor(
+            opening = true, startControl = 0f, currentControl = 0.4f
+        )
+        assertEquals(NativeClosingMotion.CaptureAnchor(true, 0f), opening)
+        assertEquals(0.4f, 1f - NativeClosingMotion.openingProgress(checkNotNull(opening).startControl, 0.6f), EPSILON)
+
+        val closing = NativeClosingMotion.recaptureAnchor(
+            opening = false, startControl = 0.8f, currentControl = 0.4f
+        )
+        assertEquals(NativeClosingMotion.CaptureAnchor(false, 0.4f), closing)
+        assertEquals(0.5f, NativeClosingMotion.progress(checkNotNull(closing).startControl, 0.2f), EPSILON)
+        assertTrue(NativeClosingMotion.recaptureAnchor(true, 0f, 0f) == null)
+    }
+
+    @Test
     fun progressIsClampedAndReversesWithTheCurrentControl() {
         assertEquals(0f, NativeClosingMotion.progress(startControl = 0.5f, current = 1f), 0f)
         assertEquals(1f, NativeClosingMotion.progress(startControl = 0.5f, current = -1f), 0f)

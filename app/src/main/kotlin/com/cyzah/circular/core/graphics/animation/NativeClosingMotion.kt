@@ -30,6 +30,18 @@ object NativeClosingMotion {
         }
     }
 
+    data class CaptureAnchor(val opening: Boolean, val startControl: Float)
+
+    /** Re-capture geometry without changing the gesture direction or its original anchor. */
+    @JvmStatic
+    fun recaptureAnchor(opening: Boolean, startControl: Float, currentControl: Float): CaptureAnchor? {
+        if (!startControl.isFinite() || !currentControl.isFinite()) return null
+        val start = Motion.clamp(if (opening) startControl else currentControl)
+        val current = Motion.clamp(currentControl)
+        if (current <= CLOSING_THRESHOLD) return null
+        return CaptureAnchor(opening, start)
+    }
+
     @JvmStatic
     fun eligible(replacement: Boolean, keepMerged: Boolean): Boolean = !replacement && !keepMerged
 
@@ -47,6 +59,38 @@ object NativeClosingMotion {
         candidate: Float,
         current: Float
     ): Boolean = !ready && !capturePending && routeEligible && closing(candidate, current)
+
+    @JvmStatic
+    fun shouldCaptureOpeningStart(
+        ready: Boolean,
+        capturePending: Boolean,
+        routeEligible: Boolean,
+        previous: Float,
+        current: Float
+    ): Boolean {
+        if (ready || capturePending || !routeEligible || !previous.isFinite() || !current.isFinite()) return false
+        val start = Motion.clamp(previous)
+        val now = Motion.clamp(current)
+        return start <= OPENING_START_MAX && now > start + CLOSING_THRESHOLD
+    }
+
+    /** Remember an opening gesture's collapsed anchor while host dependencies become ready. */
+    @JvmStatic
+    fun openingCandidate(previous: Float, current: Float, existing: Float): Float {
+        if (!previous.isFinite() || !current.isFinite()
+            || Motion.clamp(current) <= Motion.clamp(previous) + CLOSING_THRESHOLD
+        ) return Float.NaN
+        val candidate = if (existing.isFinite()) Motion.clamp(existing) else Motion.clamp(previous)
+        return if (candidate <= OPENING_START_MAX) candidate else Float.NaN
+    }
+
+    @JvmStatic
+    fun openingProgress(startControl: Float, current: Float): Float {
+        if (!startControl.isFinite() || !current.isFinite()) return 0f
+        val start = Motion.clamp(startControl)
+        if (start >= 1f) return 0f
+        return Motion.clamp((Motion.clamp(current) - start) / (1f - start))
+    }
 
     @JvmStatic
     fun closing(previous: Float, current: Float): Boolean {
@@ -96,8 +140,22 @@ object NativeClosingMotion {
         progress: Float
     ): Bounds = frame(Element(sourceBounds), Element(mergedIconBounds), progress).bounds
 
+    /** Cellular bars use a staged motion curve, so their clip must cover the whole source-to-target path. */
+    @JvmStatic
+    fun signalComponentViewport(
+        sourceBounds: Bounds,
+        mergedIconBounds: Bounds
+    ): Bounds = Bounds(
+        left = minOf(sourceBounds.left, mergedIconBounds.left),
+        top = minOf(sourceBounds.top, mergedIconBounds.top),
+        right = maxOf(sourceBounds.right, mergedIconBounds.right),
+        bottom = maxOf(sourceBounds.bottom, mergedIconBounds.bottom)
+    )
+
     private fun mix(from: Float, to: Float, fraction: Float): Float {
         val t = fraction.toDouble()
         return (from.toDouble() + (to.toDouble() - from.toDouble()) * t).toFloat()
     }
+
+    private const val OPENING_START_MAX = 0.02f
 }

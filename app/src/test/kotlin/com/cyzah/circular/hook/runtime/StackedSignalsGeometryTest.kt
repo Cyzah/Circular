@@ -1,6 +1,7 @@
 package com.cyzah.circular.hook.runtime
 
 import com.cyzah.circular.core.graphics.StackedSignals
+import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.hook.runtime.StackedSignalsGeometryTest
 import com.cyzah.circular.ui.preview.PreviewRowGeometry
 import org.junit.Assert
@@ -85,6 +86,128 @@ class StackedSignalsGeometryTest {
             )
         )
         Assert.assertArrayEquals(forward, reverse, EPSILON)
+    }
+
+    @Test
+    fun nativeSignalTransitionKeepsEachNonMergedEndpointDotVisible() {
+        val target = StackedSignals.Target()
+        target.preserveRetainedDots = false
+        target.rowAnchorX[0] = 35f
+        target.rowAnchorY[0] = 30f
+        for (slot in 0..3) {
+            target.x[slot] = 20f + slot * 10f
+            target.y[slot] = 30f
+            target.radius[slot] = 4f
+            target.width[slot] = 8f
+            target.height[slot] = 8f
+            target.alpha[slot] = 1f
+            target.mergeFade[slot] = slot == 3
+        }
+        val frames = Array(3) { FloatArray(5) }
+
+        for (slot in 0..2) {
+            Assert.assertTrue(
+                StackedSignals.nativeElementFrame(
+                    sourceLeft = 0f, sourceTop = 0f, sourceRight = 64.6f, sourceBottom = 42.03f,
+                    barIndex = slot, row = 0, progress = 0.75f,
+                    sourceFillAlpha = 1f, nativeAlpha = 1f,
+                    target = target, out = frames[slot]
+                )
+            )
+            Assert.assertTrue("Unmerged signal slot $slot keeps visible area before endpoint spread", frames[slot][2] > 0f && frames[slot][3] > 0f)
+            Assert.assertTrue("Unmerged signal slot $slot remains visible", frames[slot][4] > 0f)
+        }
+
+        Assert.assertTrue("Later signal bars follow the row-anchor compression stage", kotlin.math.abs(frames[2][0] - frames[1][0]) < 1f)
+
+        val endpoint = FloatArray(5)
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 0f, sourceTop = 0f, sourceRight = 64.6f, sourceBottom = 42.03f,
+                barIndex = 0, row = 0, progress = 1f,
+                sourceFillAlpha = 1f, nativeAlpha = 1f,
+                target = target, out = endpoint
+            )
+        )
+        Assert.assertEquals(8f, endpoint[2], EPSILON)
+        Assert.assertEquals(8f, endpoint[3], EPSILON)
+    }
+
+    @Test
+    fun retainedCapsuleSignalDotsKeepTheirIndependentTrajectories() {
+        val target = StackedSignals.Target()
+        target.preserveRetainedDots = true
+        target.rowAnchorX[0] = 35f
+        target.rowAnchorY[0] = 30f
+        for (slot in 0..2) {
+            target.x[slot] = 20f + slot * 10f
+            target.y[slot] = 30f
+            target.width[slot] = 8f
+            target.height[slot] = 8f
+            target.alpha[slot] = 1f
+        }
+        val frames = Array(3) { FloatArray(5) }
+
+        for (slot in 0..2) {
+            Assert.assertTrue(
+                StackedSignals.nativeElementFrame(
+                    sourceLeft = 0f, sourceTop = 0f, sourceRight = 64.6f, sourceBottom = 42.03f,
+                    barIndex = slot, row = 0, progress = 0.75f,
+                    sourceFillAlpha = 1f, nativeAlpha = 1f,
+                    target = target, out = frames[slot]
+                )
+            )
+            Assert.assertTrue("Capsule signal slot $slot stays visible", frames[slot][2] > 0f && frames[slot][3] > 0f)
+        }
+
+        Assert.assertTrue("Capsule dots retain separate trajectories", frames[1][0] - frames[0][0] > 2f)
+        Assert.assertTrue("Capsule dots retain separate trajectories", frames[2][0] - frames[1][0] > 2f)
+    }
+
+    @Test
+    fun everyNativeSignalBarRemainsInsideItsTransitionViewportAtEveryProgress() {
+        val source = NativeClosingMotion.Bounds(179f, 70f, 228.75f, 110f)
+        val targetViewport = NativeClosingMotion.Bounds(378f, 100f, 469f, 200f)
+        val target = StackedSignals.Target()
+        target.preserveRetainedDots = false
+        target.rowAnchorX[0] = 435f
+        target.rowAnchorY[0] = 150f
+        for (slot in 0..3) {
+            target.x[slot] = 410f + slot * 8f
+            target.y[slot] = 150f
+            target.width[slot] = 8f
+            target.height[slot] = 8f
+            target.alpha[slot] = 1f
+            target.mergeFade[slot] = false
+        }
+        val frame = FloatArray(5)
+
+        for (step in 0..20) {
+            val progress = step / 20f
+            val clip = NativeClosingMotion.signalComponentViewport(source, targetViewport)
+            for (slot in 0..3) {
+                Assert.assertTrue(
+                    "Signal bar $slot should render at progress $progress",
+                    StackedSignals.nativeElementFrame(
+                        sourceLeft = source.left, sourceTop = source.top,
+                        sourceRight = source.right, sourceBottom = source.bottom,
+                        barIndex = slot, row = 0, progress = progress,
+                        sourceFillAlpha = 1f, nativeAlpha = 1f,
+                        target = target, out = frame
+                    )
+                )
+                val halfWidth = frame[2] / 2f
+                val halfHeight = frame[3] / 2f
+                Assert.assertTrue(
+                    "Clip at progress $progress must contain visible bar $slot: " +
+                            "${frame[0] - halfWidth}..${frame[0] + halfWidth}",
+                    frame[0] - halfWidth >= clip.left - EPSILON
+                            && frame[0] + halfWidth <= clip.right + EPSILON
+                            && frame[1] - halfHeight >= clip.top - EPSILON
+                            && frame[1] + halfHeight <= clip.bottom + EPSILON
+                )
+            }
+        }
     }
 
     @Test

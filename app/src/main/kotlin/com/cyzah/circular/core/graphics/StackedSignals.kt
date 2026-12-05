@@ -416,18 +416,24 @@ class StackedSignals {
             val trim = SignalMotionPolicy.trimProgress(expansion)
             val move = SignalMotionPolicy.moveProgress(expansion)
             val spread = SignalMotionPolicy.barProgress(expansion)
-            val rowTravel = SignalMotionPolicy.rowProgress(expansion)
-            val x = SignalMotionPolicy.coordinate(
-                sourceX, sourceLeft + sourceBoundsWidth / 2f, target.rowAnchorX[row], target.x[element],
-                trim, move, spread
-            )
-            val y = SignalMotionPolicy.coordinate(
-                sourceY, sourceTop + sourceBoundsHeight / 2f, target.rowAnchorY[row], target.y[element],
-                trim, move, spread
-            )
-            val localScale = SignalMotionPolicy.dotScale(barIndex, trim, rowTravel)
-            val width = max(0f, sourceBarWidth + (targetWidth - sourceBarWidth) * trim) * localScale
-            val height = max(0f, sourceBarHeight + (targetHeight - sourceBarHeight) * trim) * localScale
+            val retainedDot = target.preserveRetainedDots && !target.mergeFade[element]
+            val localTrim = if (retainedDot) trim else SignalMotionPolicy.dotTrim(barIndex, trim)
+            val x = if (retainedDot)
+                Motion.mix(sourceX, target.x[element], move)
+            else
+                SignalMotionPolicy.coordinate(
+                    sourceX, sourceLeft + sourceBoundsWidth / 2f, target.rowAnchorX[row], target.x[element],
+                    localTrim, move, spread
+                )
+            val y = if (retainedDot)
+                Motion.mix(sourceY, target.y[element], move)
+            else
+                SignalMotionPolicy.coordinate(
+                    sourceY, sourceTop + sourceBoundsHeight / 2f, target.rowAnchorY[row], target.y[element],
+                    localTrim, move, spread
+                )
+            val width = max(0f, sourceBarWidth + (targetWidth - sourceBarWidth) * trim)
+            val height = max(0f, sourceBarHeight + (targetHeight - sourceBarHeight) * trim)
             val sourceAlpha = Motion.clamp(sourceFillAlpha) * Motion.clamp(nativeAlpha)
             val destinationAlpha = Motion.clamp(target.alpha[element]) * Motion.clamp(nativeAlpha)
             val alpha = SignalMotionPolicy.elementAlpha(

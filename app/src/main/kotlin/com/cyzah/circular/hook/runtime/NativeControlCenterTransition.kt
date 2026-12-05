@@ -12,13 +12,19 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import com.cyzah.circular.core.graphics.IconPainter
+import com.cyzah.circular.core.graphics.BatteryShapeRenderer
 import com.cyzah.circular.core.graphics.NativeIconComponentGeometry
 import com.cyzah.circular.core.graphics.PainterConfigurator
 import com.cyzah.circular.core.graphics.StackedOverlayRenderer
 import com.cyzah.circular.core.graphics.StackedSignals
+import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
+import com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion
+import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
+import com.cyzah.circular.core.graphics.geometry.NativeIconPixelBounds
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.core.network.SingleSubscriptionSignalState
+import java.lang.reflect.Method
 import java.util.HashMap
 import java.util.WeakHashMap
 import kotlin.math.max
@@ -47,12 +53,15 @@ class NativeControlCenterTransition {
         val drawableStateHash: Int = 0,
         var nativeAlpha: Float = 1f,
         val subscriptionId: Int = -1,
+        val localInkBounds: RectF? = null,
         var viewportTarget: NativeClosingMotion.Bounds? = null,
         var target: NativeClosingMotion.Bounds? = null
     )
 
     private val mobileState = IconState()
     private val componentPainter = IconPainter()
+    private val batteryShapeRenderer = BatteryShapeRenderer()
+    private val batteryShapeGeometry = BatteryShapeGeometry()
     private val singleSignalPainter = IconPainter()
     private val signalTargetRenderer = StackedOverlayRenderer()
     private val signalTarget = StackedSignals.Target()
@@ -70,6 +79,7 @@ class NativeControlCenterTransition {
     private val imageRect = RectF()
     private val mappedRect = RectF()
     private val pointBuffer = FloatArray(2)
+    private val capsuleViewport = FloatArray(4)
     private var frameBitmap: Bitmap? = null
     private var frameCanvas: Canvas? = null
     private var owner: IconSession? = null
@@ -79,6 +89,8 @@ class NativeControlCenterTransition {
     private var coloured = false
     private var ready = false
     private var capturePending = false
+    private var openingTransition = false
+    private var openingCandidateControl = Float.NaN
     private var captureStartControl = 0f
     private var closingCandidateControl = Float.NaN
     private var progress = 0f
@@ -101,6 +113,7 @@ class NativeControlCenterTransition {
     private var drawCalls = 0
     private var drawnFrames = 0
     private var lastPrepareFailure = "none"
+    private var batteryInkSampleFailure = "not-sampled"
     private var lastPrepareResult = false
     private var lastDrawResult = false
 
@@ -119,19 +132,42 @@ class NativeControlCenterTransition {
             return
         }
         if (current < previous) {
-            if (!closingCandidateControl.isFinite()) closingCandidateControl = previous
-            if (NativeClosingMotion.shouldCaptureStart(
-                    ready, capturePending, route(session), closingCandidateControl, current
-                )
-            ) {
-                captureStartControl = current.coerceIn(0f, 1f)
-                capturePending = captureStartControl > 0f
-                closingCandidateControl = Float.NaN
-                if (capturePending) diagnose(session, "closing-start")
+            openingCandidateControl = Float.NaN
+            if (!ready && !capturePending) {
+                if (!closingCandidateControl.isFinite()) closingCandidateControl = previous
+                if (NativeClosingMotion.shouldCaptureStart(
+                        ready, capturePending, route(session), closingCandidateControl, current
+                    )
+                ) {
+                    openingTransition = false
+                    captureStartControl = current.coerceIn(0f, 1f)
+                    capturePending = captureStartControl > 0f
+                    closingCandidateControl = Float.NaN
+                    if (capturePending) diagnose(session, "closing-start")
+                }
             }
         } else if (current > previous) {
             closingCandidateControl = Float.NaN
-            if ((ready || capturePending) && current >= captureStartControl) clearFrame()
+            if (!ready && !capturePending) {
+                openingCandidateControl = NativeClosingMotion.openingCandidate(
+                    previous, current, openingCandidateControl
+                )
+                if (NativeClosingMotion.shouldCaptureOpeningStart(
+                        ready, capturePending, route(session), openingCandidateControl, current
+                    )
+                ) {
+                    openingTransition = true
+                    captureStartControl = openingCandidateControl
+                    capturePending = true
+                    openingCandidateControl = Float.NaN
+                    diagnose(session, "opening-start")
+                }
+            } else if ((ready || capturePending)
+                && ((!openingTransition && current >= captureStartControl)
+                        || (openingTransition && current >= 1f))
+            ) {
+                clearFrame()
+            }
         }
     }
 
@@ -139,20 +175,29 @@ class NativeControlCenterTransition {
         prepareCalls++
         lastPrepareResult = false
         if (!route(session)) {
+            val control = session.module.control
+            if (openingCandidateControl.isFinite() && control.isFinite()
+                && control > openingCandidateControl && control < 1f
+            ) return false
+            if (openingTransition && session.module.control.isFinite()
+                && session.module.control > captureStartControl && session.module.control < 1f
+            ) return unavailable("opening-route-temporarily-unavailable", session)
             clearFrame()
             return false
         }
         if (!ready && !capturePending) return false
         val finalTarget = resolveFinalSession(session) ?: run {
             diagnose(session, "final-target-unavailable")
-            clearFrame()
-            return false
+            return unavailable("final-target-unavailable", session)
         }
         if (ready && (finalSession !== finalTarget || !sameCapture(session, finalTarget))) {
+            val recapture = NativeClosingMotion.recaptureAnchor(
+                openingTransition, captureStartControl, session.module.control
+            )
             clearFrame()
-            val control = session.module.control
-            if (!control.isFinite() || control <= 0.0001f) return false
-            captureStartControl = control
+            if (recapture == null) return false
+            openingTransition = recapture.opening
+            captureStartControl = recapture.startControl
             capturePending = true
         }
         val transitionPending = capturePending || ready
@@ -160,7 +205,7 @@ class NativeControlCenterTransition {
             if (ready) prepareCurrentFrame(session, finalTarget)
             else prepareFrame(session, finalTarget)
         } catch (_: Throwable) {
-            unavailable()
+            unavailable(session = session)
         }
         lastPrepareResult = prepared
         if (prepared) preparedFrames++
@@ -173,7 +218,10 @@ class NativeControlCenterTransition {
         val control = session.module.control
         if (!control.isFinite()) return unavailable("invalid-control")
         lastFrameControl = control
-        progress = NativeClosingMotion.progress(captureStartControl, control)
+        progress = if (openingTransition)
+            1f - NativeClosingMotion.openingProgress(captureStartControl, control)
+        else
+            NativeClosingMotion.progress(captureStartControl, control)
         for (source in sources) {
             if (!updateNativeSource(source, session)) return unavailable("source-refresh-${source.kind}")
         }
@@ -196,8 +244,11 @@ class NativeControlCenterTransition {
         nativeSlots.clear()
         configurePainters(session, finalTarget.battery)
 
-        val hostRoot = session.host.rootView
-        val batteryBounds = viewBoundsInHost(session.battery, session.host, hostRoot) ?: return unavailable()
+        val batteryInkBounds = nativeBatteryInkBounds(session, session.battery)
+            ?: return unavailable("battery-ink-bounds-$batteryInkSampleFailure")
+        mapFromView(session.battery, session.host, batteryInkBounds, mappedRect)
+            ?: return unavailable("battery-ink-map")
+        val batteryBounds = bounds(mappedRect) ?: return unavailable("battery-ink-bounds-invalid")
 
         val dual = session.module.state.dualSim()
         val subscriptions = subscriptions(session)
@@ -237,8 +288,9 @@ class NativeControlCenterTransition {
         if (!batteryAlpha.isFinite() || batteryAlpha <= 0f) return unavailable("battery-alpha")
         sources.add(
             0, Source(
-                session.battery, Kind.BATTERY, bounds(batteryBounds) ?: return unavailable(),
-                nativeAlpha = batteryAlpha
+                session.battery, Kind.BATTERY, batteryBounds,
+                nativeAlpha = batteryAlpha,
+                localInkBounds = RectF(batteryInkBounds)
             )
         )
         sourceViews.add(session.battery)
@@ -301,7 +353,8 @@ class NativeControlCenterTransition {
 
     private fun updateNativeSource(source: Source, session: IconSession): Boolean {
         if (source.kind == Kind.BATTERY) {
-            val sourceBounds = viewBoundsInHost(source.view, session.host, session.host.rootView) ?: return false
+            val localInkBounds = source.localInkBounds ?: return false
+            val sourceBounds = mapFromView(source.view, session.host, localInkBounds, mappedRect) ?: return false
             val alpha = sourceAlpha(source.view, session.host)
             if (!alpha.isFinite() || alpha <= 0f) return false
             source.bounds = bounds(sourceBounds) ?: return false
@@ -424,7 +477,7 @@ class NativeControlCenterTransition {
     private fun settingsSignature(session: IconSession): Int {
         val settings = session.module.sessionSettings()
         return listOf(
-            settings.mode(), settings.size(), settings.batterySize(), settings.weight(),
+            settings.mode(), settings.size(), settings.batterySize(), settings.weight(), settings.signalWeight(),
             settings.wifiWeight(), settings.technologyWeight(), settings.wifiScale(),
             settings.technologyScale(), settings.percentScale(), settings.percentWeight(),
             settings.dualStyle(), settings.swapContents(), settings.groupedDots(),
@@ -453,14 +506,29 @@ class NativeControlCenterTransition {
             unit,
             session.module.currentDuoWifiProgress(),
             targetBattery.layoutDirection == View.LAYOUT_DIRECTION_RTL,
-            settings.weight(),
+            settings.signalWeight(),
             settings.appearance().dualStyle(),
             settings.batteryNumberPlacement()
         )
         if (!mapNativeSignalTarget(targetBattery, session.host)) return targetUnavailable("signal-target-map")
+        var targetViewport = targetIcon
+        if (capturedDualSim && componentPainter.capsuleDual) {
+            if (!componentPainter.capsuleDualTransitionViewport(session.module.state, capsuleViewport)) {
+                return targetUnavailable("capsule-viewport")
+            }
+            imageRect.set(capsuleViewport[0], capsuleViewport[1], capsuleViewport[2], capsuleViewport[3])
+            if (!NativeIconComponentGeometry.mapToViewBounds(imageRect, unit, insetLeft, insetTop, imageRect)) {
+                return targetUnavailable("capsule-view-viewport")
+            }
+            mapFromView(targetBattery, session.host, imageRect, mappedRect)
+                ?: return targetUnavailable("capsule-viewport-map")
+            val viewportRect = RectF(targetIcon.left, targetIcon.top, targetIcon.right, targetIcon.bottom)
+            viewportRect.union(mappedRect)
+            targetViewport = bounds(viewportRect) ?: return targetUnavailable("capsule-viewport-invalid")
+        }
         val sourceSignals = sources.filter { it.kind == Kind.MOBILE }
         for (source in sources) {
-            source.viewportTarget = targetIcon
+            source.viewportTarget = targetViewport
             when (source.kind) {
                 Kind.BATTERY -> source.target = targetIcon
                 Kind.WIFI -> {
@@ -594,12 +662,18 @@ class NativeControlCenterTransition {
             )
             val rect = rect(frame.bounds)
             val sourceFrameAlpha = frame.alpha
-            val clip = rect(NativeClosingMotion.componentViewport(source.bounds, viewportTarget, p))
+            val clipBounds = if (source.kind == Kind.MOBILE)
+                NativeClosingMotion.signalComponentViewport(source.bounds, viewportTarget)
+            else
+                NativeClosingMotion.componentViewport(source.bounds, viewportTarget, p)
+            val clip = rect(clipBounds)
             val save = canvas.save()
             try {
                 canvas.clipRect(clip)
                 when (source.kind) {
-                    Kind.BATTERY -> drawPartInBounds(canvas, rect, session.module.state, 0, sourceFrameAlpha)
+                    Kind.BATTERY -> if (!drawBatteryShapeInBounds(canvas, source, session, sourceFrameAlpha)) {
+                        throw IllegalStateException("Native battery shape geometry is unavailable")
+                    }
                     Kind.WIFI -> drawWifiInBounds(canvas, rect, session.module.state, sourceFrameAlpha)
                     Kind.MOBILE -> {
                         val row = capturedSubscriptions.indexOf(source.subscriptionId)
@@ -616,7 +690,7 @@ class NativeControlCenterTransition {
                             mobileState.mobileKnown && mobileState.simPresent && mobileState.inService && !mobileState.airplane,
                             mobileState.showMobileCross(),
                             source.nativeAlpha,
-                            singleSignalPainter.weight,
+                            singleSignalPainter.signalWeight,
                             tint,
                             signalTarget
                         )
@@ -628,22 +702,48 @@ class NativeControlCenterTransition {
         }
     }
 
-    private fun drawPartInBounds(canvas: Canvas, target: RectF, state: IconState, part: Int, alpha: Float) {
-        val side = min(target.width(), target.height())
-        if (side <= 0f || alpha <= 0f) return
-        val save = canvas.save()
-        try {
-            canvas.translate(target.centerX(), target.centerY())
-            canvas.scale(side / 120f, side / 120f)
-            componentPainter.drawPartMasked(
-                canvas, -60f, -60f, 120f, state, tint, coloured,
-                (1 shl part) or IconPainter.Companion.MASK_HIDE_SIGNALS
-                        or IconPainter.Companion.MASK_HIDE_CENTRE
-                        or IconPainter.Companion.MASK_HIDE_TECHNOLOGY
-                        or IconPainter.Companion.MASK_HIDE_WIFI,
-                alpha
+    private fun drawBatteryShapeInBounds(
+        canvas: Canvas,
+        source: Source,
+        session: IconSession,
+        alpha: Float
+    ): Boolean {
+        if (alpha <= 0f) return true
+        val target = source.target ?: return false
+        val pointDiameter = min(target.right - target.left, target.bottom - target.top) *
+                (7.5f * componentPainter.weight / 120f)
+        if (!NativeBatteryShapeMotion.update(
+                batteryShapeGeometry, source.bounds, target, progress, pointDiameter, pointDiameter
             )
-        } finally { canvas.restoreToCount(save) }
+        ) return false
+
+        val state = session.module.state
+        val settings = session.module.sessionSettings()
+        val batteryTint = BatteryTransferPolicy.traceTint(
+            state.battery,
+            state.charging,
+            state.powerSave,
+            state.performanceMode,
+            settings.coloured(),
+            tint,
+            settings.lowBatteryThreshold(),
+            settings.chargeColor(),
+            settings.lowColor(),
+            settings.saverColor(),
+            settings.performanceColor()
+        )
+        batteryShapeRenderer.draw(
+            canvas,
+            componentPainter,
+            state,
+            batteryShapeGeometry,
+            settings.batteryNumberPlacement(),
+            state.battery,
+            batteryTint,
+            tint,
+            alpha
+        )
+        return true
     }
 
     private fun drawWifiInBounds(canvas: Canvas, target: RectF, state: IconState, alpha: Float) {
@@ -801,6 +901,116 @@ class NativeControlCenterTransition {
         return if (rect.isFinitePositive()) rect else null
     }
 
+    private fun nativeBatteryInkBounds(session: IconSession, battery: View): RectF? {
+        val combined = RectF()
+        val host = battery as? ViewGroup
+        if (!collectNativeContentBounds(session, battery, host, combined, 0)) {
+            batteryInkSampleFailure = "empty-native-content-${nativeBatteryHierarchy(battery)}"
+            return null
+        }
+        batteryInkSampleFailure = "none"
+        return combined
+    }
+
+    private fun collectNativeContentBounds(
+        session: IconSession,
+        view: View,
+        host: ViewGroup?,
+        out: RectF,
+        depth: Int
+    ): Boolean {
+        if (depth > 16 || view.visibility != View.VISIBLE || !view.alpha.isFinite() || view.alpha <= 0f) {
+            return false
+        }
+        var found = false
+        val localInk = nativeContentInkBounds(session, view)
+        if (localInk != null) {
+            val inHost = if (host == null || view === host) localInk
+                else mapFromView(view, host, localInk, mappedRect)
+            if (inHost != null) {
+                if (out.isEmpty) out.set(inHost) else out.union(inHost)
+                found = true
+            }
+        }
+        if (view is ViewGroup) for (index in 0 until view.childCount) {
+            if (collectNativeContentBounds(session, view.getChildAt(index), host, out, depth + 1)) {
+                found = true
+            }
+        }
+        return found
+    }
+
+    private fun nativeBatteryHierarchy(root: View): String {
+        val nodes = ArrayList<String>(8)
+        fun visit(view: View, depth: Int) {
+            if (nodes.size >= 8 || depth > 4) return
+            nodes.add("${view.javaClass.simpleName}:${view.width}x${view.height}:${view.visibility}")
+            if (view is ViewGroup) for (index in 0 until view.childCount) {
+                visit(view.getChildAt(index), depth + 1)
+            }
+        }
+        visit(root, 0)
+        return nodes.joinToString(",")
+    }
+
+    private fun nativeContentInkBounds(session: IconSession, view: View): RectF? {
+        val width = view.width
+        val height = view.height
+        batteryInkSampleFailure = "unknown"
+        if (width <= 0 || height <= 0 || max(width, height) > 512) {
+            batteryInkSampleFailure = "invalid-view-size-${width}x$height"
+            return null
+        }
+        val nativeOnDraw = nativeBatteryOnDraw(view.javaClass) ?: run {
+            batteryInkSampleFailure = "no-native-onDraw-${view.javaClass.simpleName}"
+            return null
+        }
+        val bitmap = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
+        catch (error: Throwable) {
+            batteryInkSampleFailure = "bitmap-${error.javaClass.simpleName}"
+            return null
+        }
+        val previousBypass = session.module.bypass
+        val pixelBounds = FloatArray(4)
+        try {
+            session.module.bypass = true
+            // View.draw() includes debug-layout decoration; sample each native image child directly.
+            nativeOnDraw.invoke(view, Canvas(bitmap))
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            if (!NativeIconPixelBounds.findAlphaBounds(width, height, pixels, 8, pixelBounds)) {
+                batteryInkSampleFailure = "empty-onDraw-${nativeOnDraw.declaringClass.simpleName}"
+                return null
+            }
+            batteryInkSampleFailure = "none"
+            return RectF(pixelBounds[0], pixelBounds[1], pixelBounds[2], pixelBounds[3])
+        } catch (error: Throwable) {
+            val cause = error.cause ?: error
+            batteryInkSampleFailure = "onDraw-${cause.javaClass.simpleName}"
+            return null
+        } finally {
+            session.module.bypass = previousBypass
+            bitmap.recycle()
+        }
+    }
+
+    private fun nativeBatteryOnDraw(viewClass: Class<*>): Method? {
+        var current: Class<*>? = viewClass
+        var depth = 0
+        while (current != null && current != View::class.java && depth++ < 16) {
+            try {
+                return current.getDeclaredMethod("onDraw", Canvas::class.java).also {
+                    it.isAccessible = true
+                }
+            } catch (_: NoSuchMethodException) {
+                current = current.superclass
+            } catch (_: Throwable) {
+                return null
+            }
+        }
+        return null
+    }
+
     private fun mapFromView(view: View, host: ViewGroup, src: RectF, out: RectF): RectF? {
         val matrix = matrixToHost(view, host) ?: return null
         matrix.mapRect(out, src)
@@ -829,9 +1039,23 @@ class NativeControlCenterTransition {
             && right.isFinite() && bottom.isFinite() && width() > 0f && height() > 0f
 
 
-    private fun unavailable(reason: String = "geometry-unavailable"): Boolean {
+    private fun unavailable(
+        reason: String = "geometry-unavailable",
+        session: IconSession? = owner
+    ): Boolean {
         lastPrepareFailure = reason
+        val preserveOpening = openingTransition && session != null
+                && session.module.control.isFinite()
+                && session.module.control > captureStartControl
+                && session.module.control < 1f
+        val openingStart = captureStartControl
         clearFrame()
+        lastPrepareFailure = reason
+        if (preserveOpening) {
+            openingTransition = true
+            captureStartControl = openingStart
+            capturePending = true
+        }
         return false
     }
 
@@ -959,6 +1183,8 @@ class NativeControlCenterTransition {
         sources.clear()
         ready = false
         capturePending = false
+        openingTransition = false
+        openingCandidateControl = Float.NaN
         closingCandidateControl = Float.NaN
         progress = 0f
         capturedSubscriptions = emptyList()
