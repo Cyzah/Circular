@@ -1374,13 +1374,6 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         ) {
             return chain.proceed()
         }
-        if (SessionPaintPolicy.delegatesNativeStatusHostDuringControlCenter(
-                session.from, module.control,
-                settings.stackedShade(), settings.keepMergedShade()
-            )
-        ) {
-            return chain.proceed()
-        }
         val zBooleanValue = (chain.getArg(0) as Boolean)
         val z = session.merge && module.mode == 2 && !session.ambient && !session.closed
         session.islandDepth++

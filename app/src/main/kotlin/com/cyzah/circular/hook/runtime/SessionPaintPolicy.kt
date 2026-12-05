@@ -17,10 +17,10 @@ object SessionPaintPolicy {
     @JvmStatic fun usesNativeControlCenterTransition(replacementEnabled: Boolean, keepMerged: Boolean): Boolean =
         !replacementEnabled && !keepMerged
 
-    @JvmStatic fun delegatesNativeStatusHostDuringControlCenter(
+    @JvmStatic fun statusHostControlProgress(
         from: Int, control: Float, replacementEnabled: Boolean, keepMerged: Boolean
-    ): Boolean = from == 0 && control > 0.02f
-            && !ownsControlCenterStatusBar(replacementEnabled, keepMerged)
+    ): Float = if (from == 0 && usesNativeControlCenterTransition(replacementEnabled, keepMerged))
+        0f else control
 
     @JvmStatic fun delegatesControlCenterStatusBar(from: Int, replacementEnabled: Boolean): Boolean =
         (from == 5 || from == 6) && !replacementEnabled

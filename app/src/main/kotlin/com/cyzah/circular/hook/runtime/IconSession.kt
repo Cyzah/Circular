@@ -327,7 +327,11 @@ class IconSession(
         if (module.sessionSettings().keepMergedShade()) {
             return 0.0f
         }
-        return DisplayPolicy.expansion(this.from, this.ambient, module.shade, module.control)
+        val settings = module.sessionSettings()
+        return DisplayPolicy.expansion(this.from, this.ambient, module.shade,
+            SessionPaintPolicy.statusHostControlProgress(
+                this.from, module.control, settings.stackedShade(), settings.keepMergedShade()
+            ))
     }
 
     fun nativeClosingOverlayRoute(): Boolean {
@@ -339,7 +343,8 @@ class IconSession(
         )
                 && module.state.readyForMerge() && module.state.stackedReady()
                 && module.networks?.uiReady() == true
-                && module.control > 0.0001f
+                && NativeClosingMotion.usesFakeFrame(module.control, module.shade,
+            this.host.isShown && this.host.windowVisibility == View.VISIBLE)
     }
 
     fun prepareKeyguard(): Boolean {
@@ -457,14 +462,6 @@ class IconSession(
             return false
         }
         val settings = module.sessionSettings()
-        if (SessionPaintPolicy.delegatesNativeStatusHostDuringControlCenter(
-                this.from, module.control,
-                settings.stackedShade(), settings.keepMergedShade()
-            )
-        ) {
-            this.reason = "control-center-native-status-host"
-            return false
-        }
         if (module.sessionSettings().mode() == 0) {
             this.reason = "mode-off"
             return false

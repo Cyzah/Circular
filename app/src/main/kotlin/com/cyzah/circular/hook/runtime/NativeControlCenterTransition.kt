@@ -20,6 +20,8 @@ import com.cyzah.circular.core.graphics.StackedSignals
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion
+import com.cyzah.circular.core.graphics.animation.Motion
+import com.cyzah.circular.core.graphics.animation.NativeRowMotionPolicy
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
 import com.cyzah.circular.core.graphics.geometry.NativeIconPixelBounds
 import com.cyzah.circular.core.network.IconState
@@ -29,6 +31,7 @@ import java.util.HashMap
 import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.abs
 
 /** FAKE-only replacement pass. FINAL is only observed by SystemUI itself. */
 class NativeControlCenterTransition {
@@ -69,6 +72,9 @@ class NativeControlCenterTransition {
     private val sources = ArrayList<Source>(4)
     private val sourceViews = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>())
     private val nativeSlots = ArrayList<View>()
+    private val neighbourTranslations = java.util.IdentityHashMap<View, NativeRowMotionPolicy.Translation>()
+    private val neighbourViews = ArrayList<View>()
+    private val neighbourFrame = FloatArray(5)
     private val nativeVisibility = NativeIconVisibilityLease(View.INVISIBLE, object : NativeIconVisibilityLease.Nodes<View> {
         override fun visibility(node: View) = node.visibility
         override fun setVisibility(node: View, visibility: Int) { node.visibility = visibility }
@@ -127,8 +133,13 @@ class NativeControlCenterTransition {
             return
         }
         if (current != previous) diagnoseControlBucket(session, current)
-        if (current <= 0.0001f && !session.module.sessionSettings().keepMergedShade()) {
-            clearFrame()
+        if (current <= 0.0001f) {
+            // Zero progress is not a window-visibility handoff. FAKE can remain on screen
+            // while the finger is held down, and can reverse without another layout.
+            openingTransition = true
+            captureStartControl = 0f
+            openingCandidateControl = Float.NaN
+            closingCandidateControl = Float.NaN
             return
         }
         if (current < previous) {
@@ -185,7 +196,41 @@ class NativeControlCenterTransition {
             clearFrame()
             return false
         }
+        if (!ready && !capturePending && session.module.control <= 0.0001f) {
+            openingTransition = true
+            captureStartControl = 0f
+            capturePending = true
+        }
         if (!ready && !capturePending) return false
+        // FINAL may disappear before FAKE. Keep the last complete closed image in that
+        // interval; rendering it needs neither a FINAL mutation nor another capture.
+        if (ready && session.module.control <= 0.0001f
+            && session.host.width == capturedHostWidth && session.host.height == capturedHostHeight
+            && session.battery.width == capturedBatteryWidth && session.battery.height == capturedBatteryHeight
+            && session.module.state.showWifi() == capturedShowWifi
+            && subscriptions(session) == capturedSubscriptions
+            && settingsSignature(session) == capturedSettingsSignature
+        ) {
+            val currentSlots = captureNativeSlots(session) ?: return unavailable("closed-native-slots")
+            if (currentSlots.size != nativeSlots.size
+                || currentSlots.any { current -> nativeSlots.none { it === current } }
+            ) {
+                // A network update can replace a root without changing dimensions or SIM IDs.
+                // The held image is still usable, but ownership must cover the new FAKE roots.
+                nativeVisibility.release()
+                sourceViews.removeAll(nativeSlots.toSet())
+                nativeSlots.clear()
+                nativeSlots.addAll(currentSlots)
+                sourceViews.addAll(currentSlots)
+            }
+            if (progress != 1f) {
+                progress = 1f
+                lastFrameControl = 0f
+                if (!renderBitmap()) return false
+            }
+            lastPrepareResult = true
+            return true
+        }
         val finalTarget = resolveFinalSession(session) ?: run {
             diagnose(session, "final-target-unavailable")
             return unavailable("final-target-unavailable", session)
@@ -320,13 +365,88 @@ class NativeControlCenterTransition {
     fun beforeDraw(session: IconSession) {
         if (prepare(session)) {
             if (!acquireNativeSources()) return
-            session.host.invalidate()
+            if (session.module.control > 0.0001f) session.host.invalidate()
         }
     }
 
     fun acquireNativeSources(): Boolean {
         if (!ready || owner?.from != 5 || sources.isEmpty()) return false
         if (!nativeVisibility.acquire(sourceViews.toList())) return unavailable("native-visibility-rejected")
+        try {
+            if (!alignNeighbours()) return unavailable("native-neighbour-geometry")
+        } catch (_: RuntimeException) {
+            return unavailable("native-neighbour-detached")
+        }
+        return true
+    }
+
+    /** Keep only FAKE neighbours against the moving component edge; FINAL is never written. */
+    private fun alignNeighbours(): Boolean {
+        val session = owner ?: return false
+        val rtl = session.host.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val direction = if (rtl) -1f else 1f
+        val parentMatrix = matrixToHost(session.icons, session.host) ?: return false
+        pointBuffer[0] = 1f
+        pointBuffer[1] = 0f
+        parentMatrix.mapVectors(pointBuffer)
+        val scale = pointBuffer[0]
+        if (!scale.isFinite() || abs(scale) < 0.0001f) return false
+        neighbourViews.clear()
+        var nativeEdge = Float.NEGATIVE_INFINITY
+        for (index in 0 until session.icons.childCount) {
+            val view = session.icons.getChildAt(index)
+            if (view.javaClass.name == ModuleMain.MOBILE || view.javaClass.name == ModuleMain.WIFI
+                || view.visibility != View.VISIBLE || view.width <= 0
+            ) continue
+            val area = viewBoundsInHost(view, session.host, session.host.rootView) ?: continue
+            val applied = neighbourTranslations[view]?.applied(view.translationX) ?: 0f
+            val edge = (if (rtl) -area.left else area.right) - applied * scale * direction
+            nativeEdge = max(nativeEdge, edge)
+            neighbourViews.add(view)
+        }
+        val stale = neighbourTranslations.entries.iterator()
+        while (stale.hasNext()) {
+            val entry = stale.next()
+            if (entry.key !in neighbourViews) {
+                entry.key.translationX = entry.value.release(entry.key.translationX)
+                stale.remove()
+            }
+        }
+        if (neighbourViews.isEmpty()) return true
+        val merged = sources.firstOrNull { it.kind == Kind.BATTERY }?.viewportTarget ?: return false
+        val closedEdge = if (rtl) -merged.right else merged.left
+        var sourceEdge = Float.POSITIVE_INFINITY
+        var frameEdge = Float.POSITIVE_INFINITY
+        for (source in sources) {
+            sourceEdge = min(sourceEdge, if (rtl) -source.bounds.right else source.bounds.left)
+            val target = source.target ?: return false
+            if (source.kind == Kind.MOBILE) {
+                val row = capturedSubscriptions.indexOf(source.subscriptionId)
+                for (bar in 0 until StackedSignals.BARS) {
+                    if (!StackedSignals.nativeElementFrame(source.bounds.left, source.bounds.top,
+                            source.bounds.right, source.bounds.bottom, bar, row, progress,
+                            1f, source.nativeAlpha, signalTarget, neighbourFrame)
+                        || neighbourFrame[4] <= 0f
+                    ) continue
+                    frameEdge = min(frameEdge, direction * neighbourFrame[0] - neighbourFrame[2] / 2f)
+                }
+            } else {
+                val area = NativeClosingMotion.frame(NativeClosingMotion.Element(source.bounds),
+                    NativeClosingMotion.Element(target), progress).bounds
+                frameEdge = min(frameEdge, if (rtl) -area.right else area.left)
+            }
+        }
+        val remaining = 1f - Motion.ease(progress)
+        val nativeGap = max(0f, sourceEdge - nativeEdge)
+        val desired = NativeNeighbourMotion.boundary(nativeEdge, closedEdge, remaining,
+            frameEdge - nativeGap * remaining)
+        val correction = (desired - nativeEdge) * direction / scale
+        if (!correction.isFinite()) return false
+        for (view in neighbourViews) {
+            val lease = neighbourTranslations.getOrPut(view) { NativeRowMotionPolicy.Translation() }
+            val next = lease.apply(view.translationX, correction)
+            if (next != view.translationX) view.translationX = next
+        }
         return true
     }
 
@@ -1175,6 +1295,15 @@ class NativeControlCenterTransition {
     }
 
     private fun clearFrame() {
+        for ((view, lease) in neighbourTranslations) {
+            try {
+                view.translationX = lease.release(view.translationX)
+            } catch (_: RuntimeException) {
+                // A detached neighbour must not prevent the remaining leases being restored.
+            }
+        }
+        neighbourTranslations.clear()
+        neighbourViews.clear()
         nativeVisibility.release()
         sourceViews.clear()
         nativeSlots.clear()

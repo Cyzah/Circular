@@ -185,10 +185,13 @@ class NativeIconOwnershipTest {
         for (replacement in listOf(false, true)) for (keepMerged in listOf(false, true)) {
             val owns = replacement || keepMerged
             Assert.assertEquals(owns, SessionPaintPolicy.ownsControlCenterStatusBar(replacement, keepMerged))
-            Assert.assertEquals(!owns, SessionPaintPolicy.delegatesNativeStatusHostDuringControlCenter(
+            Assert.assertEquals(if (owns) 0.75f else 0f, SessionPaintPolicy.statusHostControlProgress(
                 0, 0.75f, replacement, keepMerged
-            ))
+            ), 0f)
             for (host in intArrayOf(5, 6)) {
+                Assert.assertEquals(0.75f, SessionPaintPolicy.statusHostControlProgress(
+                    host, 0.75f, replacement, keepMerged
+                ), 0f)
                 Assert.assertEquals(!owns, SessionPaintPolicy.delegatesControlCenterStatusBar(
                     host, replacement, keepMerged
                 ))

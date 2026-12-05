@@ -20,7 +20,7 @@ public final class ChargingIslandHookTest {
 
     public static void main(String[] args) throws Throwable {
         normalReturnRestoresRequestedState();
-        nativeStatusRowKeepsSystemChargingIslandDuringUnownedControlCenter();
+        primaryStatusRowKeepsMergedOwnershipDuringNativeControlCenter();
         finalControlCenterIslandHookIsReadOnlyWhenBothOptionsAreDisabled();
         replacementFinalControlCenterCoordinatesChargingIsland();
         keepMergedFinalControlCenterCoordinatesChargingIsland();
@@ -50,7 +50,7 @@ public final class ChargingIslandHookTest {
         check(requested, "requested state must be restored after native failure");
     }
 
-    private static void nativeStatusRowKeepsSystemChargingIslandDuringUnownedControlCenter() throws Throwable {
+    private static void primaryStatusRowKeepsMergedOwnershipDuringNativeControlCenter() throws Throwable {
         Fixture fixture = new Fixture(0, false);
         fixture.session.closed = false;
         fixture.session.merge = true;
@@ -59,9 +59,9 @@ public final class ChargingIslandHookTest {
         fixture.module.mode = 2;
         fixture.controlCenterOwnership(false, false);
         requested = false;
-        same(null, fixture.invokeNativeWithoutArguments());
+        same(null, fixture.invoke(null, null, true));
         equal(1, fixture.session.islandDepth);
-        check(!requested, "native charging-island request must pass through unchanged");
+        check(requested, "primary merged row must retain the requested charging-island state");
     }
 
     private static void finalControlCenterIslandHookIsReadOnlyWhenBothOptionsAreDisabled() throws Throwable {

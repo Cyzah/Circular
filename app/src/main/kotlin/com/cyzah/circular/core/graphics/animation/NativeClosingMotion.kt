@@ -38,9 +38,15 @@ object NativeClosingMotion {
         if (!startControl.isFinite() || !currentControl.isFinite()) return null
         val start = Motion.clamp(if (opening) startControl else currentControl)
         val current = Motion.clamp(currentControl)
-        if (current <= CLOSING_THRESHOLD) return null
+        if (current <= CLOSING_THRESHOLD) return CaptureAnchor(true, 0f)
         return CaptureAnchor(opening, start)
     }
+
+    /** A visible FAKE still needs the merged frame at zero until the native window handoff ends. */
+    @JvmStatic
+    fun usesFakeFrame(control: Float, shade: Float, fakeVisible: Boolean): Boolean =
+        fakeVisible && control.isFinite() && shade.isFinite()
+                && control >= 0f && control < 1f && (control > 0.02f || shade <= 0.02f)
 
     @JvmStatic
     fun eligible(replacement: Boolean, keepMerged: Boolean): Boolean = !replacement && !keepMerged

@@ -132,7 +132,30 @@ class NativeClosingMotionTest {
         )
         assertEquals(NativeClosingMotion.CaptureAnchor(false, 0.4f), closing)
         assertEquals(0.5f, NativeClosingMotion.progress(checkNotNull(closing).startControl, 0.2f), EPSILON)
-        assertTrue(NativeClosingMotion.recaptureAnchor(true, 0f, 0f) == null)
+        assertEquals(
+            NativeClosingMotion.CaptureAnchor(true, 0f),
+            NativeClosingMotion.recaptureAnchor(true, 0f, 0f)
+        )
+    }
+
+    @Test
+    fun closedFakeCanRecaptureAndReverseBeforeTheWindowHandoffCompletes() {
+        val closed = checkNotNull(NativeClosingMotion.recaptureAnchor(false, 0.8f, 0f))
+        assertEquals(NativeClosingMotion.CaptureAnchor(true, 0f), closed)
+        assertEquals(1f, 1f - NativeClosingMotion.openingProgress(closed.startControl, 0f), EPSILON)
+        assertEquals(0.9f, 1f - NativeClosingMotion.openingProgress(closed.startControl, 0.1f), EPSILON)
+    }
+
+    @Test
+    fun fakeKeepsItsClosedFrameUntilHiddenAndNeverTakesTheNotificationShade() {
+        assertTrue(NativeClosingMotion.usesFakeFrame(0f, 0f, true))
+        assertTrue(NativeClosingMotion.usesFakeFrame(0.00005f, 0f, true))
+        assertTrue(NativeClosingMotion.usesFakeFrame(0.1f, 0f, true))
+        assertTrue(NativeClosingMotion.usesFakeFrame(0.4f, 0.6f, true))
+        assertFalse(NativeClosingMotion.usesFakeFrame(0f, 0f, false))
+        assertFalse(NativeClosingMotion.usesFakeFrame(0f, 0.5f, true))
+        assertFalse(NativeClosingMotion.usesFakeFrame(1f, 0f, true))
+        assertFalse(NativeClosingMotion.usesFakeFrame(Float.NaN, 0f, true))
     }
 
     @Test
