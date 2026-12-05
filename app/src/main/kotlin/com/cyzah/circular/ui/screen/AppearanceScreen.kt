@@ -24,22 +24,26 @@ private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "")
 internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage) -> Unit) {
     val revision = state.revision
     val style = remember(revision) { state.style() }
-    val availableStyles = remember(state.dualSimAvailable) {
-        DualStyle.values().filter { DualStyleAvailability.allows(it, state.dualSimAvailable) }
-    }
-    val availableStyleLabels = availableStyles.map {
-        if (state.dualSimAvailable) dualStyleLabels[it.ordinal] else singleStyleLabels[it.ordinal]
+    if (!state.dualSimKnown) {
+        Section("正在读取活动 SIM 状态") {}
+    } else {
+        val availableStyles = remember(state.dualSimAvailable) {
+            DualStyle.values().filter { DualStyleAvailability.allows(it, state.dualSimAvailable) }
+        }
+        val availableStyleLabels = availableStyles.map {
+            if (state.dualSimAvailable) dualStyleLabels[it.ordinal] else singleStyleLabels[it.ordinal]
+        }
+        Section(if (state.dualSimAvailable) "信号样式" else "单卡样式") {
+            ChoicePreference(
+                title = "排列方式",
+                options = availableStyleLabels,
+                selected = availableStyles.indexOf(style).coerceAtLeast(0),
+                darkTheme = state.darkTheme,
+                onSelect = { state.selectStyle(availableStyles[it]) },
+            )
+        }
     }
     var technology by rememberSaveable { mutableStateOf(ConfigProvider.technologyText(state.prefs)) }
-    Section(if (state.dualSimAvailable) "信号样式" else "单卡样式") {
-        ChoicePreference(
-            title = "排列方式",
-            options = availableStyleLabels,
-            selected = availableStyles.indexOf(style).coerceAtLeast(0),
-            darkTheme = state.darkTheme,
-            onSelect = { state.selectStyle(availableStyles[it]) },
-        )
-    }
     Section("外观调整") {
         AppearanceSubpagePreference("图标比例", "图标尺寸、粗细与网络制式文字") {
             onSubpage(SettingsSubpage.ICON_SCALE)

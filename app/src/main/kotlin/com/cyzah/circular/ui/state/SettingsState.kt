@@ -3,6 +3,7 @@ package com.cyzah.circular.ui.state
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.database.ContentObserver
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -74,8 +75,14 @@ open class SettingsState(context: Context, restored: Bundle?) {
         app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES)
     val darkTheme: Boolean get() = themeSettings.isDark(systemDark)
-    var dualSimAvailable by mutableStateOf(DualSimCapability.available(app))
+    private var knownDualSim: Boolean? = DualSimCapability.published(app)
+    private var dualSimStylesInitialized = knownDualSim != null
+    val dualSimKnown: Boolean get() = knownDualSim != null
+    var dualSimAvailable by mutableStateOf(knownDualSim ?: true)
         private set
+    private val dualSimObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) { refreshDualSimState() }
+    }
     var launcherHidden by mutableStateOf(readLauncherHidden())
         private set
     val scene = IconState()
@@ -138,7 +145,7 @@ open class SettingsState(context: Context, restored: Bundle?) {
     init {
         val mode = prefs.getInt("mode", 0)
         if (mode != DisplayPolicy.mode(mode)) write(SettingsMutation.integer("mode", mode))
-        if (styles.initialize(dualSimAvailable)) notifySettings()
+        if (knownDualSim != null && styles.initialize(dualSimAvailable)) notifySettings()
         if (bool("keep_merged_shade", false) && bool("stacked_shade", true)) write(SettingsMutation.bool("stacked_shade", false))
         val encoded = restored?.getString("scene_state") ?: prefs.getString("scene_state", "")
         val decoded = PreviewSceneCodec.decode(encoded, scene)
@@ -161,6 +168,7 @@ open class SettingsState(context: Context, restored: Bundle?) {
         runtime.setExpansion(if (page == 0) expansion else 0f)
         runtime.setDuoWifiProgress(if (scene.showWifi()) 1f else 0f)
         observation.attach()
+        app.contentResolver.registerContentObserver(ConfigProvider.URI, false, dualSimObserver)
     }
 
     protected open fun onReportChanged() = Unit
@@ -231,13 +239,31 @@ open class SettingsState(context: Context, restored: Bundle?) {
     }
 
     fun selectStyle(style: DualStyle) {
-        dualSimAvailable = DualSimCapability.available(app)
+        if (!dualSimKnown) return
         if (styles.select(style, dualSimAvailable)) {
             notifySettings()
             observation.refreshAppearanceNow()
             editScene { PreviewSceneOperations.setDual(it, dualSimAvailable) }
         }
     }
+    private fun refreshDualSimState() {
+        val published = DualSimCapability.published(app) ?: return
+        if (knownDualSim == published) return
+        knownDualSim = published
+        dualSimAvailable = published
+        val stylesChanged = if (!dualSimStylesInitialized) {
+            dualSimStylesInitialized = true
+            styles.initialize(published)
+        } else {
+            styles.ensureAvailable(published)
+        }
+        if (stylesChanged) {
+            notifySettings()
+            observation.refreshAppearanceNow()
+        }
+        editScene { PreviewSceneOperations.setDual(it, published && style() != DualStyle.LAYERED) }
+    }
+
     fun toggleTheme() {
         setThemeMode(themeSettings.oppositeMode(systemDark))
     }
@@ -330,8 +356,7 @@ open class SettingsState(context: Context, restored: Bundle?) {
     open fun resume() {
         resumed = true
         previewActive = true
-        dualSimAvailable = DualSimCapability.available(app)
-        if (styles.ensureAvailable(dualSimAvailable)) observation.refreshAppearanceNow()
+        refreshDualSimState()
         launcherHidden = readLauncherHidden()
         handler.removeCallbacks(refreshWork)
         refreshWork.run()
@@ -359,6 +384,7 @@ open class SettingsState(context: Context, restored: Bundle?) {
         disposed = true
         stop()
         observation.detach()
+        app.contentResolver.unregisterContentObserver(dualSimObserver)
         publisher.close()
         handler.removeCallbacksAndMessages(null)
         runtime.resetBatteryTransfer()

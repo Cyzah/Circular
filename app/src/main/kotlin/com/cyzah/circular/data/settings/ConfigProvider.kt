@@ -20,6 +20,7 @@ import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.domain.settings.InstallDefaults
 import com.cyzah.circular.domain.settings.SettingsRowSerializer
 import com.cyzah.circular.domain.settings.SettingsSchema
+import com.cyzah.circular.framework.device.PublishedDualSim
 import java.io.FileNotFoundException
 
 class ConfigProvider : ContentProvider() {
@@ -68,6 +69,21 @@ class ConfigProvider : ContentProvider() {
     // android.content.ContentProvider
     override fun call(str: String, str2: String?, bundle: Bundle?): Bundle? {
         checkCaller()
+        if ("get_dual_sim" == str) {
+            return Bundle().apply {
+                putInt("value", Companion.prefs(getContext()!!).getInt(DUAL_SIM_STATE, PublishedDualSim.UNKNOWN))
+            }
+        }
+        if ("publish_dual_sim" == str) {
+            val value = bundle?.getInt("value", PublishedDualSim.UNKNOWN) ?: PublishedDualSim.UNKNOWN
+            require(PublishedDualSim.decode(value) != null) { "Invalid dual-SIM state" }
+            val preferences = Companion.prefs(getContext()!!)
+            if (preferences.getInt(DUAL_SIM_STATE, PublishedDualSim.UNKNOWN) != value) {
+                preferences.edit().putInt(DUAL_SIM_STATE, value).apply()
+                getContext()!!.contentResolver.notifyChange(URI, null)
+            }
+            return Bundle.EMPTY
+        }
         if ("get" == str) {
             // 字符串型设置（如制式文本规则）走方法调用，避免改动 MatrixCursor 的列定义
             val bundle2 = Bundle()
@@ -108,6 +124,7 @@ class ConfigProvider : ContentProvider() {
 
     companion object {
         @JvmField val URI: Uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.config/settings")
+        private const val DUAL_SIM_STATE = "systemui_dual_sim"
 
         @JvmStatic @Synchronized
         fun prefs(context: Context): SharedPreferences {

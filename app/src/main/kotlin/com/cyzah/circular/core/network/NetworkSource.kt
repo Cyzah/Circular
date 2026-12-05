@@ -11,6 +11,7 @@ import android.net.Network
 import android.net.wifi.SupplicantState
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -29,8 +30,10 @@ import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.StartupTransaction
 import com.cyzah.circular.core.graphics.animation.WifiDisconnectTransition
 import com.cyzah.circular.core.network.WifiLevelPolicy
+import com.cyzah.circular.data.settings.ConfigProvider
 import com.cyzah.circular.data.settings.StartupAppearanceCache
 import com.cyzah.circular.framework.device.ActiveSubscriptionTopology
+import com.cyzah.circular.framework.device.PublishedDualSim
 import com.cyzah.circular.hook.platform.ObserverRegistration
 import com.cyzah.circular.hook.runtime.BurnInDrift
 import com.cyzah.circular.hook.runtime.NativeTechnologyState
@@ -1008,6 +1011,14 @@ class NetworkSource
         return decoded.level()
     }
 
+    private fun publishDualSim(dualSim: Boolean) {
+        try {
+            val state = Bundle().apply { putInt("value", PublishedDualSim.encode(dualSim)) }
+            context.contentResolver.call(ConfigProvider.URI, "publish_dual_sim", null, state)
+        } catch (error: Throwable) {
+            failures.record("config", "publish-dual-sim", error)
+        }
+    }
     fun bindPhone() {
         var z: Boolean
         if (this.running) {
@@ -1019,10 +1030,12 @@ class NetworkSource
                 }
                 retainNativeTechnologies(activeSubscriptionInfoList)
                 z = true
-                defaultDataSubscriptionId = resolveSubscriptionTopology(
+                val topology = resolveSubscriptionTopology(
                     activeSubscriptionInfoList,
                     defaultDataSubscriptionId
-                ).primarySubscriptionId
+                )
+                publishDualSim(topology.dualSim)
+                defaultDataSubscriptionId = topology.primarySubscriptionId
                 if (defaultDataSubscriptionId < 0) {
                     unbindPhone()
                     this.state.subId = -1
