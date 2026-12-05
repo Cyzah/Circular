@@ -30,6 +30,7 @@ import com.cyzah.circular.core.graphics.animation.StartupTransaction
 import com.cyzah.circular.core.graphics.animation.WifiDisconnectTransition
 import com.cyzah.circular.core.network.WifiLevelPolicy
 import com.cyzah.circular.data.settings.StartupAppearanceCache
+import com.cyzah.circular.framework.device.ActiveSubscriptionTopology
 import com.cyzah.circular.hook.platform.ObserverRegistration
 import com.cyzah.circular.hook.runtime.BurnInDrift
 import com.cyzah.circular.hook.runtime.NativeTechnologyState
@@ -940,16 +941,29 @@ class NetworkSource
         var active = this.subscriptions!!.getActiveSubscriptionInfoList()
         if (active == null) active = mutableListOf<SubscriptionInfo?>()
         retainNativeTechnologies(active)
-        val primarySlot = SubscriptionManager.getSlotIndex(this.state.subId)
-        var fallback = -1
-        for (info in active) {
-            val id = info.getSubscriptionId()
-            if (id == this.state.subId) continue
-            if (fallback < 0) fallback = id
-            if (SubscriptionManager.getSlotIndex(id) != primarySlot) return id
-        }
-        return fallback
+        return ActiveSubscriptionTopology.resolveSecondary(
+            active.filterNotNull().map {
+                ActiveSubscriptionTopology.Subscription(
+                    it.subscriptionId,
+                    SubscriptionManager.getSlotIndex(it.subscriptionId)
+                )
+            },
+            this.state.subId
+        )
     }
+
+    private fun resolveSubscriptionTopology(
+        active: List<SubscriptionInfo?>,
+        defaultDataSubscriptionId: Int
+    ): ActiveSubscriptionTopology.Result = ActiveSubscriptionTopology.resolve(
+        active.filterNotNull().map {
+            ActiveSubscriptionTopology.Subscription(
+                it.subscriptionId,
+                SubscriptionManager.getSlotIndex(it.subscriptionId)
+            )
+        },
+        defaultDataSubscriptionId
+    )
 
     private fun clearSecondary(subId: Int) {
         this.state.secondarySubId = subId
@@ -1004,23 +1018,11 @@ class NetworkSource
                     activeSubscriptionInfoList = mutableListOf<SubscriptionInfo?>()
                 }
                 retainNativeTechnologies(activeSubscriptionInfoList)
-                val it: MutableIterator<SubscriptionInfo?> = activeSubscriptionInfoList.iterator()
-                var z2 = false
-                while (true) {
-                    z = true
-                    if (!it.hasNext()) {
-                        break
-                    } else if (it.next()!!.getSubscriptionId() == defaultDataSubscriptionId) {
-                        z2 = true
-                    }
-                }
-                if (!z2) {
-                    if (activeSubscriptionInfoList.size == 1) {
-                        defaultDataSubscriptionId = activeSubscriptionInfoList.get(0).getSubscriptionId()
-                    } else {
-                        defaultDataSubscriptionId = -1
-                    }
-                }
+                z = true
+                defaultDataSubscriptionId = resolveSubscriptionTopology(
+                    activeSubscriptionInfoList,
+                    defaultDataSubscriptionId
+                ).primarySubscriptionId
                 if (defaultDataSubscriptionId < 0) {
                     unbindPhone()
                     this.state.subId = -1
