@@ -181,6 +181,7 @@ class IconSession(
             this.battery.getDrawingTime(),
             module.frameWork
         )
+        if (this.from == 5) this.nativeClosingOverlay.beforeDraw(this)
         module.drawingClips.update(this)
         val rowAlpha = mergedNativeRowAlpha()
         if (rowAlpha != this.nativeRowAlpha) {
@@ -233,6 +234,7 @@ class IconSession(
     }
 
     fun removeMotionObserver() {
+        this.nativeClosingOverlay.release()
         this.expandedNeighbourBoundary = Float.NaN
         this.expandedRowBoundary = Float.NaN
         this.nativeRowMotion.discard()
@@ -898,12 +900,8 @@ class IconSession(
                     val zPart = wanted(childAt)
                     val overlayRoute = nativeClosingOverlayRoute()
                     if (overlayRoute) {
-                        // FAKE stays laid out by SystemUI. The transition pass masks only
-                        // native component ink and draws its replacement in the same host.
-                        module.visibleState!!.invoke(
-                            childAt, 0,
-                            SessionPaintPolicy.preservesNativeSignalVisibilityForOverlay(overlayRoute, zPart)
-                        )
+                        // SystemUI retains layout and visibility requests; the transition leases
+                        // only captured image leaves once its replacement frame is ready.
                         continue
                     }
                     // 合并态下原生的 Wi-Fi / 蜂窝图标一律隐藏（模块自己画）：wanted 只决定它要不要参与排布，

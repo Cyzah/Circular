@@ -6,9 +6,16 @@ import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.core.network.IconState
 import kotlin.math.max
+import kotlin.math.min
 
 /** Visible component bounds in the same 120-unit frame used by [IconPainter]. */
 internal object NativeIconComponentGeometry {
+    /** Scales the centered 120-unit icon frame to fit both dimensions of its host view. */
+    fun iconUnit(requestedPx: Float, widthPx: Int, heightPx: Int): Float {
+        if (!requestedPx.isFinite() || requestedPx <= 0f || widthPx <= 0 || heightPx <= 0) return 0f
+        return min(requestedPx, min(widthPx.toFloat(), heightPx.toFloat())) / 120f
+    }
+
     /** Maps painter-frame bounds into the drawable frame inside a padded View. */
     fun mapToViewBounds(
         iconBounds: RectF,

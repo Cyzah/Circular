@@ -33,10 +33,10 @@ object NativeClosingMotion {
     @JvmStatic
     fun eligible(replacement: Boolean, keepMerged: Boolean): Boolean = !replacement && !keepMerged
 
-    /** Do not commit an overlay bitmap when its native-source mask could not be prepared. */
+    /** Commit the replacement only when native-source ownership has been acquired. */
     @JvmStatic
-    fun shouldRenderOverlay(prepared: Boolean, sourceMaskReady: Boolean): Boolean =
-        prepared && sourceMaskReady
+    fun shouldRenderOverlay(prepared: Boolean, nativeVisibilityAcquired: Boolean): Boolean =
+        prepared && nativeVisibilityAcquired
 
     /** A pending or ready transition owns its first closing anchor until geometry is captured. */
     @JvmStatic
@@ -64,11 +64,10 @@ object NativeClosingMotion {
         return Motion.clamp((start - now) / start)
     }
 
+    /** Component alpha is sampled from the native view and stays fixed while it moves into the merged icon. */
     @JvmStatic
-    fun sourceOpacity(nativeAlpha: Float, progress: Float): Float {
-        if (!nativeAlpha.isFinite()) return 0f
-        return Motion.clamp(nativeAlpha) * (1f - Motion.clamp(progress))
-    }
+    fun componentOpacity(nativeAlpha: Float): Float =
+        if (nativeAlpha.isFinite()) Motion.clamp(nativeAlpha) else 0f
 
     /** Interpolates each SIM's native bounds to its own merged target using smoothstep easing. */
     @JvmStatic

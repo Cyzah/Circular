@@ -303,17 +303,17 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
             })
         )
         module.installed.add(
-            module.hook(
-                ModuleMain.Companion.method(
-                    ViewGroup::class.java, "drawChild", Canvas::class.java,
-                    View::class.java, Long::class.javaPrimitiveType!!
-                )
-            ).intercept(object : Hooker {
-                @Throws(Throwable::class)
-                override fun intercept(chain: XposedInterface.Chain): Any? {
-                    return onNativeSignalDrawChild(chain)
-                }
-            })
+            module.hook(ModuleMain.Companion.method(View::class.java, "setVisibility", Int::class.javaPrimitiveType!!))
+                .intercept(object : Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val view = chain.getThisObject() as View
+                        val session = module.batteries[view] ?: module.owner(view)
+                        val requested = chain.getArg(0) as Int
+                        val overlay = session?.nativeClosingOverlay
+                        val visibility = if (overlay?.ownsNativeView(view) == true) overlay.requestedVisibility(view, requested) else requested
+                        return if (visibility == requested) chain.proceed() else chain.proceed(arrayOf<Any>(visibility))
+                    }
+                })
         )
         val batteryCallbacks = mutableListOf<String?>(
             "onBatteryLevelChanged",
@@ -889,36 +889,20 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         val fakeSession = if (view == null) null else module.containers.get(view)
         if (fakeSession != null && fakeSession.from == 5
         ) {
-            val canvas = chain.getArg(0) as Canvas
-            val prepared = fakeSession.nativeClosingOverlay.prepare(fakeSession)
-            val maskReady = prepared && fakeSession.nativeClosingOverlay.canClipNativeSources(canvas)
-            if (NativeClosingMotion.shouldRenderOverlay(prepared, maskReady)
-                && fakeSession.nativeClosingOverlay.draw(canvas)
-            ) {
-                val save = canvas.save()
-                var restoredBeforeFallback = false
-                fakeSession.nativeClosingOverlay.beginTraversal()
+            val overlay = fakeSession.nativeClosingOverlay
+            if (overlay.prepare(fakeSession) && overlay.acquireNativeSources()) {
                 try {
-                    val clipped = fakeSession.nativeClosingOverlay.clipNativeSources(canvas)
-                    if (!clipped) {
-                        // Remove any partial clip before the native pass. The source-leaf hook
-                        // remains active for the selected signal/Wi-Fi views during this fallback.
-                        canvas.restoreToCount(save)
-                        restoredBeforeFallback = true
-                        module.log(5, ModuleMain.TAG, "nativeTransition host=5 stage=source-mask-failed")
-                    }
-                    return chain.proceed()
-                } finally {
-                    fakeSession.nativeClosingOverlay.endTraversal()
-                    if (!restoredBeforeFallback) canvas.restoreToCount(save)
+                    val result = chain.proceed()
+                    if (!overlay.draw(chain.getArg(0) as Canvas)) overlay.release()
+                    return result
+                } catch (error: Throwable) {
+                    overlay.release()
+                    throw error
                 }
             }
         }
         val session = module.batteries.get(chain.getThisObject())
-        if (session != null && session.nativeClosingOverlayRoute()) {
-            if (!session.nativeClosingOverlay.active()) return chain.proceed()
-            if (session.nativeClosingOverlay.suppressesBattery(session.battery)) return null
-        }
+        if (session != null && session.nativeClosingOverlayRoute()) return chain.proceed()
         if (session != null && session.draw) {
             val canvas = chain.getArg(0) as Canvas
             val iSave = canvas.save()
@@ -962,19 +946,6 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         val session2 = module.owner(chain.getThisObject())
         if (module.nativeStatusIconHold.ownsSignals(session2)) {
             return null
-        }
-        return chain.proceed()
-    }
-
-    @Throws(Throwable::class)
-    fun onNativeSignalDrawChild(chain: XposedInterface.Chain): Any? {
-        if (!module.bypass) {
-            val parent = chain.getThisObject() as? ViewGroup
-            val child = chain.getArg(1) as? View
-            val session = module.owner(child)
-            if (parent != null && child != null && session?.from == 5
-                && session.nativeClosingOverlay.suppressesChild(parent, child)
-            ) return false
         }
         return chain.proceed()
     }
@@ -1339,7 +1310,12 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         if (z) {
             module.control = f
             for (session in module.batteries.values) {
-                if (session.from == 5) session.nativeClosingOverlay.observeControl(session, previousControl, f)
+                if (session.from == 5) {
+                    session.nativeClosingOverlay.observeControl(session, previousControl, f)
+                    if (session.nativeClosingOverlay.active() || session.nativeClosingOverlayRoute()) {
+                        session.host.invalidate()
+                    }
+                }
             }
         } else {
             module.shade = f

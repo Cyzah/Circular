@@ -4,6 +4,21 @@ import com.cyzah.circular.core.graphics.animation.Motion
 
 object NativeIconVisibilityPolicy {
     private const val MAX_DEPTH = 32
+
+    /** Only selected signal/Wi-Fi roots on the transient FAKE host may be hidden by a closing overlay. */
+    @JvmStatic
+    fun <T> fakeNativeSlots(
+        candidates: Iterable<T>,
+        fakeHost: Boolean,
+        slot: (T) -> String?,
+        wanted: (T) -> Boolean
+    ): List<T> {
+        if (!fakeHost) return emptyList()
+        return candidates.filter { candidate ->
+            (slot(candidate) == "mobile" || slot(candidate) == "wifi") && wanted(candidate)
+        }
+    }
+
     @JvmStatic fun <T> alpha(battery: T?, icons: T?, nodes: Nodes<T?>?): Float {
         if (battery == null || icons == null || battery === icons || nodes == null) return 1.0f
         try {
@@ -72,5 +87,58 @@ object NativeIconVisibilityPolicy {
         fun parent(node: T?): T?
         fun alpha(node: T?): Float
         fun visible(node: T?): Boolean
+    }
+}
+
+/** Owns actual native visibility while retaining the latest system request for restoration. */
+class NativeIconVisibilityLease<T : Any>(private val hidden: Int, private val nodes: Nodes<T>) {
+    private val desired = java.util.IdentityHashMap<T, Int>()
+    private var writing = false
+
+    fun visibility(node: T): Int = desired[node] ?: nodes.visibility(node)
+
+    fun requestedVisibility(node: T, requested: Int): Int {
+        if (writing || !desired.containsKey(node)) return requested
+        desired[node] = requested
+        return if (requested == GONE) GONE else hidden
+    }
+
+    fun acquire(views: List<T>): Boolean {
+        var acquired = false
+        try {
+            for (view in views) if (!desired.containsKey(view)) desired[view] = nodes.visibility(view)
+            writing = true
+            for (view in views) if (nodes.visibility(view) != hidden && nodes.visibility(view) != GONE) nodes.setVisibility(view, hidden)
+            acquired = views.all { nodes.visibility(it) == hidden || nodes.visibility(it) == GONE }
+        } catch (_: RuntimeException) {
+            acquired = false
+        } finally {
+            writing = false
+        }
+        if (!acquired) release()
+        return acquired
+    }
+
+    fun release() {
+        writing = true
+        try {
+            for ((view, visibility) in desired) {
+                try {
+                    if (nodes.visibility(view) == hidden) nodes.setVisibility(view, visibility)
+                } catch (_: RuntimeException) {
+                    // Continue restoring the other captured views if a detached view rejects a write.
+                }
+            }
+        } finally {
+            desired.clear()
+            writing = false
+        }
+    }
+
+    companion object { private const val GONE = 8 }
+
+    interface Nodes<T> {
+        fun visibility(node: T): Int
+        fun setVisibility(node: T, visibility: Int)
     }
 }

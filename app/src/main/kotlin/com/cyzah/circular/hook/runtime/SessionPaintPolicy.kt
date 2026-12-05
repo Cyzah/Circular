@@ -17,9 +17,6 @@ object SessionPaintPolicy {
     @JvmStatic fun usesNativeControlCenterTransition(replacementEnabled: Boolean, keepMerged: Boolean): Boolean =
         !replacementEnabled && !keepMerged
 
-    @JvmStatic fun preservesNativeSignalVisibilityForOverlay(overlayRoute: Boolean, wanted: Boolean): Boolean =
-        overlayRoute && wanted
-
     @JvmStatic fun delegatesNativeStatusHostDuringControlCenter(
         from: Int, control: Float, replacementEnabled: Boolean, keepMerged: Boolean
     ): Boolean = from == 0 && control > 0.02f

@@ -15,11 +15,11 @@ class NativeClosingMotionTest {
     }
 
     @Test
-    fun unpreparedOrUnmaskableFrameMustNotCommitTheReplacementOverlay() {
-        assertTrue(NativeClosingMotion.shouldRenderOverlay(prepared = true, sourceMaskReady = true))
-        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = false, sourceMaskReady = true))
-        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = true, sourceMaskReady = false))
-        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = false, sourceMaskReady = false))
+    fun unpreparedOrUnownedFrameMustNotCommitTheReplacementOverlay() {
+        assertTrue(NativeClosingMotion.shouldRenderOverlay(prepared = true, nativeVisibilityAcquired = true))
+        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = false, nativeVisibilityAcquired = true))
+        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = true, nativeVisibilityAcquired = false))
+        assertFalse(NativeClosingMotion.shouldRenderOverlay(prepared = false, nativeVisibilityAcquired = false))
     }
 
     @Test
@@ -83,12 +83,14 @@ class NativeClosingMotionTest {
     }
 
     @Test
-    fun sourceOpacityPreservesNativeAlphaAndTracksReversibleProgress() {
-        assertEquals(0.64f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 0f), EPSILON)
-        assertEquals(0.32f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 0.5f), EPSILON)
-        assertEquals(0.48f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 0.25f), EPSILON)
-        assertEquals(0f, NativeClosingMotion.sourceOpacity(nativeAlpha = 0.64f, progress = 1f), EPSILON)
-        assertEquals(0f, NativeClosingMotion.sourceOpacity(nativeAlpha = Float.NaN, progress = 0.5f), EPSILON)
+    fun mergedComponentsKeepTheirNativeOpacityUntilTheyBecomeTheMergedIcon() {
+        for (nativeAlpha in listOf(0f, 0.25f, 0.64f, 1f)) {
+            assertEquals(nativeAlpha, NativeClosingMotion.componentOpacity(nativeAlpha), EPSILON)
+        }
+        assertEquals(0f, NativeClosingMotion.componentOpacity(Float.NaN), EPSILON)
+        assertEquals(0f, NativeClosingMotion.componentOpacity(Float.POSITIVE_INFINITY), EPSILON)
+        assertEquals(0f, NativeClosingMotion.componentOpacity(-0.5f), EPSILON)
+        assertEquals(1f, NativeClosingMotion.componentOpacity(1.5f), EPSILON)
     }
 
     @Test

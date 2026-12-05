@@ -3,6 +3,7 @@ package com.cyzah.circular.core.graphics
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Paint.Align
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import com.cyzah.circular.core.graphics.animation.Motion
@@ -41,6 +42,9 @@ class StackedSignals {
         @JvmField val alpha: FloatArray = FloatArray(ELEMENTS)
         @JvmField val rowAnchorX: FloatArray = FloatArray(ROWS)
         @JvmField val rowAnchorY: FloatArray = FloatArray(ROWS)
+        @JvmField val rowCrossX: FloatArray = FloatArray(ROWS)
+        @JvmField val rowCrossY: FloatArray = FloatArray(ROWS)
+        @JvmField val rowCrossWeight: FloatArray = FloatArray(ROWS)
         @JvmField var centreX: Float = 0f
         @JvmField var centreY: Float = 0f
         @JvmField var centreSize: Float = 0f
@@ -66,8 +70,11 @@ class StackedSignals {
     }
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val crossPath = Path()
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val nativeFrame = FloatArray(5)
     private val metrics = Paint.FontMetrics()
     private var technology = true
     private var textOffset = 0f
@@ -279,7 +286,199 @@ class StackedSignals {
         }
     }
 
+    /** Draw one native single-SIM SVG signal view into the real merged target slots for its SIM row. */
+    fun drawNativeElements(
+        canvas: Canvas,
+        sourceBounds: RectF,
+        row: Int,
+        progress: Float,
+        level: Int,
+        available: Boolean,
+        cross: Boolean,
+        nativeAlpha: Float,
+        sourceCrossWeight: Float,
+        tint: Int,
+        target: Target
+    ) {
+        if (row !in 0..<ROWS || !sourceBounds.isFinitePositive()
+            || !nativeAlpha.isFinite() || nativeAlpha <= 0f
+        ) return
+
+        for (bar in 0..<BARS) {
+            if (!nativeElementFrame(
+                    sourceBounds, bar, row, progress,
+                    if (available && level > bar) 1f else 64f / 255f,
+                    nativeAlpha, target, nativeFrame
+                )
+            ) continue
+            val halfWidth = nativeFrame[2] / 2f
+            val halfHeight = nativeFrame[3] / 2f
+            if (halfWidth <= 0f || halfHeight <= 0f || nativeFrame[4] <= 0f) continue
+            barPaint.color = tint
+            barPaint.alpha = DisplayPolicy.paintAlpha(tint, 255, nativeFrame[4])
+            barPaint.style = Paint.Style.FILL
+            rect.set(
+                nativeFrame[0] - halfWidth, nativeFrame[1] - halfHeight,
+                nativeFrame[0] + halfWidth, nativeFrame[1] + halfHeight
+            )
+            canvas.drawRoundRect(rect, min(halfWidth, halfHeight), min(halfWidth, halfHeight), barPaint)
+        }
+
+        if (cross) drawNativeCross(canvas, sourceBounds, row, progress, nativeAlpha, sourceCrossWeight, tint, target)
+    }
+
+    private fun drawNativeCross(
+        canvas: Canvas,
+        source: RectF,
+        row: Int,
+        progress: Float,
+        nativeAlpha: Float,
+        sourceWeight: Float,
+        tint: Int,
+        target: Target
+    ) {
+        val p = Motion.clamp(progress)
+        val eased = Motion.ease(p)
+        val sourceWidth = source.right - source.left
+        val sourceHeight = source.bottom - source.top
+        val sourceX = source.left + (ControlCenterSignalGeometry.WIDTH / 2f / ControlCenterSignalGeometry.WIDTH) * sourceWidth
+        val sourceY = source.top + (ControlCenterSignalGeometry.HEIGHT / 2f / ControlCenterSignalGeometry.HEIGHT) * sourceHeight
+        val x = Motion.mix(sourceX, target.rowCrossX[row], eased)
+        val y = Motion.mix(sourceY, target.rowCrossY[row], eased)
+        val sourceScale = (sourceWidth / ControlCenterSignalGeometry.WIDTH
+                + sourceHeight / ControlCenterSignalGeometry.HEIGHT) / 2f
+        val weight = Motion.mix(sourceWeight * sourceScale, target.rowCrossWeight[row], eased)
+        if (!x.isFinite() || !y.isFinite() || !weight.isFinite() || weight <= 0f) return
+
+        crossPath.reset()
+        crossPath.moveTo(x - SignalCrossPolicy.ARM, y - SignalCrossPolicy.ARM)
+        crossPath.lineTo(x + SignalCrossPolicy.ARM, y + SignalCrossPolicy.ARM)
+        crossPath.moveTo(x + SignalCrossPolicy.ARM, y - SignalCrossPolicy.ARM)
+        crossPath.lineTo(x - SignalCrossPolicy.ARM, y + SignalCrossPolicy.ARM)
+        crossPaint.color = tint
+        crossPaint.alpha = DisplayPolicy.paintAlpha(tint, SignalCrossPolicy.ALPHA, nativeAlpha)
+        crossPaint.style = Paint.Style.STROKE
+        crossPaint.strokeWidth = SignalCrossPolicy.STROKE_WIDTH * weight
+        crossPaint.strokeCap = Paint.Cap.ROUND
+        crossPaint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(crossPath, crossPaint)
+    }
+
+    private object NativeElementFrames {
+        /**
+         * Maps one SVG bar from its native optical bounds into one generated endpoint slot.
+         * Output fields are centreX, centreY, width, height and alpha in the common host space.
+         */
+        fun nativeElementFrame(
+            sourceLeft: Float,
+            sourceTop: Float,
+            sourceRight: Float,
+            sourceBottom: Float,
+            barIndex: Int,
+            row: Int,
+            progress: Float,
+            sourceFillAlpha: Float,
+            nativeAlpha: Float,
+            target: Target,
+            out: FloatArray
+        ): Boolean {
+            if (!sourceLeft.isFinite() || !sourceTop.isFinite() || !sourceRight.isFinite() || !sourceBottom.isFinite()
+                || sourceRight <= sourceLeft || sourceBottom <= sourceTop
+                || barIndex !in 0..<BARS || row !in 0..<ROWS
+                || out.size < 5 || !progress.isFinite()
+                || !sourceFillAlpha.isFinite() || !nativeAlpha.isFinite()
+            ) return false
+            val element = row * BARS + barIndex
+            val sourceBoundsWidth = sourceRight - sourceLeft
+            val sourceBoundsHeight = sourceBottom - sourceTop
+            val sourceX = sourceLeft + (ControlCenterSignalGeometry.barCenterX(barIndex)
+                    / ControlCenterSignalGeometry.WIDTH * sourceBoundsWidth)
+            val sourceBarTop = sourceTop + (ControlCenterSignalGeometry.barTop(barIndex)
+                    / ControlCenterSignalGeometry.HEIGHT * sourceBoundsHeight)
+            val sourceBarHeight = (ControlCenterSignalGeometry.barHeight(barIndex)
+                    / ControlCenterSignalGeometry.HEIGHT * sourceBoundsHeight)
+            val sourceBarWidth = (ControlCenterSignalGeometry.STROKE_WIDTH
+                    / ControlCenterSignalGeometry.WIDTH * sourceBoundsWidth)
+            val sourceY = sourceBarTop + sourceBarHeight / 2f
+            val targetWidth = if (target.width[element] > 0f) target.width[element]
+                else target.radius[element] * 2f
+            val targetHeight = if (target.height[element] > 0f) target.height[element]
+                else target.radius[element] * 2f
+            if (!sourceX.isFinite() || !sourceY.isFinite() || !sourceBarWidth.isFinite() || !sourceBarHeight.isFinite()
+                || !target.x[element].isFinite() || !target.y[element].isFinite()
+                || !targetWidth.isFinite() || !targetHeight.isFinite()
+                || targetWidth < 0f || targetHeight < 0f
+                || !target.rowAnchorX[row].isFinite() || !target.rowAnchorY[row].isFinite()
+            ) return false
+
+            val p = Motion.clamp(progress)
+            val expansion = 1f - p
+            val trim = SignalMotionPolicy.trimProgress(expansion)
+            val move = SignalMotionPolicy.moveProgress(expansion)
+            val spread = SignalMotionPolicy.barProgress(expansion)
+            val rowTravel = SignalMotionPolicy.rowProgress(expansion)
+            val x = SignalMotionPolicy.coordinate(
+                sourceX, sourceLeft + sourceBoundsWidth / 2f, target.rowAnchorX[row], target.x[element],
+                trim, move, spread
+            )
+            val y = SignalMotionPolicy.coordinate(
+                sourceY, sourceTop + sourceBoundsHeight / 2f, target.rowAnchorY[row], target.y[element],
+                trim, move, spread
+            )
+            val localScale = SignalMotionPolicy.dotScale(barIndex, trim, rowTravel)
+            val width = max(0f, sourceBarWidth + (targetWidth - sourceBarWidth) * trim) * localScale
+            val height = max(0f, sourceBarHeight + (targetHeight - sourceBarHeight) * trim) * localScale
+            val sourceAlpha = Motion.clamp(sourceFillAlpha) * Motion.clamp(nativeAlpha)
+            val destinationAlpha = Motion.clamp(target.alpha[element]) * Motion.clamp(nativeAlpha)
+            val alpha = SignalMotionPolicy.elementAlpha(
+                sourceAlpha, destinationAlpha, spread, target.mergeFade[element]
+            )
+            if (!x.isFinite() || !y.isFinite() || !width.isFinite() || !height.isFinite() || !alpha.isFinite()) return false
+            out[0] = x
+            out[1] = y
+            out[2] = width
+            out[3] = height
+            out[4] = alpha
+            return true
+        }
+
+    }
+
+    private fun RectF.isFinitePositive(): Boolean = left.isFinite() && top.isFinite()
+            && right.isFinite() && bottom.isFinite() && right > left && bottom > top
+
     companion object {
+        @JvmStatic fun nativeElementFrame(
+            source: RectF,
+            barIndex: Int,
+            row: Int,
+            progress: Float,
+            sourceFillAlpha: Float,
+            nativeAlpha: Float,
+            target: Target,
+            out: FloatArray
+        ): Boolean = nativeElementFrame(
+            source.left, source.top, source.right, source.bottom, barIndex, row,
+            progress, sourceFillAlpha, nativeAlpha, target, out
+        )
+
+        @JvmStatic fun nativeElementFrame(
+            sourceLeft: Float,
+            sourceTop: Float,
+            sourceRight: Float,
+            sourceBottom: Float,
+            barIndex: Int,
+            row: Int,
+            progress: Float,
+            sourceFillAlpha: Float,
+            nativeAlpha: Float,
+            target: Target,
+            out: FloatArray
+        ): Boolean = NativeElementFrames.nativeElementFrame(
+            sourceLeft, sourceTop, sourceRight, sourceBottom, barIndex, row,
+            progress, sourceFillAlpha, nativeAlpha, target, out
+        )
+
         const val ROWS: Int = 2
         const val BARS: Int = 4
 

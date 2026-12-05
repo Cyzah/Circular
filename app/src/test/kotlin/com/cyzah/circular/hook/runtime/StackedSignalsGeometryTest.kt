@@ -8,6 +8,86 @@ import org.junit.Test
 
 class StackedSignalsGeometryTest {
     @Test
+    fun nativeSignalBarsMapToTheSelectedCardSlotsAndReachExactMergedEndpoints() {
+        val target = StackedSignals.Target()
+        for (slot in 0..3) {
+            target.x[slot] = 10f + slot * 10f
+            target.y[slot] = 20f
+            target.radius[slot] = 3f
+            target.alpha[slot] = 0.8f
+            target.x[slot + 4] = 110f + slot * 10f
+            target.y[slot + 4] = 120f
+            target.radius[slot + 4] = 5f
+            target.alpha[slot + 4] = 0.6f
+        }
+        target.mergeFade[3] = true
+        target.mergeFade[7] = true
+        val frame = FloatArray(5)
+
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 100f, sourceTop = 200f, sourceRight = 164.6f, sourceBottom = 242.03f,
+                barIndex = 1, row = 1, progress = 1f,
+                sourceFillAlpha = 1f, nativeAlpha = 0.7f,
+                target = target, out = frame
+            )
+        )
+
+        Assert.assertEquals(120f, frame[0], EPSILON)
+        Assert.assertEquals(120f, frame[1], EPSILON)
+        Assert.assertEquals(10f, frame[2], EPSILON)
+        Assert.assertEquals(10f, frame[3], EPSILON)
+        Assert.assertEquals(0.6f * 0.7f, frame[4], EPSILON)
+    }
+
+    @Test
+    fun nativeSignalMergeFadeAndReversedProgressUseTheSameTargetFrame() {
+        val target = StackedSignals.Target()
+        for (slot in 0..3) {
+            target.x[slot] = 30f + slot * 4f
+            target.y[slot] = 40f
+            target.radius[slot] = 2f
+            target.alpha[slot] = 1f
+            target.rowAnchorX[0] = 36f
+            target.rowAnchorY[0] = 40f
+        }
+        target.mergeFade[3] = true
+        val frame = FloatArray(5)
+
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 0f, sourceTop = 0f, sourceRight = 64.6f, sourceBottom = 42.03f,
+                barIndex = 3, row = 0, progress = 1f,
+                sourceFillAlpha = 1f, nativeAlpha = 1f,
+                target = target, out = frame
+            )
+        )
+        Assert.assertEquals(42f, frame[0], EPSILON)
+        Assert.assertEquals(40f, frame[1], EPSILON)
+        Assert.assertEquals(0f, frame[4], EPSILON)
+
+        val forward = FloatArray(5)
+        val reverse = FloatArray(5)
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 0f, sourceTop = 0f, sourceRight = 64.6f, sourceBottom = 42.03f,
+                barIndex = 2, row = 0, progress = 0.35f,
+                sourceFillAlpha = 0.25f, nativeAlpha = 0.8f,
+                target = target, out = forward
+            )
+        )
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 0f, sourceTop = 0f, sourceRight = 64.6f, sourceBottom = 42.03f,
+                barIndex = 2, row = 0, progress = 0.35f,
+                sourceFillAlpha = 0.25f, nativeAlpha = 0.8f,
+                target = target, out = reverse
+            )
+        )
+        Assert.assertArrayEquals(forward, reverse, EPSILON)
+    }
+
+    @Test
     fun expandedRowsOccupyThirteenDpAcrossDisplayDensities() {
         Assert.assertEquals(
             6.5f,

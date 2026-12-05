@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
@@ -12,16 +11,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import com.cyzah.circular.core.graphics.ControlCenterSignalGeometry
 import com.cyzah.circular.core.graphics.IconPainter
 import com.cyzah.circular.core.graphics.NativeIconComponentGeometry
 import com.cyzah.circular.core.graphics.PainterConfigurator
+import com.cyzah.circular.core.graphics.StackedOverlayRenderer
+import com.cyzah.circular.core.graphics.StackedSignals
 import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.core.network.SingleSubscriptionSignalState
-import com.cyzah.circular.domain.settings.DisplayPolicy
 import java.util.HashMap
-import java.util.IdentityHashMap
 import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -56,18 +54,24 @@ class NativeControlCenterTransition {
     private val mobileState = IconState()
     private val componentPainter = IconPainter()
     private val singleSignalPainter = IconPainter()
-    private val signalPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val signalTargetRenderer = StackedOverlayRenderer()
+    private val signalTarget = StackedSignals.Target()
+    private val nativeSignalRenderer = StackedSignals()
     private val sources = ArrayList<Source>(4)
-    private val leafOwners = IdentityHashMap<View, Boolean>()
+    private val sourceViews = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>())
+    private val nativeSlots = ArrayList<View>()
+    private val nativeVisibility = NativeIconVisibilityLease(View.INVISIBLE, object : NativeIconVisibilityLease.Nodes<View> {
+        override fun visibility(node: View) = node.visibility
+        override fun setVisibility(node: View, visibility: Int) { node.visibility = visibility }
+    })
     private val opticalCache = WeakHashMap<Drawable, OpticalSample>()
     private val hostMatrix = Matrix()
     private val viewMatrix = Matrix()
     private val imageRect = RectF()
     private val mappedRect = RectF()
-    private val textObstacles = ArrayList<RectF>(2)
+    private val pointBuffer = FloatArray(2)
     private var frameBitmap: Bitmap? = null
     private var frameCanvas: Canvas? = null
-    private val batteryToHost = Matrix()
     private var owner: IconSession? = null
     private var finalSession: IconSession? = null
     private var unit = 0f
@@ -77,7 +81,6 @@ class NativeControlCenterTransition {
     private var capturePending = false
     private var captureStartControl = 0f
     private var closingCandidateControl = Float.NaN
-    private var traversing = false
     private var progress = 0f
     private var lastFrameControl = Float.NaN
     private var capturedHostWidth = 0
@@ -97,12 +100,9 @@ class NativeControlCenterTransition {
     private var preparedFrames = 0
     private var drawCalls = 0
     private var drawnFrames = 0
-    private var clipCalls = 0
-    private var clippedFrames = 0
+    private var lastPrepareFailure = "none"
     private var lastPrepareResult = false
     private var lastDrawResult = false
-    private var lastClipResult = false
-    private var suppressedLeafDraws = 0
 
     fun active(): Boolean = ready
 
@@ -131,6 +131,7 @@ class NativeControlCenterTransition {
             }
         } else if (current > previous) {
             closingCandidateControl = Float.NaN
+            if ((ready || capturePending) && current >= captureStartControl) clearFrame()
         }
     }
 
@@ -170,14 +171,13 @@ class NativeControlCenterTransition {
     private fun prepareCurrentFrame(session: IconSession, finalTarget: IconSession): Boolean {
         configurePainters(session, finalTarget.battery)
         val control = session.module.control
-        if (!control.isFinite()) return unavailable()
+        if (!control.isFinite()) return unavailable("invalid-control")
         lastFrameControl = control
         progress = NativeClosingMotion.progress(captureStartControl, control)
         for (source in sources) {
-            if (!updateNativeSource(source, session)) return unavailable()
+            if (!updateNativeSource(source, session)) return unavailable("source-refresh-${source.kind}")
         }
-        if (!captureTechnologyObstacles(session)) return unavailable()
-        if (!updateTargets(session, finalTarget)) return unavailable()
+        if (!updateTargets(session, finalTarget)) return unavailable(lastPrepareFailure)
         return renderBitmap()
     }
 
@@ -192,6 +192,8 @@ class NativeControlCenterTransition {
 
         owner = session
         finalSession = finalTarget
+        sourceViews.clear()
+        nativeSlots.clear()
         configurePainters(session, finalTarget.battery)
 
         val hostRoot = session.host.rootView
@@ -212,7 +214,6 @@ class NativeControlCenterTransition {
                     val signalSource = signal?.let { imageSource(it, session.host, Kind.MOBILE, subId) }
                     if (signalSource != null && subscriptions.contains(subId)) {
                         mobileSources[subId] = signalSource
-                        leafOwners[signal] = true
                     }
                 }
                 ModuleMain.WIFI -> {
@@ -220,26 +221,30 @@ class NativeControlCenterTransition {
                     session.module.signals[root] = session
                     val image = findImage(root) { it.drawable != null }
                     wifiSource = image?.let { imageSource(it, session.host, Kind.WIFI) }
-                    if (session.module.state.showWifi() && wifiSource != null && image != null) {
-                        leafOwners[image] = true
-                    }
                 }
             }
         }
-        if (mobileSources.size != subscriptions.distinct().size) return unavailable()
-        if (session.module.state.showWifi() && wifiSource == null) return unavailable()
+        if (mobileSources.size != subscriptions.distinct().size) return unavailable("mobile-source-count")
+        if (session.module.state.showWifi() && wifiSource == null) return unavailable("wifi-source")
         if (session.module.state.showWifi() && wifiSource != null) sources.add(wifiSource)
         for (subId in subscriptions) mobileSources[subId]?.let(sources::add)
 
-        val batteryAlpha = NativeIconVisibility.branchAlpha(session.battery, session.host)
-        if (!batteryAlpha.isFinite() || batteryAlpha <= 0f) return unavailable()
+        if (sources.any { it.view.rootView !== session.host.rootView || it.view.windowToken !== session.host.windowToken }) {
+            return unavailable("source-host-mismatch")
+        }
+
+        val batteryAlpha = sourceAlpha(session.battery, session.host)
+        if (!batteryAlpha.isFinite() || batteryAlpha <= 0f) return unavailable("battery-alpha")
         sources.add(
             0, Source(
                 session.battery, Kind.BATTERY, bounds(batteryBounds) ?: return unavailable(),
                 nativeAlpha = batteryAlpha
             )
         )
-        if (!captureTechnologyObstacles(session)) return unavailable()
+        sourceViews.add(session.battery)
+        val capturedSlots = captureNativeSlots(session) ?: return unavailable("native-slot-snapshot")
+        nativeSlots.addAll(capturedSlots)
+        sourceViews.addAll(nativeSlots)
         if (!session.module.control.isFinite()) return unavailable()
         capturedHostWidth = session.host.width
         capturedHostHeight = session.host.height
@@ -259,64 +264,45 @@ class NativeControlCenterTransition {
         return prepareCurrentFrame(session, finalTarget)
     }
 
-    fun beginTraversal() { traversing = true }
-
-    fun endTraversal() { traversing = false }
-
-    fun suppressesChild(parent: ViewGroup, child: View): Boolean {
-        val suppress = ready && traversing && owner?.from == 5 && leafOwners.containsKey(child)
-                && parent.rootView === owner?.host?.rootView
-                && parent.windowToken === owner?.host?.windowToken
-        if (suppress) suppressedLeafDraws++
-        return suppress
-    }
-
-    fun suppressesBattery(view: View): Boolean = ready && traversing && owner?.battery === view
-
-    /** Preflight Canvas clipping before the overlay bitmap is committed to the host. */
-    fun canClipNativeSources(canvas: Canvas): Boolean {
-        if (!ready) return false
-        return try {
-            val save = canvas.save()
-            try {
-                for (source in sources) {
-                    val sourceRect = rect(source.bounds)
-                    if (!sourceRect.isFinitePositive()) return false
-                    canvas.clipOutRect(sourceRect)
-                }
-                true
-            } finally {
-                canvas.restoreToCount(save)
-            }
-        } catch (_: Throwable) {
-            false
+    /** Prepare before RenderNode reuse; only the captured FAKE leaves and battery are hidden. */
+    fun beforeDraw(session: IconSession) {
+        if (prepare(session)) {
+            if (!acquireNativeSources()) return
+            session.host.invalidate()
         }
     }
 
-    /** Excludes native source pixels at the FAKE host pass, including cached child RenderNodes. */
-    fun clipNativeSources(canvas: Canvas): Boolean {
-        clipCalls++
-        lastClipResult = false
-        if (!ready || !traversing) return false
-        val clipped = try {
-            if (sources.any { !rect(it.bounds).isFinitePositive() }) return false
-            for (source in sources) {
-                val rect = rect(source.bounds)
-                canvas.clipOutRect(rect)
-            }
-            true
-        } catch (_: Throwable) {
-            false
+    fun acquireNativeSources(): Boolean {
+        if (!ready || owner?.from != 5 || sources.isEmpty()) return false
+        if (!nativeVisibility.acquire(sourceViews.toList())) return unavailable("native-visibility-rejected")
+        return true
+    }
+
+    fun ownsNativeView(view: View): Boolean = sourceViews.contains(view)
+
+    fun requestedVisibility(view: View, requested: Int): Int = nativeVisibility.requestedVisibility(view, requested)
+
+    fun release() { clearFrame() }
+
+    /** Sample the system's requested state instead of the INVISIBLE state owned by this transition. */
+    private fun sourceAlpha(view: View, host: View): Float {
+        var current: View? = view
+        var alpha = 1f
+        var depth = 0
+        while (current !== host && depth++ < 32) {
+            val node = current ?: return Float.NaN
+            if (nativeVisibility.visibility(node) != View.VISIBLE) return 0f
+            if (!node.alpha.isFinite()) return Float.NaN
+            alpha *= node.alpha.coerceIn(0f, 1f)
+            current = node.parent as? View
         }
-        lastClipResult = clipped
-        if (clipped) clippedFrames++
-        return clipped
+        return if (current === host) alpha else Float.NaN
     }
 
     private fun updateNativeSource(source: Source, session: IconSession): Boolean {
         if (source.kind == Kind.BATTERY) {
             val sourceBounds = viewBoundsInHost(source.view, session.host, session.host.rootView) ?: return false
-            val alpha = NativeIconVisibility.branchAlpha(source.view, session.host)
+            val alpha = sourceAlpha(source.view, session.host)
             if (!alpha.isFinite() || alpha <= 0f) return false
             source.bounds = bounds(sourceBounds) ?: return false
             source.nativeAlpha = alpha
@@ -350,16 +336,17 @@ class NativeControlCenterTransition {
     }
 
     private fun configurePainters(session: IconSession, finalBattery: View) {
-        val settings = session.module.controlCenterSettings()
+        val settings = session.module.sessionSettings()
         PainterConfigurator.apply(componentPainter, settings.appearance(), session.module.currentDuoWifiProgress())
         PainterConfigurator.apply(singleSignalPainter, settings.appearance(), session.module.currentDuoWifiProgress())
         componentPainter.setStatusFont(session.module.statusFont)
         componentPainter.setMotion(0f)
+        componentPainter.setContentPixelUnit(session.module.contentPixelUnit(settings))
         val text = session.module.batteryText?.get(finalBattery) as? TextView
         tint = text?.currentTextColor ?: -1
         coloured = settings.coloured()
         val requested = session.dp(settings.size()).toFloat()
-        unit = min(requested, finalBattery.height.toFloat()) / 120f
+        unit = NativeIconComponentGeometry.iconUnit(requested, finalBattery.width, finalBattery.height)
     }
 
     private fun resolveFinalSession(session: IconSession): IconSession? {
@@ -388,18 +375,36 @@ class NativeControlCenterTransition {
             || settingsSignature(session) != capturedSettingsSignature
         ) return false
 
+        val currentSlots = captureNativeSlots(session) ?: return false
+        if (currentSlots.size != nativeSlots.size
+            || currentSlots.any { current -> nativeSlots.none { captured -> captured === current } }
+        ) return false
+
         for (source in sources) {
             if (source.view.rootView !== session.host.rootView
                 || source.view.windowToken !== session.host.windowToken
             ) return false
             if (source.kind == Kind.BATTERY) continue
-            val root = nativeSignalRoot(source.view) ?: return false
+            var statusRoot: View? = source.view
+            while (statusRoot != null && statusRoot !== session.host.rootView
+                && statusRoot.javaClass.name != ModuleMain.MOBILE && statusRoot.javaClass.name != ModuleMain.WIFI
+            ) statusRoot = statusRoot.parent as? View
+            if (statusRoot == null || statusRoot === session.host.rootView) return false
             try {
-                if (!session.wanted(root)) return false
+                if (!session.wanted(statusRoot)) return false
             } catch (_: Throwable) {
                 return false
             }
             val image = source.view as? ImageView ?: continue
+            val expectedImage = when (statusRoot.javaClass.name) {
+                ModuleMain.MOBILE -> findImage(statusRoot) { resourceName(it) == MOBILE_SIGNAL }
+                ModuleMain.WIFI -> findImage(statusRoot) { it.drawable != null }
+                else -> null
+            }
+            if (expectedImage !== image) return false
+            if (source.kind == Kind.MOBILE
+                && session.module.mobileSubId?.getInt(statusRoot) != source.subscriptionId
+            ) return false
             val drawable = image.drawable ?: return false
             if (drawable !== source.drawable || drawable.level != source.drawableLevel
                 || drawable.state.contentHashCode() != source.drawableStateHash
@@ -417,7 +422,7 @@ class NativeControlCenterTransition {
     }
 
     private fun settingsSignature(session: IconSession): Int {
-        val settings = session.module.controlCenterSettings()
+        val settings = session.module.sessionSettings()
         return listOf(
             settings.mode(), settings.size(), settings.batterySize(), settings.weight(),
             settings.wifiWeight(), settings.technologyWeight(), settings.wifiScale(),
@@ -431,38 +436,124 @@ class NativeControlCenterTransition {
     private fun updateTargets(session: IconSession, finalTarget: IconSession): Boolean {
         val targetBattery = finalTarget.battery
         val minimum = unit * 120f
-        if (!unit.isFinite() || unit <= 0f || minimum <= 0f) return false
+        if (!unit.isFinite() || unit <= 0f || minimum <= 0f) return targetUnavailable("unit")
         val insetLeft = (targetBattery.width - minimum) / 2f
         val insetTop = (targetBattery.height - minimum) / 2f
-        batteryToHost.set(matrixToHost(targetBattery, session.host) ?: return false)
+        if (matrixToHost(targetBattery, session.host) == null) return targetUnavailable("battery-matrix")
         val iconTarget = RectF(insetLeft, insetTop, insetLeft + minimum, insetTop + minimum)
-        mapFromView(targetBattery, session.host, iconTarget, mappedRect) ?: return false
-        val targetIcon = bounds(mappedRect) ?: return false
+        mapFromView(targetBattery, session.host, iconTarget, mappedRect) ?: return targetUnavailable("battery-bounds")
+        val targetIcon = bounds(mappedRect) ?: return targetUnavailable("battery-bounds-invalid")
+        val settings = session.module.sessionSettings()
+        signalTargetRenderer.prepareNativeSignalTarget(
+            componentPainter,
+            session.module.state,
+            signalTarget,
+            insetLeft,
+            insetTop,
+            unit,
+            session.module.currentDuoWifiProgress(),
+            targetBattery.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+            settings.weight(),
+            settings.appearance().dualStyle(),
+            settings.batteryNumberPlacement()
+        )
+        if (!mapNativeSignalTarget(targetBattery, session.host)) return targetUnavailable("signal-target-map")
         val sourceSignals = sources.filter { it.kind == Kind.MOBILE }
         for (source in sources) {
             source.viewportTarget = targetIcon
             when (source.kind) {
                 Kind.BATTERY -> source.target = targetIcon
                 Kind.WIFI -> {
-                    if (!session.module.state.showWifi()
-                        || !componentPainter.wifiBounds(session.module.state, imageRect)
-                        || !NativeIconComponentGeometry.mapToViewBounds(imageRect, unit, insetLeft, insetTop, imageRect)
-                    ) return false
-                    mapFromView(targetBattery, session.host, imageRect, mappedRect) ?: return false
-                    source.target = bounds(mappedRect) ?: return false
+                    if (!session.module.state.showWifi()) return targetUnavailable("wifi-not-visible")
+                    val glyphBounds = componentPainter.wifiGlyphs.bounds()
+                    if (!componentPainter.wifiBounds(session.module.state, imageRect)) {
+                        return targetUnavailable("wifi-glyph-anchor-glyph=" + glyphBounds + "-scale=" + componentPainter.wifiScale)
+                    }
+                    if (!NativeIconComponentGeometry.mapToViewBounds(imageRect, unit, insetLeft, insetTop, imageRect)) {
+                        return targetUnavailable("wifi-view-bounds-frame=" + imageRect + "-unit=" + unit + "-inset=" + insetLeft + "," + insetTop + "-size=" + targetBattery.width + "x" + targetBattery.height)
+                    }
+                    mapFromView(targetBattery, session.host, imageRect, mappedRect) ?: return targetUnavailable("wifi-map")
+                    source.target = bounds(mappedRect) ?: return targetUnavailable("wifi-target")
                 }
                 Kind.MOBILE -> {
                     val cardIndex = sourceSignals.indexOf(source)
-                    if (cardIndex !in capturedSubscriptions.indices
-                        || !componentPainter.signalBounds(session.module.state, cardIndex, imageRect)
-                        || !NativeIconComponentGeometry.mapToViewBounds(imageRect, unit, insetLeft, insetTop, imageRect)
-                    ) return false
-                    mapFromView(targetBattery, session.host, imageRect, mappedRect) ?: return false
-                    source.target = bounds(mappedRect) ?: return false
+                    if (cardIndex !in capturedSubscriptions.indices || !nativeSignalBounds(cardIndex, mappedRect)) {
+                        return targetUnavailable("mobile-component-bounds-$cardIndex")
+                    }
+                    source.target = bounds(mappedRect) ?: return targetUnavailable("mobile-target-$cardIndex")
                 }
             }
         }
         return true
+    }
+
+    private fun mapNativeSignalTarget(targetBattery: View, host: ViewGroup): Boolean {
+        val matrix = matrixToHost(targetBattery, host) ?: return false
+        val rows = if (capturedDualSim) StackedSignals.ROWS else 1
+        for (row in 0 until rows) {
+            for (slot in 0..<StackedSignals.BARS) {
+                val element = row * StackedSignals.BARS + slot
+                val width = if (signalTarget.width[element] > 0f)
+                    signalTarget.width[element] else signalTarget.radius[element] * 2f
+                val height = if (signalTarget.height[element] > 0f)
+                    signalTarget.height[element] else signalTarget.radius[element] * 2f
+                if (width <= 0f || height <= 0f) continue
+                imageRect.set(
+                    signalTarget.x[element] - width / 2f,
+                    signalTarget.y[element] - height / 2f,
+                    signalTarget.x[element] + width / 2f,
+                    signalTarget.y[element] + height / 2f
+                )
+                matrix.mapRect(mappedRect, imageRect)
+                if (!mappedRect.isFinitePositive()) return false
+                signalTarget.x[element] = mappedRect.centerX()
+                signalTarget.y[element] = mappedRect.centerY()
+                signalTarget.width[element] = mappedRect.width()
+                signalTarget.height[element] = mappedRect.height()
+                signalTarget.radius[element] = min(mappedRect.width(), mappedRect.height()) / 2f
+            }
+            pointBuffer[0] = signalTarget.rowAnchorX[row]
+            pointBuffer[1] = signalTarget.rowAnchorY[row]
+            matrix.mapPoints(pointBuffer)
+            if (!pointBuffer[0].isFinite() || !pointBuffer[1].isFinite()) return false
+            signalTarget.rowAnchorX[row] = pointBuffer[0]
+            signalTarget.rowAnchorY[row] = pointBuffer[1]
+            pointBuffer[0] = signalTarget.rowCrossX[row]
+            pointBuffer[1] = signalTarget.rowCrossY[row]
+            matrix.mapPoints(pointBuffer)
+            if (!pointBuffer[0].isFinite() || !pointBuffer[1].isFinite()) return false
+            signalTarget.rowCrossX[row] = pointBuffer[0]
+            signalTarget.rowCrossY[row] = pointBuffer[1]
+            signalTarget.rowCrossWeight[row] = matrix.mapRadius(signalTarget.rowCrossWeight[row])
+        }
+        return true
+    }
+
+    private fun nativeSignalBounds(row: Int, out: RectF): Boolean {
+        val rows = if (capturedDualSim) StackedSignals.ROWS else 1
+        if (row !in 0 until rows) return false
+        out.setEmpty()
+        for (slot in 0..<StackedSignals.BARS) {
+            val element = row * StackedSignals.BARS + slot
+            val width = if (signalTarget.width[element] > 0f)
+                signalTarget.width[element] else signalTarget.radius[element] * 2f
+            val height = if (signalTarget.height[element] > 0f)
+                signalTarget.height[element] else signalTarget.radius[element] * 2f
+            if (width <= 0f || height <= 0f || signalTarget.alpha[element] <= 0f) continue
+            imageRect.set(
+                signalTarget.x[element] - width / 2f,
+                signalTarget.y[element] - height / 2f,
+                signalTarget.x[element] + width / 2f,
+                signalTarget.y[element] + height / 2f
+            )
+            out.union(imageRect)
+        }
+        return out.isFinitePositive()
+    }
+
+    private fun targetUnavailable(reason: String): Boolean {
+        lastPrepareFailure = reason
+        return false
     }
 
     private fun renderBitmap(): Boolean {
@@ -480,7 +571,6 @@ class NativeControlCenterTransition {
             val save = offscreen.save()
             try {
                 offscreen.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                for (obstacle in textObstacles) offscreen.clipOutRect(obstacle)
                 renderFrame(offscreen)
             } finally {
                 offscreen.restoreToCount(save)
@@ -492,12 +582,11 @@ class NativeControlCenterTransition {
     private fun renderFrame(canvas: Canvas) {
         val session = owner ?: return
         val p = progress
-        val targetAlpha = p
 
         for (source in sources) {
             val target = source.target ?: continue
             val viewportTarget = source.viewportTarget ?: continue
-            val sourceAlpha = NativeClosingMotion.sourceOpacity(source.nativeAlpha, p)
+            val sourceAlpha = NativeClosingMotion.componentOpacity(source.nativeAlpha)
             val frame = NativeClosingMotion.frame(
                 NativeClosingMotion.Element(source.bounds, sourceAlpha),
                 NativeClosingMotion.Element(target, sourceAlpha),
@@ -513,34 +602,29 @@ class NativeControlCenterTransition {
                     Kind.BATTERY -> drawPartInBounds(canvas, rect, session.module.state, 0, sourceFrameAlpha)
                     Kind.WIFI -> drawWifiInBounds(canvas, rect, session.module.state, sourceFrameAlpha)
                     Kind.MOBILE -> {
-                        if (SingleSubscriptionSignalState.project(
+                        val row = capturedSubscriptions.indexOf(source.subscriptionId)
+                        imageRect.set(source.bounds.left, source.bounds.top, source.bounds.right, source.bounds.bottom)
+                        if (row >= 0 && SingleSubscriptionSignalState.project(
                                 session.module.state, source.subscriptionId, mobileState
                             )
-                        ) drawSignalInBounds(canvas, rect, mobileState, sourceFrameAlpha)
+                        ) nativeSignalRenderer.drawNativeElements(
+                            canvas,
+                            imageRect,
+                            row,
+                            p,
+                            mobileState.singleBars(),
+                            mobileState.mobileKnown && mobileState.simPresent && mobileState.inService && !mobileState.airplane,
+                            mobileState.showMobileCross(),
+                            source.nativeAlpha,
+                            singleSignalPainter.weight,
+                            tint,
+                            signalTarget
+                        )
                     }
                 }
             } finally {
                 canvas.restoreToCount(save)
             }
-        }
-
-        val battery = finalSession?.battery ?: return
-        val minimum = unit * 120f
-        val left = (battery.width - minimum) / 2f
-        val top = (battery.height - minimum) / 2f
-        val save = canvas.save()
-        try {
-            canvas.concat(batteryToHost)
-            canvas.clipRect(left, top, left + minimum, top + minimum)
-            componentPainter.drawPartMasked(
-                canvas, left, top, minimum, session.module.state, tint, coloured,
-                7 or IconPainter.Companion.MASK_HIDE_TECHNOLOGY,
-                targetAlpha
-            )
-        } catch (error: Throwable) {
-            throw error
-        } finally {
-            canvas.restoreToCount(save)
         }
     }
 
@@ -552,50 +636,13 @@ class NativeControlCenterTransition {
             canvas.translate(target.centerX(), target.centerY())
             canvas.scale(side / 120f, side / 120f)
             componentPainter.drawPartMasked(
-                canvas, -60f, -60f, 120f, state, tint, coloured, 1 shl part, alpha
+                canvas, -60f, -60f, 120f, state, tint, coloured,
+                (1 shl part) or IconPainter.Companion.MASK_HIDE_SIGNALS
+                        or IconPainter.Companion.MASK_HIDE_CENTRE
+                        or IconPainter.Companion.MASK_HIDE_TECHNOLOGY
+                        or IconPainter.Companion.MASK_HIDE_WIFI,
+                alpha
             )
-        } finally { canvas.restoreToCount(save) }
-    }
-
-    private fun drawSignalInBounds(canvas: Canvas, target: RectF, state: IconState, alpha: Float) {
-        if (target.width() <= 0f || target.height() <= 0f || alpha <= 0f) return
-        val save = canvas.save()
-        try {
-            canvas.translate(target.left, target.top)
-            canvas.scale(
-                target.width() / ControlCenterSignalGeometry.WIDTH,
-                target.height() / ControlCenterSignalGeometry.HEIGHT
-            )
-            signalPaint.color = tint
-            signalPaint.style = Paint.Style.FILL
-            val activeBars = state.singleBars()
-            val strokeHalf = ControlCenterSignalGeometry.STROKE_WIDTH / 2f
-            val cross = state.showMobileCross()
-            val crossX = ControlCenterSignalGeometry.WIDTH / 2f
-            val crossY = ControlCenterSignalGeometry.HEIGHT / 2f
-            for (bar in 0..3) {
-                val left = ControlCenterSignalGeometry.barCenterX(bar) - strokeHalf
-                val top = ControlCenterSignalGeometry.barTop(bar)
-                val right = left + ControlCenterSignalGeometry.STROKE_WIDTH
-                val bottom = top + ControlCenterSignalGeometry.barHeight(bar)
-                if (!ControlCenterSignalGeometry.shouldDrawBar(
-                        bar, cross, singleSignalPainter.weight
-                    )
-                ) continue
-                signalPaint.alpha = DisplayPolicy.paintAlpha(
-                    tint, if (bar < activeBars) 255 else 64, alpha
-                )
-                canvas.drawRoundRect(left, top, right, bottom, strokeHalf, strokeHalf, signalPaint)
-            }
-            if (cross) {
-                singleSignalPainter.opacity = alpha
-                singleSignalPainter.drawSignalCross(
-                    canvas,
-                    tint,
-                    crossX,
-                    crossY
-                )
-            }
         } finally { canvas.restoreToCount(save) }
     }
 
@@ -624,8 +671,8 @@ class NativeControlCenterTransition {
         subId: Int = -1
     ): Source? {
         val drawable = image.drawable ?: return null
-        if (drawable.alpha <= 0 || image.visibility != View.VISIBLE || image.alpha <= 0f) return null
-        val nativeAlpha = NativeIconVisibility.branchAlpha(image, host) * (drawable.alpha / 255f)
+        if (drawable.alpha <= 0 || nativeVisibility.visibility(image) != View.VISIBLE || image.alpha <= 0f) return null
+        val nativeAlpha = sourceAlpha(image, host) * (drawable.alpha / 255f)
         if (!nativeAlpha.isFinite() || nativeAlpha <= 0f) return null
         val optical = opticalBounds(image, drawable) ?: return null
         optical.offset(drawable.bounds.left.toFloat(), drawable.bounds.top.toFloat())
@@ -698,52 +745,41 @@ class NativeControlCenterTransition {
         } finally { bitmap.recycle() }
     }
 
-    private fun captureTechnologyObstacles(session: IconSession): Boolean {
-        textObstacles.clear()
-        val host = session.host
+    /** Own the full FAKE native slots so OEM label and badge children are hidden together. */
+    private fun captureNativeSlots(session: IconSession): List<View>? {
+        val roots = ArrayList<View>()
         for (index in 0 until session.icons.childCount) {
-            val mobile = session.icons.getChildAt(index)
-            if (mobile.javaClass.name != ModuleMain.MOBILE) continue
-            val labels = ArrayList<View>()
-            collect(mobile, labels) { it is TextView }
-            for (label in labels) {
-                val textView = label as TextView
-                if (textView.visibility != View.VISIBLE || textView.alpha <= 0f || textView.text.isNullOrEmpty()) continue
-                val layout = textView.layout ?: return false
-                imageRect.setEmpty()
-                for (line in 0 until layout.lineCount) {
-                    imageRect.union(
-                        layout.getLineLeft(line), layout.getLineTop(line).toFloat(),
-                        layout.getLineRight(line), layout.getLineBottom(line).toFloat()
-                    )
-                }
-                if (imageRect.isEmpty) continue
-                imageRect.offset(textView.totalPaddingLeft.toFloat(), textView.totalPaddingTop.toFloat())
-                val matrix = matrixToHost(textView, host) ?: return false
-                matrix.mapRect(mappedRect, imageRect)
-                if (!mappedRect.isFinitePositive()) return false
-                textObstacles.add(RectF(mappedRect))
+            val root = session.icons.getChildAt(index)
+            if (root.javaClass.name == ModuleMain.MOBILE || root.javaClass.name == ModuleMain.WIFI) {
+                session.module.signals[root] = session
+                roots.add(root)
             }
         }
-        return true
+        return try {
+            NativeIconVisibilityPolicy.fakeNativeSlots(
+                roots,
+                fakeHost = session.from == 5,
+                slot = { root ->
+                    when (root.javaClass.name) {
+                        ModuleMain.MOBILE -> "mobile"
+                        ModuleMain.WIFI -> "wifi"
+                        else -> null
+                    }
+                },
+                wanted = { root ->
+                    session.wanted(root)
+                            && (root.javaClass.name != ModuleMain.WIFI || session.module.state.showWifi())
+                }
+            )
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun findImage(root: View, predicate: (ImageView) -> Boolean): ImageView? {
         if (root is ImageView && predicate(root)) return root
         if (root is ViewGroup) for (index in 0 until root.childCount) {
             findImage(root.getChildAt(index), predicate)?.let { return it }
-        }
-        return null
-    }
-
-    private fun nativeSignalRoot(view: View): View? {
-        var ancestor = view.parent as? View
-        var depth = 0
-        while (ancestor != null && depth++ < 12) {
-            if (ancestor.javaClass.name == ModuleMain.MOBILE || ancestor.javaClass.name == ModuleMain.WIFI) {
-                return ancestor
-            }
-            ancestor = ancestor.parent as? View
         }
         return null
     }
@@ -792,7 +828,12 @@ class NativeControlCenterTransition {
     private fun RectF.isFinitePositive(): Boolean = left.isFinite() && top.isFinite()
             && right.isFinite() && bottom.isFinite() && width() > 0f && height() > 0f
 
-    private fun unavailable(): Boolean { clearFrame(); return false }
+
+    private fun unavailable(reason: String = "geometry-unavailable"): Boolean {
+        lastPrepareFailure = reason
+        clearFrame()
+        return false
+    }
 
     private fun diagnose(session: IconSession, stage: String) {
         if (lastDiagnostic == stage) return
@@ -815,10 +856,9 @@ class NativeControlCenterTransition {
             4, ModuleMain.TAG,
             "nativeTransition host=5 stage=progress-bucket observedControl=${control.coerceIn(0f, 1f)} " +
                     "lastFrameControl=$lastFrameControl frameProgress=$progress " +
-                    "prepareCalls=$prepareCalls prepared=$preparedFrames($lastPrepareResult) " +
+                    "prepareCalls=$prepareCalls prepared=$preparedFrames($lastPrepareResult) failure=$lastPrepareFailure " +
                     "drawCalls=$drawCalls drawn=$drawnFrames($lastDrawResult) " +
-                    "clipCalls=$clipCalls clipped=$clippedFrames($lastClipResult) " +
-                    "suppressedLeafDrawsTotal=$suppressedLeafDraws start=$captureStartControl pending=$capturePending " +
+                    "ownership=visibility start=$captureStartControl pending=$capturePending " +
                     "host=${session.host.width}x${session.host.height}/${session.host.scrollX},${session.host.scrollY} " +
                     "geometry=$geometry"
         )
@@ -841,10 +881,10 @@ class NativeControlCenterTransition {
             val visible = views.filter { diagnosticAlpha(view = it) > 0f }
             val geometry = visible.take(12).joinToString("|") { view ->
                 val area = viewBoundsInHost(view, fake.host, fake.host.rootView)
-                val signalClipOverlap = area != null && sources.any {
+                val signalOverlap = area != null && sources.any {
                     it.kind == Kind.MOBILE && RectF.intersects(rect(it.bounds), area)
                 }
-                val wifiClipOverlap = area != null && sources.any {
+                val wifiOverlap = area != null && sources.any {
                     it.kind == Kind.WIFI && RectF.intersects(rect(it.bounds), area)
                 }
                 val targetOverlap = area != null && sources.any {
@@ -852,11 +892,13 @@ class NativeControlCenterTransition {
                         RectF.intersects(rect(target), area)
                     } == true
                 }
+                val slot = nativeSlotRoot(view, sampled.host)
                 "${resourceName(view) ?: view.javaClass.simpleName}:" +
                         "localAlpha=${view.alpha}:branchAlphaToHost=${diagnosticAlpha(view, sampled.host)}:" +
-                        "effectiveAlpha=${diagnosticAlpha(view)}:selected=${leafOwners.containsKey(view)}:" +
-                        "fakeMaskApplied=${sampled === fake}:signalClipOverlap=$signalClipOverlap:" +
-                        "wifiClipOverlap=$wifiClipOverlap:targetOverlap=$targetOverlap:bounds=$area"
+                        "effectiveAlpha=${diagnosticAlpha(view)}:leased=${fake.nativeClosingOverlay.ownsNativeView(view)}:" +
+                        "slotLeased=${slot?.let(fake.nativeClosingOverlay::ownsNativeView) == true}:" +
+                        "signalOverlap=$signalOverlap:wifiOverlap=$wifiOverlap:" +
+                        "targetOverlap=$targetOverlap:bounds=$area"
             }
             val hostArea = viewBoundsInHost(sampled.host, fake.host, fake.host.rootView)
             val parent = sampled.host.parent as? ViewGroup
@@ -864,7 +906,7 @@ class NativeControlCenterTransition {
             fake.module.log(
                 4, ModuleMain.TAG,
                 "nativeTransition host=5 stage=native-views from=${sampled.from} " +
-                        "fakeMaskApplied=${sampled === fake} candidates=${views.size} visible=${visible.size} " +
+                        "fakeVisibilityLease=${sampled === fake} candidates=${views.size} visible=${visible.size} " +
                         "omitted=${(visible.size - min(12, visible.size)).coerceAtLeast(0)} " +
                         "localVisibility=${sampled.host.visibility} windowVisibility=${sampled.host.windowVisibility} " +
                         "shown=${sampled.host.isShown} hostLocalAlpha=${sampled.host.alpha} " +
@@ -898,16 +940,26 @@ class NativeControlCenterTransition {
         return if (stopAt == null) alpha else Float.NaN
     }
 
+    private fun nativeSlotRoot(view: View, host: View): View? {
+        var current: View? = view
+        var depth = 0
+        while (current != null && current !== host && depth++ < 32) {
+            if (current.javaClass.name == ModuleMain.MOBILE || current.javaClass.name == ModuleMain.WIFI) return current
+            current = current.parent as? View
+        }
+        return null
+    }
+
     private fun clearFrame() {
+        nativeVisibility.release()
+        sourceViews.clear()
+        nativeSlots.clear()
         owner = null
         finalSession = null
         sources.clear()
-        leafOwners.clear()
-        textObstacles.clear()
         ready = false
         capturePending = false
         closingCandidateControl = Float.NaN
-        traversing = false
         progress = 0f
         capturedSubscriptions = emptyList()
     }

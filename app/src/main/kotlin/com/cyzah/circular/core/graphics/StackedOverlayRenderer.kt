@@ -70,6 +70,8 @@ class StackedOverlayRenderer {
     private var barLeft = 0f
     private var labelLeft = 0f
     private var labelsEnabled = true
+    private var targetOnly = false
+    private val nativeTargetSignals = StackedSignals()
     private var compactEndpoint = false
     private val batteryObstacle = RectF()
     private val labelBounds = RectF()
@@ -150,6 +152,57 @@ class StackedOverlayRenderer {
         this.centreBarsWhenLabelsHidden = centreBarsWhenLabelsHidden
         this.dualStyle = dualStyle
         this.numberPlacement = numberPlacement
+    }
+
+    /** Populate the exact status-bar signal target slots without drawing a separate stacked overlay. */
+    fun prepareNativeSignalTarget(
+        endpointPainter: IconPainter,
+        state: IconState,
+        target: StackedSignals.Target,
+        trinityLeft: Float,
+        trinityTop: Float,
+        unit: Float,
+        duoWifiProgress: Float,
+        rtl: Boolean,
+        ringWeightPercent: Int,
+        dualStyle: DualStyle,
+        numberPlacement: BatteryNumberPlacement?
+    ) {
+        val minimum = unit * 120f
+        frame(
+            left = trinityLeft,
+            right = trinityLeft + minimum,
+            centreY = trinityTop + minimum / 2f,
+            morph = 0f,
+            signalXProgress = 0f,
+            trinityLeft = trinityLeft,
+            trinityTop = trinityTop,
+            unit = unit,
+            capsuleUnit = unit,
+            density = 1f,
+            motionProgress = 0f,
+            duoWifiProgress = duoWifiProgress,
+            capsuleRadius = if (dualStyle == DualStyle.CAPSULE)
+                endpointPainter.capsuleDotRadius(state) * unit
+            else
+                0f,
+            tint = -1,
+            ringWeightPercent = ringWeightPercent,
+            rtl = rtl,
+            fitLabels = false,
+            centreBarsWhenLabelsHidden = false,
+            dualStyle = dualStyle,
+            numberPlacement = numberPlacement
+        )
+        val previousLabelsEnabled = labelsEnabled
+        labelsEnabled = false
+        targetOnly = true
+        try {
+            draw(null, endpointPainter, endpointPainter, nativeTargetSignals, target, state, null, null)
+        } finally {
+            targetOnly = false
+            labelsEnabled = previousLabelsEnabled
+        }
     }
 
     fun draw(
@@ -433,6 +486,10 @@ class StackedOverlayRenderer {
             target,
             if (dual) StackedSignals.Companion.ROWS else 1
         )
+        updateNativeCrossTargets(
+            endpointPainter, state, target, dual, signalMotion, signalXMotion
+        )
+        if (targetOnly) return
 
         if (centreRow >= 0) {
             target.centreRow = centreRow
@@ -489,6 +546,65 @@ class StackedOverlayRenderer {
             rtl,
             target
         )
+    }
+
+    private fun updateNativeCrossTargets(
+        endpointPainter: IconPainter,
+        state: IconState,
+        target: StackedSignals.Target,
+        dual: Boolean,
+        signalMotion: Float,
+        signalXMotion: Float
+    ) {
+        target.rowCrossX.fill(0f)
+        target.rowCrossY.fill(0f)
+        target.rowCrossWeight.fill(0f)
+        val rows = if (dual) StackedSignals.Companion.ROWS else 1
+        val signalWeight = AppearanceScale.ringWeight(ringWeightPercent)
+        val contentX = endpointPainter.contentX(2)
+        val contentY = endpointPainter.contentY(2)
+        for (row in 0 until rows) {
+            val cross = when {
+                dual && dualStyle == DualStyle.DUO -> {
+                    val offsetX = Motion.mix(endpointPainter.contentX(1), contentX, duoWifiProgress)
+                    val offsetY = Motion.mix(endpointPainter.contentY(1), contentY, duoWifiProgress)
+                    (trinityLeft + (60f + offsetX) * unit) to
+                            (trinityTop + (DuoLayout.dotY(row, duoWifiProgress, signalWeight) + offsetY) * unit)
+                }
+                dual && dualStyle == DualStyle.GROUPED -> {
+                    val firstDot = row * 2
+                    val x = (IconGeometry.groupedDotX(firstDot, signalXMotion, signalWeight)
+                            + IconGeometry.groupedDotX(firstDot + 1, signalXMotion, signalWeight)) / 2f
+                    val y = (IconGeometry.groupedDotY(0, signalWeight)
+                            + IconGeometry.groupedDotY(1, signalWeight)) / 2f
+                    (trinityLeft + (x + contentX) * unit) to (trinityTop + (y + contentY) * unit)
+                }
+                dual && dualStyle == DualStyle.CAPSULE ->
+                    (trinityLeft + endpointPainter.capsuleDotX(state, row, 1) * capsuleUnit) to
+                            (trinityTop + endpointPainter.capsuleDotY(state, row) * capsuleUnit)
+                dual && row == 0 ->
+                    (trinityLeft + (IconGeometry.innerDotX(1, signalXMotion, signalWeight) + contentX) * unit) to
+                            (trinityTop + (IconGeometry.innerDotY(1, signalMotion, signalWeight) + contentY) * unit)
+                dual ->
+                    (trinityLeft + (IconGeometry.outerDotX(1, signalWeight) + contentX) * unit) to
+                            (trinityTop + (IconGeometry.outerDotY(1, signalWeight) + contentY) * unit)
+                dualStyle == DualStyle.CAPSULE -> {
+                    var sumX = 0f
+                    var sumY = 0f
+                    for (slot in 0..<StackedSignals.Companion.BARS) {
+                        sumX += target.x[slot]
+                        sumY += target.y[slot]
+                    }
+                    (sumX / StackedSignals.Companion.BARS) to (sumY / StackedSignals.Companion.BARS)
+                }
+                else ->
+                    (trinityLeft + (60f + contentX) * unit) to
+                            (trinityTop + (IconGeometry.singleBarCentreY(signalWeight) + contentY) * unit)
+            }
+            target.rowCrossX[row] = cross.first
+            target.rowCrossY[row] = cross.second
+            target.rowCrossWeight[row] = endpointPainter.weight * unit
+        }
     }
 
     fun diagnosticRowLeft(): Float {
