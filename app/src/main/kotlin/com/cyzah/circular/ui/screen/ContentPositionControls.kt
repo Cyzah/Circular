@@ -21,8 +21,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cyzah.circular.domain.settings.ContentOffsets
-import com.cyzah.circular.domain.settings.AppearanceScale
-import com.cyzah.circular.domain.settings.DisplayPolicy
 import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.domain.settings.SettingsRowSerializer
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
@@ -54,16 +52,14 @@ internal fun ContentPositionControls(state: SettingsState) {
 @Composable
 private fun FixedBottomOpeningControls(state: SettingsState) {
     val revision = state.revision
-    val weight = AppearanceScale.ringWeight(
-        DisplayPolicy.weight(state.int(SettingsSchema.WEIGHT_V2, 100))
-    )
-    val defaultAngle = RingGapPolicy.defaultDuoDockedHalfAngleTenths(weight)
+    val style = state.style()
+    val defaultAngle = 0
     val angle = remember(revision, defaultAngle) { RingGapPolicy.clampFixedBottomOpeningTenths(
         state.int(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, defaultAngle)
     ) }
     val enabled = remember(revision) { state.bool(SettingsSchema.FIXED_BOTTOM_OPENING, false) }
-    var angleText by rememberSaveable { mutableStateOf(formatAngleTenths(angle)) }
-    var angleFocused by remember { mutableStateOf(false) }
+    var angleText by rememberSaveable(style) { mutableStateOf(formatAngleTenths(angle)) }
+    var angleFocused by remember(style) { mutableStateOf(false) }
     val parsedAngle = openingAngleTenths(angleText)
     val invalid = angleText.isNotEmpty() && parsedAngle == null
 

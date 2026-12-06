@@ -1,13 +1,18 @@
 package com.cyzah.circular.domain.settings
 
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 
 class StyleProfile @JvmOverloads constructor(
     @JvmField val size: Int, @JvmField val weight: Int, @JvmField val wifiScale: Int, @JvmField val wifiWeight: Int, @JvmField val technologyScale: Int,
     @JvmField val technologyWeight: Int, @JvmField val showPercent: Boolean, @JvmField val percentScale: Int, @JvmField val percentWeight: Int,
     @JvmField val swapContents: Boolean, contentOffsets: ContentOffsets? = ContentOffsets.DEFAULT,
-    @JvmField val signalWeight: Int = weight
+    @JvmField val signalWeight: Int = weight,
+    @JvmField val fixedBottomOpening: Boolean = false,
+    fixedBottomOpeningAngleTenths: Int = 0
 ) {
     @JvmField val contentOffsets: ContentOffsets
+    @JvmField val fixedBottomOpeningAngleTenths: Int =
+        RingGapPolicy.clampFixedBottomOpeningTenths(fixedBottomOpeningAngleTenths)
 
     init {
         this.contentOffsets = if (contentOffsets == null) ContentOffsets.DEFAULT else contentOffsets
@@ -19,17 +24,19 @@ class StyleProfile @JvmOverloads constructor(
                 + "|" + percentScale + "|" + percentWeight + "|" + (if (swapContents) 1 else 0)
                 + "|" + contentOffsets.topX + "|" + contentOffsets.topY
                 + "|" + contentOffsets.centerX + "|" + contentOffsets.centerY
-                + "|" + contentOffsets.bottomX + "|" + contentOffsets.bottomY + "|" + signalWeight)
+                + "|" + contentOffsets.bottomX + "|" + contentOffsets.bottomY + "|" + signalWeight
+                + "|" + (if (fixedBottomOpening) 1 else 0) + "|" + fixedBottomOpeningAngleTenths)
     }
 
     fun sameAs(other: StyleProfile?): Boolean {
         return other != null && size == other.size && weight == other.weight && signalWeight == other.signalWeight && wifiScale == other.wifiScale && wifiWeight == other.wifiWeight && technologyScale == other.technologyScale && technologyWeight == other.technologyWeight && showPercent == other.showPercent && percentScale == other.percentScale && percentWeight == other.percentWeight && swapContents == other.swapContents && contentOffsets.equals(
             other.contentOffsets
-        )
+        ) && fixedBottomOpening == other.fixedBottomOpening
+                && fixedBottomOpeningAngleTenths == other.fixedBottomOpeningAngleTenths
     }
 
     companion object {
-        private const val VERSION = "v4"
+        private const val VERSION = "v5"
         @JvmStatic fun defaults(style: DualStyle?): StyleProfile? {
             if (style == DualStyle.CAPSULE) {
                 return StyleProfile(22, 135, 120, 110, 110, 110, false, 80, 145, false)
@@ -48,8 +55,9 @@ class StyleProfile @JvmOverloads constructor(
             val legacy = parts.size == 11 && "v1" == parts[0]
             val legacyPixels = parts.size == 17 && "v2" == parts[0]
             val legacyCurrent = parts.size == 17 && "v3" == parts[0]
-            val current = parts.size == 18 && VERSION == parts[0]
-            if (!legacy && !legacyPixels && !legacyCurrent && !current) {
+            val legacySignalWeight = parts.size == 18 && "v4" == parts[0]
+            val current = parts.size == 20 && VERSION == parts[0]
+            if (!legacy && !legacyPixels && !legacyCurrent && !legacySignalWeight && !current) {
                 return null
             }
             try {
@@ -77,7 +85,9 @@ class StyleProfile @JvmOverloads constructor(
                     parts[8]!!.toInt(),
                     parts[9]!!.toInt(),
                     parseBoolean(parts[10]), offsets,
-                    if (current) parts[17]!!.toInt() else parts[2]!!.toInt()
+                    if (current || legacySignalWeight) parts[17]!!.toInt() else parts[2]!!.toInt(),
+                    if (current) parseBoolean(parts[18]) else false,
+                    if (current) parts[19]!!.toInt() else 0
                 )
             } catch (exception: NumberFormatException) {
                 return null

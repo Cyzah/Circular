@@ -288,12 +288,10 @@ class SettingsSnapshot private constructor(
             if (diagnosticRequest.length > 128) {
                 diagnosticRequest = ""
             }
-            val fixedBottomOpeningAngleTenths = if (values.contains(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS))
+            val fixedBottomOpeningAngleTenths =
                 RingGapPolicy.clampFixedBottomOpeningTenths(
                     values.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
                 )
-            else
-                RingGapPolicy.defaultDuoDockedHalfAngleTenths(AppearanceScale.ringWeight(weight))
 
             return SettingsSnapshot(
                 DisplayPolicy.mode(values.getInt(SettingsSchema.MODE, 0)),

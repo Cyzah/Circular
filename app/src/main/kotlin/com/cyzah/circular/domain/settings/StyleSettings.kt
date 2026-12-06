@@ -53,13 +53,14 @@ class StyleSettings(private val store: Store) {
         }
         val source = currentProfile()
         var profile: StyleProfile? = StyleProfile.Companion.decode(store.getString(profileKey(target), ""))
+        val firstVisit = profile == null
         if (profile == null) {
             profile = StyleProfile.Companion.defaults(target)
         }
         if (profile == null) {
             profile = source
         }
-        profile = normalized(target, profile)
+        profile = normalized(target, profile, firstVisit)
         val editor = store.edit()!!
             .putString(profileKey(previous), source.encode())
             .putBoolean(
@@ -95,7 +96,9 @@ class StyleSettings(private val store: Store) {
             SettingsRowSerializer.percentWeight(store),
             store.getBoolean(SettingsSchema.SWAP_CONTENTS, false),
             SettingsRowSerializer.contentOffsets(store),
-            SettingsRowSerializer.signalWeight(store)
+            SettingsRowSerializer.signalWeight(store),
+            store.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false),
+            store.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
         )
     }
 
@@ -104,17 +107,20 @@ class StyleSettings(private val store: Store) {
             return "style_profile_" + style.name.lowercase()
         }
 
-        private fun normalized(style: DualStyle?, profile: StyleProfile): StyleProfile {
+        private fun normalized(style: DualStyle?, profile: StyleProfile, firstVisit: Boolean): StyleProfile {
             val size = SizePolicy.clamp(style, profile.size)
             val swap = style != DualStyle.DUO && profile.swapContents
-            if (size == profile.size && swap == profile.swapContents) {
+            if (!firstVisit && size == profile.size && swap == profile.swapContents) {
                 return profile
             }
             return StyleProfile(
                 size, profile.weight, profile.wifiScale, profile.wifiWeight,
                 profile.technologyScale, profile.technologyWeight, profile.showPercent,
-                profile.percentScale, profile.percentWeight, swap, profile.contentOffsets,
-                profile.signalWeight
+                profile.percentScale, profile.percentWeight, swap,
+                if (firstVisit) ContentOffsets.DEFAULT else profile.contentOffsets,
+                profile.signalWeight,
+                !firstVisit && profile.fixedBottomOpening,
+                if (firstVisit) 0 else profile.fixedBottomOpeningAngleTenths
             )
         }
 
@@ -197,6 +203,8 @@ class StyleSettings(private val store: Store) {
                 )!!
                 .putInt(SettingsSchema.BOTTOM_CONTENT_OFFSET_Y_HALF_PX, profile.contentOffsets.bottomY)!!
                 .putInt(SettingsSchema.SIGNAL_WEIGHT_V2, profile.signalWeight)
+                .putBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, profile.fixedBottomOpening)
+                .putInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, profile.fixedBottomOpeningAngleTenths)
         }
     }
 }

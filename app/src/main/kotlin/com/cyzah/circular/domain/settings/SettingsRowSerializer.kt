@@ -99,12 +99,9 @@ object SettingsRowSerializer {
             if (prefs.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false)) 1 else 0)
         row.put(
             SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS,
-            if (prefs.contains(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS))
-                RingGapPolicy.clampFixedBottomOpeningTenths(
-                    prefs.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
-                )
-            else
-                RingGapPolicy.defaultDuoDockedHalfAngleTenths(AppearanceScale.ringWeight(ringWeight))
+            RingGapPolicy.clampFixedBottomOpeningTenths(
+                prefs.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
+            )
         )
         row.put(SettingsSchema.SIGNAL_WEIGHT_V2, signalWeight(prefs))
         return row.build()

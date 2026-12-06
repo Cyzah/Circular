@@ -54,12 +54,12 @@ class SettingsSnapshotTest {
     }
 
     @Test
-    fun fixedBottomOpeningDefaultsToTheDuoEndpointAndNormalizesCustomAngles() {
+    fun fixedBottomOpeningDefaultsOffAtZeroAndNormalizesCustomAngles() {
         val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
         values[SettingsSchema.WEIGHT_V2] = 100
         val defaults = SettingsSnapshot.from(MapValues(values))
         Assert.assertFalse(defaults.fixedBottomOpening())
-        Assert.assertEquals(594, defaults.fixedBottomOpeningAngleTenths())
+        Assert.assertEquals(0, defaults.fixedBottomOpeningAngleTenths())
 
         values[SettingsSchema.FIXED_BOTTOM_OPENING] = true
         values[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 623

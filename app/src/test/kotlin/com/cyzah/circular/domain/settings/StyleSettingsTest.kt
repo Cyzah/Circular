@@ -9,6 +9,65 @@ import org.junit.Test
 
 class StyleSettingsTest {
     @Test
+    fun unvisitedStylesStartWithZeroContentOffsetsAndDisabledZeroOpening() {
+        for (source in DualStyle.entries) for (target in DualStyle.entries) {
+            if (source == target) continue
+            val store = MemoryStore()
+            store.values[SettingsSchema.GROUPED_DOTS] = source == DualStyle.GROUPED
+            store.values[SettingsSchema.CAPSULE_DUAL] = source == DualStyle.CAPSULE
+            store.values[SettingsSchema.DUO_DUAL] = source == DualStyle.DUO
+            store.values[SettingsSchema.TOP_CONTENT_OFFSET_X_HALF_PX] = 13
+            store.values[SettingsSchema.BOTTOM_CONTENT_OFFSET_Y_HALF_PX] = -7
+            store.values[SettingsSchema.FIXED_BOTTOM_OPENING] = true
+            store.values[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 623
+
+            Assert.assertTrue(StyleSettings(store).select(target, true))
+
+            val actual = SettingsSnapshot.from(store)
+            Assert.assertEquals("$source -> $target", ContentOffsets.DEFAULT, actual.contentOffsets())
+            Assert.assertFalse("$source -> $target", actual.fixedBottomOpening())
+            Assert.assertEquals("$source -> $target", 0, actual.fixedBottomOpeningAngleTenths())
+        }
+    }
+
+    @Test
+    fun eachStyleRestoresTheWholeContentPositionPageAfterRestart() {
+        val store = MemoryStore()
+        for ((index, style) in DualStyle.entries.withIndex()) {
+            StyleSettings(store).select(style, true)
+            store.values[SettingsSchema.TOP_CONTENT_OFFSET_X_HALF_PX] = index + 1
+            store.values[SettingsSchema.BOTTOM_CONTENT_OFFSET_Y_HALF_PX] = -index - 1
+            store.values[SettingsSchema.FIXED_BOTTOM_OPENING] = index % 2 == 0
+            store.values[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 100 + index
+        }
+        for ((index, style) in DualStyle.entries.withIndex()) {
+            StyleSettings(store).select(style, true)
+            val actual = SettingsSnapshot.from(store)
+            Assert.assertEquals(style.name, index + 1, actual.contentOffsets().topX)
+            Assert.assertEquals(style.name, -index - 1, actual.contentOffsets().bottomY)
+            Assert.assertEquals(style.name, index % 2 == 0, actual.fixedBottomOpening())
+            Assert.assertEquals(style.name, 100 + index, actual.fixedBottomOpeningAngleTenths())
+        }
+    }
+
+    @Test
+    fun oldArchivesDoNotInheritAnotherStylesFixedOpening() {
+        val store = MemoryStore()
+        store.values[SettingsSchema.FIXED_BOTTOM_OPENING] = true
+        store.values[SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS] = 623
+        store.values["style_profile_grouped"] =
+            "v4|24|100|100|100|100|100|0|100|100|0|1|2|3|4|5|6|125"
+
+        Assert.assertTrue(StyleSettings(store).select(DualStyle.GROUPED, true))
+
+        val actual = SettingsSnapshot.from(store)
+        Assert.assertEquals(ContentOffsets(1, 2, 3, 4, 5, 6), actual.contentOffsets())
+        Assert.assertEquals(125, actual.signalWeight())
+        Assert.assertFalse(actual.fixedBottomOpening())
+        Assert.assertEquals(0, actual.fixedBottomOpeningAngleTenths())
+    }
+
+    @Test
     fun unavailableSimSavesLatestDualAppearanceAndRestoresLayered() {
         for (style in arrayOf<DualStyle>(DualStyle.DUO)) {
             val store = MemoryStore()

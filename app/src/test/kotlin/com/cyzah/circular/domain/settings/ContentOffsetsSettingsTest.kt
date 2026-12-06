@@ -181,8 +181,8 @@ class ContentOffsetsSettingsTest {
             25, 130, 105, 115, 120, 125,
             true, 90, 150, true, offsets
         )
-        Assert.assertTrue(profile.encode().startsWith("v4|"))
-        Assert.assertEquals(18, profile.encode().split("\\|".toRegex()).toTypedArray().size.toLong())
+        Assert.assertTrue(profile.encode().startsWith("v5|"))
+        Assert.assertEquals(20, profile.encode().split("\\|".toRegex()).toTypedArray().size.toLong())
         Assert.assertTrue(profile.sameAs(StyleProfile.Companion.decode(profile.encode())))
         Assert.assertFalse(
             profile.sameAs(
@@ -213,7 +213,7 @@ class ContentOffsetsSettingsTest {
         val current: StyleProfile? = StyleProfile.Companion.decode("v3" + values)
         Assert.assertNotNull(old)
         Assert.assertNotNull(current)
-        Assert.assertEquals("v4|25|130|105|115|120|125|1|90|150|1|-14|48|24|-4|-48|-26|130", old!!.encode())
+        Assert.assertEquals("v5|25|130|105|115|120|125|1|90|150|1|-14|48|24|-4|-48|-26|130|0|0", old!!.encode())
         Assert.assertEquals(-24, current!!.contentOffsets.bottomX.toLong())
     }
 
