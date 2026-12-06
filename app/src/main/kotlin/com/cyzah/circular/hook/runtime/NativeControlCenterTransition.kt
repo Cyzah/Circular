@@ -73,6 +73,9 @@ class NativeControlCenterTransition {
     private val ringGeometry = RingGeometry()
     private val ringProjection = BatteryTransferProjection()
     private val ringToHost = Matrix()
+    private val endpointToHost = Matrix()
+    private val endpointFrame = NativeIconComponentGeometry.EndpointFrame()
+    private var ringTargetProjected = false
     private val ringViewport = RectF()
     private val singleSignalPainter = IconPainter()
     private val signalTargetRenderer = StackedOverlayRenderer()
@@ -238,16 +241,14 @@ class NativeControlCenterTransition {
                 sourceViews.addAll(currentSlots)
             }
             // Host 0 can move on the final zero-progress frame, after FINAL has gone.
-            // Refresh its ring transform while retaining the last native source image.
+            // Refresh every endpoint while retaining the last native source image.
             val target = finalSession
             if (target != null && session.module.transferHostAttached(0)) {
-                val point = updateBatteryRingTarget(session, target,
-                    (target.battery.width - unit * 120f) / 2f,
-                    (target.battery.height - unit * 120f) / 2f)
-                if (point != null) sources.firstOrNull { it.kind == Kind.BATTERY }?.target = point
+                if (!updateTargets(session, target)) return unavailable(lastPrepareFailure, session)
             }
             progress = 1f
             lastFrameControl = 0f
+            refreshTint(session)
             if (!renderBitmap()) return false
             lastPrepareResult = true
             return true
@@ -541,11 +542,16 @@ class NativeControlCenterTransition {
         componentPainter.setStatusFont(session.module.statusFont)
         componentPainter.setMotion(0f)
         componentPainter.setContentPixelUnit(session.module.contentPixelUnit(settings))
-        val text = session.module.batteryText?.get(finalBattery) as? TextView
-        tint = text?.currentTextColor ?: -1
+        refreshTint(session)
         coloured = settings.coloured()
         val requested = session.dp(settings.size()).toFloat()
         unit = NativeIconComponentGeometry.iconUnit(requested, finalBattery.width, finalBattery.height)
+    }
+
+    private fun refreshTint(session: IconSession) {
+        // FAKE follows SystemUI's live dark dispatcher; FINAL only supplies geometry.
+        val text = session.module.batteryText?.get(session.battery) as? TextView
+        tint = session.module.nativeBatteryTints[session.battery] ?: text?.currentTextColor ?: -1
     }
 
     private fun resolveFinalSession(session: IconSession): IconSession? {
@@ -635,42 +641,51 @@ class NativeControlCenterTransition {
 
     private fun updateTargets(session: IconSession, finalTarget: IconSession): Boolean {
         val targetBattery = finalTarget.battery
-        val minimum = unit * 120f
-        if (!unit.isFinite() || unit <= 0f || minimum <= 0f) return targetUnavailable("unit")
+        val minimum = if (unit.isFinite() && unit > 0f) unit * 120f else 0f
         val insetLeft = (targetBattery.width - minimum) / 2f
         val insetTop = (targetBattery.height - minimum) / 2f
-        if (matrixToHost(targetBattery, session.host) == null) return targetUnavailable("battery-matrix")
-        val iconTarget = RectF(insetLeft, insetTop, insetLeft + minimum, insetTop + minimum)
-        mapFromView(targetBattery, session.host, iconTarget, mappedRect) ?: return targetUnavailable("battery-bounds")
-        val targetIcon = bounds(mappedRect) ?: return targetUnavailable("battery-bounds-invalid")
         val batteryPoint = updateBatteryRingTarget(session, finalTarget, insetLeft, insetTop)
             ?: return targetUnavailable("battery-ring-target")
+        if (!NativeIconComponentGeometry.endpointFrame(
+                targetBattery.width, targetBattery.height, unit, ringTargetProjected,
+                ringProjection.ringLocalX, ringProjection.ringLocalY,
+                ringProjection.ringUnitX, ringProjection.ringUnitY, endpointFrame
+            )
+        ) return targetUnavailable("endpoint-frame")
+        val endpointView = if (endpointFrame.projected) session.battery else targetBattery
+        val endpointMatrix = matrixToHost(endpointView, session.host)
+            ?: return targetUnavailable("endpoint-matrix")
+        endpointToHost.set(endpointMatrix)
+        endpointToHost.preTranslate(endpointFrame.originX, endpointFrame.originY)
+        endpointToHost.preScale(endpointFrame.unitX, endpointFrame.unitY)
+        imageRect.set(0f, 0f, 120f, 120f)
+        endpointToHost.mapRect(mappedRect, imageRect)
+        val targetIcon = bounds(mappedRect) ?: return targetUnavailable("battery-bounds-invalid")
         val settings = session.module.sessionSettings()
+        componentPainter.setContentPixelUnit(session.module.contentPixelUnit(settings))
         signalTargetRenderer.prepareNativeSignalTarget(
             componentPainter,
             session.module.state,
             signalTarget,
-            insetLeft,
-            insetTop,
-            unit,
+            0f,
+            0f,
+            1f,
             session.module.currentDuoWifiProgress(),
-            targetBattery.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+            (if (endpointFrame.projected) session.module.transferHost(0)?.battery else targetBattery)
+                ?.layoutDirection == View.LAYOUT_DIRECTION_RTL,
             settings.signalWeight(),
             settings.appearance().dualStyle(),
             settings.batteryNumberPlacement()
         )
-        if (!mapNativeSignalTarget(targetBattery, session.host)) return targetUnavailable("signal-target-map")
+        if (!mapNativeSignalTarget(endpointToHost)) return targetUnavailable("signal-target-map")
         var targetViewport = targetIcon
         if (capturedDualSim && componentPainter.capsuleDual) {
             if (!componentPainter.capsuleDualTransitionViewport(session.module.state, capsuleViewport)) {
                 return targetUnavailable("capsule-viewport")
             }
             imageRect.set(capsuleViewport[0], capsuleViewport[1], capsuleViewport[2], capsuleViewport[3])
-            if (!NativeIconComponentGeometry.mapToViewBounds(imageRect, unit, insetLeft, insetTop, imageRect)) {
-                return targetUnavailable("capsule-view-viewport")
-            }
-            mapFromView(targetBattery, session.host, imageRect, mappedRect)
-                ?: return targetUnavailable("capsule-viewport-map")
+            endpointToHost.mapRect(mappedRect, imageRect)
+            if (!mappedRect.isFinitePositive()) return targetUnavailable("capsule-viewport-map")
             val viewportRect = RectF(targetIcon.left, targetIcon.top, targetIcon.right, targetIcon.bottom)
             viewportRect.union(mappedRect)
             targetViewport = bounds(viewportRect) ?: return targetUnavailable("capsule-viewport-invalid")
@@ -691,10 +706,8 @@ class NativeControlCenterTransition {
                     if (!componentPainter.wifiBounds(session.module.state, imageRect)) {
                         return targetUnavailable("wifi-glyph-anchor-glyph=" + glyphBounds + "-scale=" + componentPainter.wifiScale)
                     }
-                    if (!NativeIconComponentGeometry.mapToViewBounds(imageRect, unit, insetLeft, insetTop, imageRect)) {
-                        return targetUnavailable("wifi-view-bounds-frame=" + imageRect + "-unit=" + unit + "-inset=" + insetLeft + "," + insetTop + "-size=" + targetBattery.width + "x" + targetBattery.height)
-                    }
-                    mapFromView(targetBattery, session.host, imageRect, mappedRect) ?: return targetUnavailable("wifi-map")
+                    endpointToHost.mapRect(mappedRect, imageRect)
+                    if (!mappedRect.isFinitePositive()) return targetUnavailable("wifi-map")
                     source.target = bounds(mappedRect) ?: return targetUnavailable("wifi-target")
                 }
                 Kind.MOBILE -> {
@@ -717,6 +730,7 @@ class NativeControlCenterTransition {
         val status = session.module.transferHost(0)
         val projected = status != null && status.battery.isAttachedToWindow()
                 && ringProjection.project(status, ringGeometry, session, 0f)
+        ringTargetProjected = projected
         val matrix = matrixToHost(if (projected) session.battery else finalTarget.battery, session.host)
             ?: return null
         ringToHost.set(matrix)
@@ -742,8 +756,7 @@ class NativeControlCenterTransition {
         return bounds(mappedRect)
     }
 
-    private fun mapNativeSignalTarget(targetBattery: View, host: ViewGroup): Boolean {
-        val matrix = matrixToHost(targetBattery, host) ?: return false
+    private fun mapNativeSignalTarget(matrix: Matrix): Boolean {
         val rows = if (capturedDualSim) StackedSignals.ROWS else 1
         for (row in 0 until rows) {
             for (slot in 0..<StackedSignals.BARS) {

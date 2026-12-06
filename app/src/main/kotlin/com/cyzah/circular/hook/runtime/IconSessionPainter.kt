@@ -787,14 +787,11 @@ class IconSessionPainter {
         val density = owner.battery.getResources()
             .getDisplayMetrics().density
         val endpointSettings = owner.module.sessionSettings()
-        val endpointUnit = if (this.geometry.projectedTarget)
-            owner.batteryTransferProjection.ringUnitY
-        else
-            SessionPaintPolicy.endpointUnit(
-                owner.dp(endpointSettings.size()).toFloat(),
-                owner.battery.getHeight().toFloat()
-            )
-        val capsuleUnit: Float = SessionPaintGeometry.Companion.capsuleEndpointUnit(owner)
+        val endpointUnit = SessionPaintPolicy.endpointUnit(
+            owner.dp(endpointSettings.size()).toFloat(), owner.battery.getHeight().toFloat(),
+            if (this.geometry.projectedTarget) owner.batteryTransferProjection.ringUnitY else Float.NaN
+        )
+        val capsuleUnit = endpointUnit
         val targetRadius = if (dualStyle == DualStyle.CAPSULE)
             (SessionPaintGeometry.Companion.endpointRuler(owner).capsuleDotRadius(iconState)
                     * capsuleUnit)
@@ -843,6 +840,9 @@ class IconSessionPainter {
                 appearanceSettings(owner)!!
                     .batteryNumberPlacement()
             )
+        )
+        owner.stackedOverlay.setEndpointHorizontalScale(
+            if (this.geometry.projectedTarget) owner.batteryTransferProjection.ringUnitX / endpointUnit else 1f
         )
         owner.stackedOverlay.setLabelsEnabled(
             SessionPaintPolicy.showsStackedTechnology(

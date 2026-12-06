@@ -461,10 +461,10 @@ class BatteryShapeRenderer {
         val baseline = (BatteryTransferConfig.SVG_HEIGHT / 2.0f
                 - ((owner.textMetrics.ascent + owner.textMetrics.descent) / 2.0f))
         if (placement == BatteryNumberPlacement.INSIDE) {
-            owner.textPaint.setTextAlign(Align.CENTER)
             // Copy real typeface weight and supplemental stroke without leaking
             // the erasing blend mode into the shared status-bar text paint.
             this.insideNumberMask.set(owner.textPaint)
+            this.insideNumberMask.setTextAlign(Align.CENTER)
             this.insideNumberMask.setBlendMode(if (cutout) BlendMode.DST_OUT else BlendMode.SRC_OVER)
             drawText(
                 canvas, this.insideNumberMask, digits,

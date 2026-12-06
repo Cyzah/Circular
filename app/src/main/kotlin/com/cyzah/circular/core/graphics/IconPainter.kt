@@ -1146,9 +1146,12 @@ class IconPainter {
             // 整图标绘制（状态栏静止态、AOD、设置页预览）：不参与展开动效
             this.motion = 0.0f
         }
+        val savedNumberAlign = if ((i2 and 1) != 0) this.textPaint.getTextAlign() else null
         val iSave = canvas2.save()
         var drawFailure: Throwable? = null
         try {
+            // A prior control-center readout may have used this shared paint centered.
+            if (savedNumberAlign != null) this.textPaint.setTextAlign(Align.LEFT)
             canvas.translate(f, f2)
             val f5 = f3 / 120.0f
             canvas2.scale(f5, f5)
@@ -1317,6 +1320,7 @@ class IconPainter {
             drawFailure = error
             throw error
         } finally {
+            if (savedNumberAlign != null) this.textPaint.setTextAlign(savedNumberAlign)
             try {
                 canvas2.restoreToCount(iSave)
             } catch (cleanup: Throwable) {

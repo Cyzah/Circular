@@ -23,6 +23,7 @@ public final class Canvas {
     public final java.util.List<Integer> roundRectAlphas = new java.util.ArrayList<>();
     public final java.util.List<Integer> textColors = new java.util.ArrayList<>();
     public final java.util.List<Integer> textAlphas = new java.util.ArrayList<>();
+    public final java.util.List<float[]> textPlacements = new java.util.ArrayList<>();
     public int save() { events.add("save"); return pushSave(); }
     private int pushSave() { savedLayerAlphas.put(saves, activeLayerAlpha); return saves++; }
     public int saveLayerAlpha(RectF bounds, int alpha) {
@@ -84,5 +85,6 @@ public final class Canvas {
     public void drawText(String text, float x, float y, Paint paint) {
         textColors.add(paint.getColor());
         textAlphas.add(paint.getAlpha());
+        textPlacements.add(new float[] {x, y, paint.measureText(text), paint.getTextAlign().ordinal()});
     }
 }

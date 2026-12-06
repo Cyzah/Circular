@@ -7,6 +7,32 @@ import org.junit.Test
 
 class BatteryTransferGeometryContractTest {
     @Test
+    fun projectedCapsuleSignalsUseTheStatusScaleWhenTheControlCenterHostIsTaller() {
+        Assert.assertEquals(
+            .4f, SessionPaintPolicy.endpointUnit(72f, 100f, .4f), .0001f
+        )
+        Assert.assertEquals(
+            .625f, SessionPaintPolicy.endpointUnit(72f, 48f, .625f), .0001f
+        )
+    }
+
+    @Test
+    fun projectedSignalScaleSurvivesTheLocalHostDisappearing() {
+        Assert.assertEquals(
+            .4f, SessionPaintPolicy.endpointUnit(72f, 0f, .4f), .0001f
+        )
+    }
+
+    @Test
+    fun absentOrInvalidSignalProjectionUsesTheExistingLocalScale() {
+        for (projection in floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -.5f)) {
+            Assert.assertEquals(
+                .4f, SessionPaintPolicy.endpointUnit(72f, 48f, projection), .0001f
+            )
+        }
+    }
+
+    @Test
     fun batteryGeometryMatchesProvidedSvg() {
         Assert.assertEquals(198.44f, BatteryTransferConfig.SVG_WIDTH, 0.001f)
         Assert.assertEquals(94.2f, BatteryTransferConfig.SVG_HEIGHT, 0.001f)

@@ -32,6 +32,7 @@ public final class LayeredContentGroupingTest {
                 LayeredContentGroupingTest::groupedBatteryNumbersKeepTheNeutralHostTint,
                 LayeredContentGroupingTest::capsuleBatteryNumbersKeepTheNeutralHostTint,
                 LayeredContentGroupingTest::duoBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::mergedBatteryNumbersIgnoreEarlierReadoutAlignment,
                 LayeredContentGroupingTest::glyphBoundsStaySeparateFromDigitBounds,
                 LayeredContentGroupingTest::capsuleGlyphOnlyKeepsTheWifiGroupCentered,
                 LayeredContentGroupingTest::duoReadoutRefitsAfterGlyphOrPlacementChanges,
@@ -39,7 +40,8 @@ public final class LayeredContentGroupingTest {
                 LayeredContentGroupingTest::duoDoesNotReopenTheTopAfterTheNumberMovesInside,
                 LayeredContentGroupingTest::duoKeepsTheShiftedReadoutOutlineAcrossTheMidpoint,
                 LayeredContentGroupingTest::capsuleKeepsItsOriginalTopOpening,
-                LayeredContentGroupingTest::capsuleSplitKeepsItsSixRetainedDotsVisible};
+                LayeredContentGroupingTest::capsuleSplitKeepsItsSixRetainedDotsVisible,
+                LayeredContentGroupingTest::projectedCapsuleDotsShareTheRealIndependentAxes};
         int failures = 0;
         for (Check check : checks) {
             try { check.run(); }
@@ -63,6 +65,38 @@ public final class LayeredContentGroupingTest {
 
     private static void duoBatteryNumbersKeepTheNeutralHostTint() throws Exception {
         batteryNumbersKeepTheNeutralHostTint(DualStyle.DUO);
+    }
+
+    private static void mergedBatteryNumbersIgnoreEarlierReadoutAlignment() throws Exception {
+        for (DualStyle style : new DualStyle[] {DualStyle.LAYERED, DualStyle.GROUPED, DualStyle.DUO}) {
+            for (boolean swapped : new boolean[] {false, true}) {
+                IconPainter painter = numberPainter(style);
+                painter.setSwapContents(swapped);
+                // The prior control-center inside readout used this shared paint in CENTER mode.
+                painter.textPaint.setTextAlign(Paint.Align.CENTER);
+                for (int battery : new int[] {8, 88, 100, 88}) {
+                    IconState state = state();
+                    state.battery = battery;
+                    Canvas canvas = new Canvas();
+                    int mask = 1 | IconPainter.MASK_HIDE_CENTRE | IconPainter.MASK_HIDE_SIGNALS
+                            | IconPainter.MASK_HIDE_WIFI | IconPainter.MASK_HIDE_TECHNOLOGY
+                            | IconPainter.MASK_HIDE_BATTERY_RING;
+                    painter.drawPartMasked(canvas, 0, 0, 120, state, -1, false, mask, 1);
+                    if (canvas.textPlacements.size() != 1) {
+                        throw new AssertionError("Expected one merged battery readout for " + style);
+                    }
+                    float[] submitted = canvas.textPlacements.get(0);
+                    float centre = submitted[0] + submitted[2] / 2f;
+                    if (submitted[3] == Paint.Align.CENTER.ordinal()) centre -= submitted[2] / 2f;
+                    if (submitted[3] == Paint.Align.RIGHT.ordinal()) centre -= submitted[2];
+                    close(60f, centre, "Merged battery readout center after inside-number animation: "
+                            + style + " swap=" + swapped + " battery=" + battery);
+                    if (painter.textPaint.getTextAlign() != Paint.Align.CENTER) {
+                        throw new AssertionError("A merged draw must preserve its caller's paint alignment");
+                    }
+                }
+            }
+        }
     }
 
     private static void glyphBoundsStaySeparateFromDigitBounds() throws Exception {
@@ -239,6 +273,77 @@ public final class LayeredContentGroupingTest {
                 }
             }
         }
+        }
+    }
+
+    private static void projectedCapsuleDotsShareTheRealIndependentAxes() throws Exception {
+        final float originX = 17.25f, originY = -8.75f, unitY = .8f;
+        for (boolean rtl : new boolean[] {false, true}) {
+            for (float unitX : new float[] {.625f, 1.28f}) {
+                IconPainter painter = numberPainter(DualStyle.CAPSULE);
+                painter.setContentOffsets(new ContentOffsets(14, -10, 12, -14, -8, 18));
+                IconState state = state();
+                state.battery = 88;
+                StackedSignals signals = (StackedSignals) UNSAFE.allocateInstance(StackedSignals.class);
+                set(signals, "barPaint", new Paint());
+                set(signals, "rect", new RectF());
+                StackedOverlayRenderer overlay = new StackedOverlayRenderer();
+                overlay.setLabelsEnabled(false);
+                StackedSignals.Target target = new StackedSignals.Target();
+                float radius = painter.capsuleDotRadius(state);
+                if (radius < 4 || painter.capsuleDotX(state, 0, 2) - painter.capsuleDotX(state, 0, 0) < 30
+                        || painter.capsuleDotY(state, 1) - painter.capsuleDotY(state, 0) < 80) {
+                    throw new AssertionError("Fixture must use a full-size capsule with distinct signal rows");
+                }
+                for (float progress : new float[] {0, 1, 0}) {
+                    overlay.frame(100, 220, 75, progress, progress, originX, originY, unitY, unitY, 1,
+                            progress, 0, radius * unitY, -1, 100, rtl, false, true,
+                            DualStyle.CAPSULE, BatteryNumberPlacement.INSIDE);
+                    overlay.setEndpointHorizontalScale(unitX / unitY);
+                    Canvas canvas = new Canvas();
+                    overlay.draw(canvas, painter, painter, signals, target, state, null, null);
+                    for (int row = 0; row < 2; row++) {
+                        for (int dot = 0; dot < 3; dot++) {
+                            int endpointDot = rtl ? 2 - dot : dot;
+                            float[] bounds = canvas.roundRects.get(row * 4 + dot);
+                            if (progress == 0) {
+                                close(originX + painter.capsuleDotX(state, row, endpointDot) * unitX,
+                                        (bounds[0] + bounds[2]) / 2, "Projected capsule endpoint dot X");
+                                close(originY + painter.capsuleDotY(state, row) * unitY,
+                                        (bounds[1] + bounds[3]) / 2, "Projected capsule endpoint dot Y");
+                                close(2 * radius * unitX, bounds[2] - bounds[0], "Projected capsule dot width");
+                                close(2 * radius * unitY, bounds[3] - bounds[1], "Projected capsule dot height");
+                            }
+                        }
+                        close(originX + painter.capsuleDotX(state, row, 1) * unitX,
+                                target.rowCrossX[row], "Projected capsule cross anchor X");
+                    }
+                    close(originX + painter.capsuleTextX(state) * unitX,
+                            target.centreX, "Projected capsule label anchor X");
+                    overlay.frame(100, 220, 75, progress, progress, originX, originY, unitY, unitY, 1,
+                            progress, 0, radius * unitY, -1, 100, rtl, false, true,
+                            DualStyle.CAPSULE, BatteryNumberPlacement.INSIDE);
+                    Canvas ordinary = new Canvas();
+                    overlay.draw(ordinary, painter, painter, signals, target, state, null, null);
+                    for (int row = 0; row < 2; row++) {
+                        for (int dot = 0; dot < 3; dot++) {
+                            float[] bounds = ordinary.roundRects.get(row * 4 + dot);
+                            int endpointDot = rtl ? 2 - dot : dot;
+                            if (progress == 0) {
+                                close(originX + painter.capsuleDotX(state, row, endpointDot) * unitY,
+                                        (bounds[0] + bounds[2]) / 2, "Next frame restores ordinary endpoint X scale");
+                            } else {
+                                for (int edge = 0; edge < 4; edge++) close(bounds[edge],
+                                        canvas.roundRects.get(row * 4 + dot)[edge], "Expanded bars keep their native bounds");
+                            }
+                        }
+                    }
+                }
+                overlay.prepareNativeSignalTarget(painter, state, target, originX, originY, unitY,
+                        0, rtl, 100, DualStyle.CAPSULE, BatteryNumberPlacement.INSIDE);
+                close(originX + painter.capsuleDotX(state, 0, rtl ? 2 : 0) * unitY, target.x[0],
+                        "Native target must retain its canonical scale before its own matrix mapping");
+            }
         }
     }
 

@@ -53,6 +53,7 @@ class StackedOverlayRenderer {
     private var unit = 0f
     private var capsuleUnit = 0f
     private var technologyEndpointUnit = Float.NaN
+    private var endpointHorizontalScale = 1f
     private var density = 0f
     private var motionProgress = 0f
     private var duoWifiProgress = 0f
@@ -110,6 +111,10 @@ class StackedOverlayRenderer {
         this.technologyEndpointUnit = endpointUnit
     }
 
+    fun setEndpointHorizontalScale(scale: Float) {
+        this.endpointHorizontalScale = if (scale.isFinite() && scale > 0f) scale else 1f
+    }
+
     fun frame(
         left: Float,
         right: Float,
@@ -152,6 +157,7 @@ class StackedOverlayRenderer {
         this.centreBarsWhenLabelsHidden = centreBarsWhenLabelsHidden
         this.dualStyle = dualStyle
         this.numberPlacement = numberPlacement
+        this.endpointHorizontalScale = 1f
     }
 
     /** Populate the exact status-bar signal target slots without drawing a separate stacked overlay. */
@@ -490,6 +496,7 @@ class StackedOverlayRenderer {
             endpointPainter, state, target, dual, signalMotion, signalXMotion
         )
         if (targetOnly) return
+        projectEndpointHorizontally(target, if (dual) StackedSignals.ROWS else 1)
 
         if (centreRow >= 0) {
             target.centreRow = centreRow
@@ -546,6 +553,25 @@ class StackedOverlayRenderer {
             rtl,
             target
         )
+    }
+
+    private fun projectEndpointHorizontally(target: StackedSignals.Target, rows: Int) {
+        val scale = this.endpointHorizontalScale
+        if (scale == 1f) return
+        for (element in 0 until rows * StackedSignals.BARS) {
+            target.x[element] = trinityLeft + (target.x[element] - trinityLeft) * scale
+            val diameter = target.radius[element] * 2f
+            val width = if (target.width[element] > 0f) target.width[element] else diameter
+            val height = if (target.height[element] > 0f) target.height[element] else diameter
+            target.width[element] = width * scale
+            target.height[element] = height
+            target.radius[element] = min(target.width[element], height) / 2f
+        }
+        for (row in 0 until rows) {
+            target.rowAnchorX[row] = trinityLeft + (target.rowAnchorX[row] - trinityLeft) * scale
+            target.rowCrossX[row] = trinityLeft + (target.rowCrossX[row] - trinityLeft) * scale
+        }
+        target.centreX = trinityLeft + (target.centreX - trinityLeft) * scale
     }
 
     private fun updateNativeCrossTargets(

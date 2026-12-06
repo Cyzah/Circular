@@ -39,9 +39,40 @@ public final class ClosedEndpointDrawTest {
             drawFailureRestoresCanvas(style);
             nativeOpeningRingLeavesBeforeTheBatteryExpands(style);
             nativeRingStillReturnsAtTheClosedEndpoint(style);
+            nativeTransitionFollowsTheLiveFakeTint(style);
         }
-        System.out.println("PASS " + checks + " actual closed-endpoint draws: four styles, both hosts, "
-                + "normal/waiting/transfer masks, user offsets, projected/local pixels, native opening ring exit and Canvas cleanup");
+        System.out.println("PASS " + checks + " actual closed-endpoint/native-transition checks: four styles, both hosts, "
+                + "normal/waiting/transfer masks, user offsets, projected/local pixels, live native tint, opening ring exit and Canvas cleanup");
+    }
+
+    private static void nativeTransitionFollowsTheLiveFakeTint(DualStyle style) throws Throwable {
+        ModuleMain module = new ModuleMain();
+        module.sourceSettings = settings(style, false, false);
+        IconSession source = new IconSession();
+        source.module = module;
+        View finalBattery = new View();
+        module.nativeBatteryTints.put(finalBattery, -1);
+        NativeControlCenterTransition transition = allocate(NativeControlCenterTransition.class);
+        set(transition, "componentPainter", new IconPainter());
+        set(transition, "singleSignalPainter", new IconPainter());
+        Method configure = NativeControlCenterTransition.class.getDeclaredMethod("configurePainters",
+                IconSession.class, View.class);
+        configure.setAccessible(true);
+        Field tint = NativeControlCenterTransition.class.getDeclaredField("tint");
+        tint.setAccessible(true);
+        // FINAL stays white while the live FAKE changes with the native dark dispatcher.
+        for (int expected : new int[] {0xff121212, 0xffeeeeee, 0x80123456, 0xff121212}) {
+            module.nativeBatteryTints.put(source.battery, expected);
+            try { configure.invoke(transition, source, finalBattery); }
+            catch (InvocationTargetException error) { throw error.getCause(); }
+            require(tint.getInt(transition) == expected,
+                    "Native transition must follow the live FAKE tint rather than FINAL; expected="
+                            + Integer.toHexString(expected) + " actual=" + Integer.toHexString(tint.getInt(transition)));
+        }
+        module.nativeBatteryTints.remove(source.battery);
+        configure.invoke(transition, source, finalBattery);
+        require(tint.getInt(transition) == -1, "Missing native tint and TextView must retain the neutral fallback");
+        checks++;
     }
 
     private static void nativeOpeningRingLeavesBeforeTheBatteryExpands(DualStyle style) throws Throwable {

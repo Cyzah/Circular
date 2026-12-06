@@ -15,7 +15,26 @@ public final class IconPainter {
     public IconState state;
     public RuntimeException drawFailure;
     public float contentPixelUnit() { return pixelUnit; }
+    public void setContentPixelUnit(float value) { pixelUnit = value; }
     public void setMotion(float value) { motionCalls++; motion = value; }
+    public void setStatusFont$app(StatusFont font) { }
+    public void setWeightPercent(int value) { }
+    public void setSignalWeightPercent(int value) { }
+    public void setContentOffsets(com.cyzah.circular.domain.settings.ContentOffsets value) { }
+    public void setFixedBottomOpening(boolean enabled, int angle) { }
+    public void setNetworkWeights(int wifi, int technology) { }
+    public void setLowBatteryThreshold(int value) { }
+    public void setShowPercent(boolean value) { }
+    public void setShowChargeGlyph(boolean value) { }
+    public void setBatteryText(int value) { }
+    public void setBatteryWeightPercent(int value) { }
+    public void setSwapContents(boolean value) { }
+    public void setGroupedDots(boolean value) { }
+    public void setCapsuleDual(boolean value) { }
+    public void setDuoDual(boolean value) { }
+    public void setDuoWifiProgress(float value) { }
+    public void setStatusColors(int charge, int low, int saver, int performance) { }
+    public void setCentreSizes(int wifi, int technology) { }
     public void drawPartMaskedAtReferenceUnit(Canvas canvas, float x, float y, float size,
             IconState state, int tint, boolean coloured, int mask, float alpha, float reference) {
         calls++; this.x = x; this.y = y; this.size = size; this.state = state;

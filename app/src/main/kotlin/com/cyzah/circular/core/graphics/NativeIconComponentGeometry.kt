@@ -10,6 +10,41 @@ import kotlin.math.min
 
 /** Visible component bounds in the same 120-unit frame used by [IconPainter]. */
 internal object NativeIconComponentGeometry {
+    internal class EndpointFrame {
+        var originX = 0f
+        var originY = 0f
+        var unitX = 0f
+        var unitY = 0f
+        var projected = false
+    }
+
+    /** Selects one painter frame for every component at the closed endpoint. */
+    fun endpointFrame(
+        widthPx: Int, heightPx: Int, unit: Float,
+        projected: Boolean, projectedX: Float, projectedY: Float,
+        projectedUnitX: Float, projectedUnitY: Float, out: EndpointFrame
+    ): Boolean {
+        if (projected) {
+            if (!projectedX.isFinite() || !projectedY.isFinite()
+                || !projectedUnitX.isFinite() || projectedUnitX <= 0f
+                || !projectedUnitY.isFinite() || projectedUnitY <= 0f
+            ) return false
+            out.originX = projectedX
+            out.originY = projectedY
+            out.unitX = projectedUnitX
+            out.unitY = projectedUnitY
+            out.projected = true
+            return true
+        }
+        if (widthPx <= 0 || heightPx <= 0 || !unit.isFinite() || unit <= 0f) return false
+        out.originX = (widthPx - unit * 120f) / 2f
+        out.originY = (heightPx - unit * 120f) / 2f
+        out.unitX = unit
+        out.unitY = unit
+        out.projected = false
+        return true
+    }
+
     /** Scales the centered 120-unit icon frame to fit both dimensions of its host view. */
     fun iconUnit(requestedPx: Float, widthPx: Int, heightPx: Int): Float {
         if (!requestedPx.isFinite() || requestedPx <= 0f || widthPx <= 0 || heightPx <= 0) return 0f

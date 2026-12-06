@@ -838,10 +838,12 @@ object SessionPaintPolicy {
         return !moduleWifiOwner && drawsAlpha(nativeAlpha)
     }
 
-    @JvmStatic fun endpointUnit(
+    @JvmStatic @JvmOverloads fun endpointUnit(
         configuredSizePx: Float,
-        availableHeightPx: Float
+        availableHeightPx: Float,
+        projectedUnit: Float = Float.NaN
     ): Float {
+        if (projectedUnit.isFinite() && projectedUnit > 0f) return projectedUnit
         if (!java.lang.Float.isFinite(configuredSizePx)
             || !java.lang.Float.isFinite(availableHeightPx)
         ) {

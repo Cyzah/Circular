@@ -14,6 +14,11 @@ public final class ModuleMain {
     public IconSession statusHost;
     public float control;
     public BatteryTransferState transfer;
+    public java.lang.reflect.Field batteryText;
+    public final java.util.WeakHashMap<android.view.View, Integer> nativeBatteryTints = new java.util.WeakHashMap<>();
+    public float currentDuoWifiProgress() { return 0; }
+    public float contentPixelUnit(SessionSettings ignored) { return .375f; }
+    public com.cyzah.circular.core.graphics.StatusFont getStatusFont$app() { return null; }
     public SessionSettings sessionSettings() { return sourceSettings; }
     public SessionSettings controlCenterSettings() { return centerSettings; }
     public RingGeometry transferRingGeometry(IconState ignored) { return ring; }
