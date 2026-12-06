@@ -147,6 +147,13 @@ class BatteryTransferState(private val timeline: BatteryTransferTimeline) {
         this.stageStart = 0L
     }
 
+    /** A captured native close proves the expanded battery was already visible. */
+    fun beginNativeClosing() {
+        invalidate()
+        this.observedOpen = true
+        this.phase = Phase.BATTERY_SHAPE
+    }
+
     fun phase(): Phase {
         return this.phase
     }

@@ -6,10 +6,12 @@ import android.graphics.Paint.Join
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState
 import com.cyzah.circular.core.graphics.animation.Motion
+import com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.core.graphics.geometry.RingTrackStyle
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import kotlin.math.max
+import kotlin.math.min
 
 /** Shared ring transfer layers; hosts supply geometry and their canvas transform.  */
 class BatteryTransferRingRenderer {
@@ -17,6 +19,34 @@ class BatteryTransferRingRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val circularRings = CircularRingArcRenderer()
     private val capsuleRings = CapsuleRingCanvasRenderer()
+    private val opening = NativeBatteryShapeMotion.OpeningRingFrame()
+
+    fun drawOpening(
+        canvas: Canvas, geometry: RingGeometry, battery: Int,
+        plainTint: Int, batteryTint: Int, ringProgress: Float, opacity: Float
+    ) {
+        if (opacity <= 0f || !NativeBatteryShapeMotion.updateOpeningRing(geometry, ringProgress, opening)) return
+        drawLayers(
+            canvas, geometry, battery, plainTint, batteryTint, 0f, 0f, 1f,
+            true, 0f, 0f, Motion.clamp(battery / 100f), false, 0f, Motion.clamp(opacity),
+            opening.retraction
+        )
+        if (opening.pointVisible) {
+            paint.style = Paint.Style.FILL
+            setColor(batteryTint, 255, Motion.clamp(opacity))
+            canvas.drawCircle(opening.pointX, opening.pointY, geometry.strokeWidth / 2f, paint)
+        }
+    }
+
+    fun drawSettled(
+        canvas: Canvas, geometry: RingGeometry, battery: Int,
+        plainTint: Int, batteryTint: Int, opacity: Float
+    ) {
+        drawLayers(
+            canvas, geometry, battery, plainTint, batteryTint, 0f, 0f, 1f,
+            true, 0f, 0f, Motion.clamp(battery / 100f), false, 0f, Motion.clamp(opacity)
+        )
+    }
 
     fun draw(
         canvas: Canvas, geometry: RingGeometry, state: BatteryTransferState,
@@ -59,7 +89,7 @@ class BatteryTransferRingRenderer {
         originX: Float, originY: Float, unit: Float,
         trackVisible: Boolean, traceProgress: Float, temporaryAlpha: Float,
         fillProgress: Float, pointVisible: Boolean, pointProgress: Float,
-        opacity: Float
+        opacity: Float, retraction: Float = 0f
     ) {
         if (unit <= 0.0f || opacity <= 0.0f) {
             return
@@ -79,11 +109,11 @@ class BatteryTransferRingRenderer {
             val nativeDrawn = when (geometry.kind) {
                 RingGeometry.Kind.CIRCULAR -> this.circularRings.drawTransfer(
                     canvas, geometry, trackTint, trackAlpha, trackVisible, temporaryAlpha, traceProgress,
-                    fillTint, fillProgress, pointVisible, pointProgress, opacity
+                    fillTint, fillProgress, pointVisible, pointProgress, opacity, retraction
                 )
                 RingGeometry.Kind.CAPSULE -> this.capsuleRings.drawTransfer(
                     canvas, geometry, trackTint, trackAlpha, trackVisible, traceProgress,
-                    temporaryAlpha, fillTint, fillProgress, pointVisible, pointProgress, opacity
+                    temporaryAlpha, fillTint, fillProgress, pointVisible, pointProgress, opacity, retraction
                 )
                 RingGeometry.Kind.INVALID -> false
             }
@@ -92,15 +122,16 @@ class BatteryTransferRingRenderer {
                 if (!this.path.valid()) return
                 if (trackVisible) {
                     setColor(trackTint, trackAlpha, opacity)
-                    this.path.drawTrack(canvas, this.paint)
+                    if (retraction <= 0f) this.path.drawTrack(canvas, this.paint)
+                    else this.path.drawSuffix(canvas, 1f - retraction, this.paint)
                 }
                 if (temporaryAlpha > 0.0f) {
                     setColor(trackTint, trackAlpha, temporaryAlpha * opacity)
-                    this.path.drawPrefix(canvas, traceProgress, this.paint)
+                    this.path.drawRange(canvas, retraction, traceProgress, this.paint)
                 }
                 if (fillProgress > 0.0f) {
                     setColor(fillTint, 255, opacity)
-                    this.path.drawSuffix(canvas, fillProgress, this.paint)
+                    this.path.drawSuffix(canvas, min(fillProgress, 1f - retraction), this.paint)
                 }
                 if (pointVisible) {
                     this.paint.setStyle(Paint.Style.FILL)

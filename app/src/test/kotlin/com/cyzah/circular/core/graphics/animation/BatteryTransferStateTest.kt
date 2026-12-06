@@ -7,6 +7,72 @@ import org.junit.Test
 
 class BatteryTransferStateTest {
     @Test
+    fun nativeOverlayHandsItsClosedPointToTheTimedRingEvenAfterTheFakeHostDisappears() {
+        val fixture = Fixture()
+        fun update(control: Float, overlayReady: Boolean, released: Boolean = true) {
+            val animating = BatteryTransferPolicy.animationReady(
+                false, false, overlayReady,
+                fixture.state.ringTransferVisible() || fixture.state.pointVisible()
+            )
+            fixture.update(control, 0f, control, true, animating, control == 0f, released)
+        }
+
+        update(0f, false)
+        Assert.assertEquals(BatteryTransferState.Phase.NORMAL_RING, fixture.state.phase())
+        update(0.2f, true)
+        Assert.assertTrue(fixture.state.batteryShapeVisible())
+        update(1f, true)
+        update(0.2f, true)
+        update(0f, true, false)
+        Assert.assertTrue(fixture.state.pointVisible())
+        update(0f, false, false)
+        Assert.assertEquals(BatteryTransferState.Phase.WAITING_FOR_HANDOFF, fixture.state.phase())
+        update(0f, false)
+        Assert.assertEquals(BatteryTransferState.Phase.PATH_TO_LOWER_LEFT, fixture.state.phase())
+        fixture.clock.now += BatteryTransferConfig.PATH_DURATION_MS / 2
+        update(0f, false)
+        Assert.assertEquals(0.5f, fixture.state.pointPathProgress(), EPSILON)
+        fixture.clock.now += BatteryTransferConfig.PATH_DURATION_MS / 2
+        update(0f, false)
+        Assert.assertEquals(BatteryTransferState.Phase.REAL_BATTERY_RESTORE, fixture.state.phase())
+        fixture.clock.now += BatteryTransferConfig.RESTORE_DURATION_MS
+        update(0f, false)
+        Assert.assertEquals(BatteryTransferState.Phase.NORMAL_RING, fixture.state.phase())
+        Assert.assertEquals(0.74f, fixture.state.fillProgress(74), EPSILON)
+        Assert.assertFalse(fixture.state.needsFrame())
+    }
+
+    @Test
+    fun unavailableNativeOverlayAndKeepMergedModeLeaveTheNormalRingVisible() {
+        val fixture = Fixture()
+        fixture.update(0f, 0f, 0f, true, false, true)
+        fixture.update(0.4f, 0f, 0.4f, true,
+            BatteryTransferPolicy.animationReady(false, false, false, false), false)
+        Assert.assertEquals(BatteryTransferState.Phase.NORMAL_RING, fixture.state.phase())
+        fixture.update(0.4f, 0f, 0.4f, true,
+            BatteryTransferPolicy.animationReady(false, true, true, true), false)
+        Assert.assertEquals(BatteryTransferState.Phase.NORMAL_RING, fixture.state.phase())
+        Assert.assertFalse(fixture.state.batteryShapeVisible())
+    }
+
+    @Test
+    fun capturingNativeClosingAfterAFastOpenStillRestoresTheRingFromItsEndpoint() {
+        val fixture = Fixture()
+        fixture.update(0f, 0f, 0f, true, false, true)
+        fixture.update(1f, 0f, 1f, true, false, false)
+        Assert.assertEquals(BatteryTransferState.Phase.NORMAL_RING, fixture.state.phase())
+
+        fixture.state.beginNativeClosing()
+        fixture.update(0.4f, 0f, 0.4f, true, true, false)
+        Assert.assertFalse(fixture.state.openingShape())
+        fixture.releaseToPath()
+
+        Assert.assertEquals(BatteryTransferState.Phase.PATH_TO_LOWER_LEFT, fixture.state.phase())
+        Assert.assertEquals(0f, fixture.state.pointPathProgress(), EPSILON)
+        Assert.assertTrue(fixture.state.needsFrame())
+    }
+
+    @Test
     fun startupWithClosedControlsDoesNotStartAnimation() {
         val fixture = Fixture()
 

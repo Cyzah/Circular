@@ -9,5 +9,6 @@ public final class Canvas {
     public int getSaveCount() { return count; }
     public void translate(float x, float y) { translations++; translateX = x; translateY = y; }
     public void scale(float x, float y) { scales++; scaleX = x; scaleY = y; }
+    public void concat(Matrix matrix) { }
     public void restoreToCount(int value) { restores++; count = value; }
 }

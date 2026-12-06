@@ -136,6 +136,7 @@ class CircularRingArcRenderer {
     }
 
     /** Draws transfer layers and their moving head over the same native visible arc runs. */
+    @JvmOverloads
     fun drawTransfer(
         canvas: Canvas,
         geometry: RingGeometry,
@@ -148,11 +149,13 @@ class CircularRingArcRenderer {
         fillProgress: Float,
         pointVisible: Boolean,
         pointProgress: Float,
-        opacity: Float
+        opacity: Float,
+        retraction: Float = 0f
     ): Boolean {
         if (geometry.kind != RingGeometry.Kind.CIRCULAR || !geometry.valid() || opacity <= 0.0f) return false
         updatePositionedRuns(geometry)
         if (this.positionedRunCount == 0 || this.positionedLength <= 0.0f) return false
+        val start = this.positionedLength * Motion.clamp(retraction)
         var clipSave = -1
         try {
             if (geometry.hasTopContentOutline() && updateTopContentClip(geometry)) {
@@ -161,12 +164,12 @@ class CircularRingArcRenderer {
             }
             if (trackVisible) {
                 configure(this.trackPaint, trackTint, trackAlpha, geometry.strokeWidth, opacity)
-                drawPositionedRange(canvas, geometry, this.trackPaint, 0.0f, this.positionedLength)
+                drawPositionedRange(canvas, geometry, this.trackPaint, start, this.positionedLength)
             }
             if (traceAlpha > 0.0f) {
                 configure(this.trackPaint, trackTint, trackAlpha, geometry.strokeWidth, opacity * traceAlpha)
                 drawPositionedRange(
-                    canvas, geometry, this.trackPaint, 0.0f,
+                    canvas, geometry, this.trackPaint, start,
                     this.positionedLength * Motion.clamp(traceProgress)
                 )
             }
@@ -175,7 +178,7 @@ class CircularRingArcRenderer {
                 val progress = Motion.clamp(fillProgress)
                 drawPositionedRange(
                     canvas, geometry, this.batteryPaint,
-                    this.positionedLength * (1.0f - progress), this.positionedLength
+                    max(start, this.positionedLength * (1.0f - progress)), this.positionedLength
                 )
             }
             if (pointVisible) {

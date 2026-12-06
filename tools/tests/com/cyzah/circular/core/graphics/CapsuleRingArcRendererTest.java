@@ -19,6 +19,8 @@ public final class CapsuleRingArcRendererTest {
         positionedCapsuleCutoutsSplitTheNativeArcRuns();
         transferRendererUsesNativeSegmentsForCircularAndCapsule();
         capsuleTransferComposesEachLogicalLayerOnce();
+        openingRetractionFollowsTheCapsuleContourAndIntersectsTheChargeSuffix();
+        openingWrapperRetractsNativeContoursBeforeCarryingTheGapPoint();
         capsuleDrawFailureRestoresLayerAndPaintAlpha();
         System.out.println("PASS capsule native arc/line routing and partial-progress round heads");
     }
@@ -133,6 +135,57 @@ public final class CapsuleRingArcRendererTest {
                 "Track, transient trace and fill must preserve their separate alpha values");
     }
 
+    private static void openingRetractionFollowsTheCapsuleContourAndIntersectsTheChargeSuffix() throws Exception {
+        RingGeometry geometry = new RingGeometry();
+        geometry.setCapsuleOpenings(220, 104, 90, 130, 85, 135, 7.2f, 0f, 0f, 1f);
+        float fullLength = 2f * 33f + 2f * (float) (Math.PI * 52f) + 2f * 38f;
+        float erasedRightSweep = (fullLength * .25f - 33f) / 52f * 180f / (float) Math.PI;
+
+        Canvas beforeCharge = new Canvas();
+        drawRetractingTransfer(beforeCharge, geometry, .5f, .25f);
+        require(beforeCharge.pathDrawCount == 0 && beforeCharge.circles.isEmpty(),
+                "Opening retraction must use the real capsule arcs and lines without a moving trace");
+        require(beforeCharge.arcs.size() == 3 && beforeCharge.lines.size() == 5,
+                "The lower-right line and the beginning of its cap must be erased first");
+        composedLayers(beforeCharge, new int[] {48}, -3.6f, -3.6f, 223.6f, 107.6f);
+        arc(beforeCharge, 0, 116, 0, 220, 104, 270, 180 - erasedRightSweep, 255, 7.2f);
+        arc(beforeCharge, 1, 0, 0, 104, 104, 90, 180, 255, 7.2f);
+        arc(beforeCharge, 2, 0, 0, 104, 104, 90, 180, 255, 7.2f);
+        line(beforeCharge, 0, 168, 0, 130, 0, 255, 7.2f);
+        line(beforeCharge, 1, 90, 0, 52, 0, 255, 7.2f);
+        line(beforeCharge, 2, 52, 104, 85, 104, 255, 7.2f);
+        line(beforeCharge, 3, 90, 0, 52, 0, 255, 7.2f);
+        line(beforeCharge, 4, 52, 104, 85, 104, 255, 7.2f);
+
+        Canvas throughCharge = new Canvas();
+        drawRetractingTransfer(throughCharge, geometry, .5f, .75f);
+        require(throughCharge.arcs.size() == 2 && throughCharge.lines.size() == 2,
+                "Once retraction reaches charge, track and charge must share the same suffix");
+        composedLayers(throughCharge, new int[] {48}, -3.6f, -3.6f, 223.6f, 107.6f);
+        arc(throughCharge, 0, 0, 0, 104, 104, 90, erasedRightSweep, 255, 7.2f);
+        arc(throughCharge, 1, 0, 0, 104, 104, 90, erasedRightSweep, 255, 7.2f);
+        line(throughCharge, 0, 52, 104, 85, 104, 255, 7.2f);
+        line(throughCharge, 1, 52, 104, 85, 104, 255, 7.2f);
+
+        Canvas erased = new Canvas();
+        drawRetractingTransfer(erased, geometry, .5f, 1f);
+        require(erased.arcs.isEmpty() && erased.lines.isEmpty() && erased.circles.isEmpty()
+                        && erased.pathDrawCount == 0 && erased.alphaLayers.isEmpty(),
+                "Complete retraction must leave no capsule track or charged stroke behind");
+    }
+
+    private static void drawRetractingTransfer(Canvas canvas, RingGeometry geometry,
+                                                float fillProgress, float retraction) throws Exception {
+        Class<?> type = Class.forName("com.cyzah.circular.core.graphics.CapsuleRingCanvasRenderer");
+        Object renderer = type.getConstructor().newInstance();
+        Method method = type.getMethod("drawTransfer", Canvas.class, RingGeometry.class,
+                int.class, int.class, boolean.class, float.class, float.class,
+                int.class, float.class, boolean.class, float.class, float.class, float.class);
+        Object handled = method.invoke(renderer, canvas, geometry, 0xffeeeeee, 48, true,
+                0f, 0f, 0xff55cc77, fillProgress, false, 0f, 1f, retraction);
+        require(Boolean.TRUE.equals(handled), "A valid retracting capsule must use the native renderer");
+    }
+
     private static void capsuleDrawFailureRestoresLayerAndPaintAlpha() throws Exception {
         Canvas stable = new Canvas();
         stable.throwOnDrawArc = true;
@@ -194,7 +247,8 @@ public final class CapsuleRingArcRendererTest {
                 .getConstructor().newInstance());
         Method drawLayers = type.getDeclaredMethod("drawLayers", Canvas.class, RingGeometry.class,
                 int.class, int.class, int.class, float.class, float.class, float.class,
-                boolean.class, float.class, float.class, float.class, boolean.class, float.class, float.class);
+                boolean.class, float.class, float.class, float.class, boolean.class, float.class, float.class,
+                float.class);
         drawLayers.setAccessible(true);
 
         RingGeometry circular = new RingGeometry();
@@ -202,7 +256,7 @@ public final class CapsuleRingArcRendererTest {
                 12, 12, 18, 18, 9f);
         Canvas circularCanvas = new Canvas();
         drawLayers.invoke(renderer, circularCanvas, circular, 80, 0xffeeeeee, 0xff55cc77,
-                0f, 0f, 1f, true, .25f, .4f, .5f, true, .75f, 1f);
+                0f, 0f, 1f, true, .25f, .4f, .5f, true, .75f, 1f, 0f);
         require(circularCanvas.pathDrawCount == 0, "Circular transfer layers should use native arcs");
         require(circularCanvas.arcs.size() >= 4, "Circular transfer should draw track, trace, and fill arc runs");
         require(circularCanvas.circles.size() == 1, "Circular transfer head should use the same visible arc map");
@@ -211,11 +265,64 @@ public final class CapsuleRingArcRendererTest {
         capsule.setCapsuleOpenings(220, 104, 90, 130, 85, 135, 7.2f, 0f, 0f, 1f);
         Canvas capsuleCanvas = new Canvas();
         drawLayers.invoke(renderer, capsuleCanvas, capsule, 80, 0xffeeeeee, 0xff55cc77,
-                0f, 0f, 1f, true, .25f, .4f, .5f, true, .75f, 1f);
+                0f, 0f, 1f, true, .25f, .4f, .5f, true, .75f, 1f, 0f);
         require(capsuleCanvas.pathDrawCount == 0, "Capsule transfer layers should use native arcs and lines");
         require(capsuleCanvas.arcs.size() > 2 && capsuleCanvas.lines.size() > 4,
                 "Capsule transfer should split progress across its curved and straight segments");
         require(capsuleCanvas.circles.size() == 1, "Capsule transfer head should use the shared segment map");
+    }
+
+    private static void openingWrapperRetractsNativeContoursBeforeCarryingTheGapPoint() throws Exception {
+        Class<?> type = Class.forName("com.cyzah.circular.core.graphics.BatteryTransferRingRenderer");
+        Object renderer = unsafe().allocateInstance(type);
+        set(renderer, "paint", new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG));
+        set(renderer, "circularRings", new CircularRingArcRenderer());
+        set(renderer, "capsuleRings", Class.forName("com.cyzah.circular.core.graphics.CapsuleRingCanvasRenderer")
+                .getConstructor().newInstance());
+        set(renderer, "opening", Class.forName(
+                "com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion$OpeningRingFrame")
+                .getConstructor().newInstance());
+        Method drawOpening = type.getMethod("drawOpening", Canvas.class, RingGeometry.class,
+                int.class, int.class, int.class, float.class, float.class);
+
+        RingGeometry circular = new RingGeometry();
+        circular.setCircularOpenings(DualStyle.DUO, 10, 10, 110, 110,
+                0, 0, 60, 60, 6f);
+        Canvas retracting = new Canvas();
+        drawOpening.invoke(renderer, retracting, circular, 50, 0xffeeeeee, 0xff55cc77, .25f, 1f);
+        require(retracting.pathDrawCount == 0 && retracting.lines.isEmpty()
+                        && retracting.circles.isEmpty() && retracting.arcs.size() == 2,
+                "The opening wrapper must use native remaining arcs before carrying a point");
+        arc(retracting, 0, 10, 10, 110, 110, 150, 150, 48, 6f);
+        arc(retracting, 1, 10, 10, 110, 110, 150, 120, 255, 6f);
+        require(retracting.getSaveCount() == 1, "Opening arc rendering must restore the caller's Canvas state");
+
+        Canvas circleGap = new Canvas();
+        drawOpening.invoke(renderer, circleGap, circular, 50, 0xffeeeeee, 0xff55cc77, 5f / 6f, 1f);
+        openingPoint(circleGap, 60f, 110f);
+        Canvas circleEnd = new Canvas();
+        drawOpening.invoke(renderer, circleEnd, circular, 50, 0xffeeeeee, 0xff55cc77, 1f, 1f);
+        openingPoint(circleEnd, 103.30127f, 85f);
+
+        RingGeometry capsule = new RingGeometry();
+        capsule.setCapsule(180, 80, 20, 30, 6f, -30f, 20f, 1f);
+        Canvas capsuleGap = new Canvas();
+        drawOpening.invoke(renderer, capsuleGap, capsule, 50, 0xffeeeeee, 0xff55cc77, .9270654f, 1f);
+        openingPoint(capsuleGap, 60f, 100f);
+        Canvas capsuleEnd = new Canvas();
+        drawOpening.invoke(renderer, capsuleEnd, capsule, 50, 0xffeeeeee, 0xff55cc77, 1f, 1f);
+        openingPoint(capsuleEnd, 90f, 100f);
+    }
+
+    private static void openingPoint(Canvas canvas, float x, float y) {
+        require(canvas.pathDrawCount == 0 && canvas.arcs.isEmpty() && canvas.lines.isEmpty()
+                        && canvas.circles.size() == 1,
+                "Gap travel must draw exactly one point without a second ring");
+        float[] point = canvas.circles.get(0);
+        requireClose(x, point[0], "Opening point x");
+        requireClose(y, point[1], "Opening point y");
+        requireClose(3f, point[2], "Opening point radius");
+        require(canvas.getSaveCount() == 1, "Opening point rendering must restore the caller's Canvas state");
     }
 
     private static Unsafe unsafe() throws Exception {

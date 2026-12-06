@@ -22,6 +22,8 @@ public final class CircularRingArcRendererTest {
         positionedCircularGeometryWithoutCutoutsUsesItsOpenRuns();
         positionedCircularGeometryWithClosedOpeningsUsesFullNativeArc();
         closedCircularTransferDrawsFullTrackTraceAndFill();
+        openingRetractionErasesCounterClockwiseAndIntersectsTheChargeSuffix();
+        openingRetractionUsesVisibleLengthAroundContentCutouts();
         positionedOutlineTerminalsContinueBehindTheirClip();
         outlineExtensionsDoNotChangeVisibleProgressOrTransferHeads();
         ordinaryCutoutTerminalsKeepTheirRoundHeads();
@@ -255,6 +257,64 @@ public final class CircularRingArcRendererTest {
         arc(canvas, 0, 90, 360, 48, 9f);
         arc(canvas, 1, 90, 360, 24, 9f);
         arc(canvas, 2, 90, 360, 255, 9f);
+    }
+
+    private static void openingRetractionErasesCounterClockwiseAndIntersectsTheChargeSuffix() throws Exception {
+        RingGeometry geometry = new RingGeometry();
+        geometry.setCircularOpenings(DualStyle.DUO, 0, 0, 100, 100,
+                0, 0, 60, 60, 6f);
+
+        Canvas beforeCharge = new Canvas();
+        drawRetractingTransfer(beforeCharge, geometry, .5f, .375f);
+        require(beforeCharge.pathDrawCount == 0 && beforeCharge.lines.isEmpty(),
+                "Opening retraction must retain native circular arcs");
+        require(beforeCharge.arcs.size() == 2, "Retraction must draw just the remaining track and charge");
+        // The source contour runs from 30 to -210 degrees counter-clockwise. Its first 90
+        // degrees are erased, leaving -60 to -210; Canvas draws that suffix in reverse.
+        arc(beforeCharge, 0, 150, 150, 48, 6f);
+        arc(beforeCharge, 1, 150, 120, 255, 6f);
+
+        Canvas throughCharge = new Canvas();
+        drawRetractingTransfer(throughCharge, geometry, .5f, .75f);
+        require(throughCharge.arcs.size() == 2, "The charge must retract with its remaining track");
+        arc(throughCharge, 0, 150, 60, 48, 6f);
+        arc(throughCharge, 1, 150, 60, 255, 6f);
+
+        Canvas erased = new Canvas();
+        drawRetractingTransfer(erased, geometry, .5f, 1f);
+        require(erased.arcs.isEmpty() && erased.lines.isEmpty() && erased.circles.isEmpty()
+                        && erased.pathDrawCount == 0,
+                "Complete retraction must leave no track or charged stroke behind");
+    }
+
+    private static void openingRetractionUsesVisibleLengthAroundContentCutouts() throws Exception {
+        RingGeometry geometry = new RingGeometry();
+        geometry.setCircularOpenings(DualStyle.DUO, 0, 0, 100, 100,
+                0, 0, 60, 60, 6f);
+        geometry.setContentCutouts(new float[] {0, 30, 15, 70}, 0f);
+        Canvas full = new Canvas();
+        drawRetractingTransfer(full, geometry, 0f, 0f);
+        require(full.arcs.size() == 2, "The left content cutout must split the native contour");
+        float visibleSweep = full.arcs.get(0)[5] + full.arcs.get(1)[5];
+
+        Canvas partial = new Canvas();
+        drawRetractingTransfer(partial, geometry, 0f, .375f);
+        require(partial.pathDrawCount == 0 && partial.arcs.size() == 2,
+                "Retraction must preserve the cutout's two native visible runs");
+        arc(partial, 0, full.arcs.get(0)[4],
+                full.arcs.get(0)[5] - visibleSweep * .375f, 48, 6f);
+        arc(partial, 1, full.arcs.get(1)[4], full.arcs.get(1)[5], 48, 6f);
+    }
+
+    private static void drawRetractingTransfer(Canvas canvas, RingGeometry geometry,
+                                                float fillProgress, float retraction) throws Exception {
+        Object renderer = newRenderer();
+        Method method = renderer.getClass().getMethod("drawTransfer", Canvas.class, RingGeometry.class,
+                int.class, int.class, boolean.class, float.class, float.class,
+                int.class, float.class, boolean.class, float.class, float.class, float.class);
+        Object handled = method.invoke(renderer, canvas, geometry, 0xffeeeeee, 48, true,
+                0f, 0f, 0xff55cc77, fillProgress, false, 0f, 1f, retraction);
+        require(Boolean.TRUE.equals(handled), "A valid retracting circle must use the native renderer");
     }
 
     private static void clipFailureRestoresCanvasState() throws Exception {

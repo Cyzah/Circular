@@ -54,6 +54,11 @@ object BatteryTransferPolicy {
                 && !keyguardVisible && !privacyBlocked && hostAvailable
     }
 
+    @JvmStatic fun animationReady(
+        replacement: Boolean, keepMerged: Boolean, nativeOverlayReady: Boolean,
+        ringTransferRunning: Boolean
+    ): Boolean = !keepMerged && (replacement || nativeOverlayReady || ringTransferRunning)
+
     @JvmStatic fun openSettled(control: Float, morph: Float): Boolean {
         return Motion.clamp(control) >= BatteryTransferConfig.OPEN_CONTROL_MIN
                 && Motion.clamp(morph) >= BatteryTransferConfig.OPEN_MORPH_MIN

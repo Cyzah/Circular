@@ -3,6 +3,7 @@ package com.cyzah.circular.hook.runtime;
 import android.graphics.Canvas;
 import android.view.View;
 import com.cyzah.circular.core.graphics.IconPainter;
+import com.cyzah.circular.core.graphics.BatteryTransferRingRenderer;
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState;
 import com.cyzah.circular.core.graphics.animation.BatteryTransferTimeline;
 import com.cyzah.circular.domain.settings.ContentOffsets;
@@ -36,9 +37,126 @@ public final class ClosedEndpointDrawTest {
                 retainedMergedRowKeepsItsLocalFrame(style, rtl);
             }
             drawFailureRestoresCanvas(style);
+            nativeOpeningRingLeavesBeforeTheBatteryExpands(style);
+            nativeRingStillReturnsAtTheClosedEndpoint(style);
         }
         System.out.println("PASS " + checks + " actual closed-endpoint draws: four styles, both hosts, "
-                + "normal/waiting/transfer masks, user offsets, projected/local pixels and Canvas cleanup");
+                + "normal/waiting/transfer masks, user offsets, projected/local pixels, native opening ring exit and Canvas cleanup");
+    }
+
+    private static void nativeOpeningRingLeavesBeforeTheBatteryExpands(DualStyle style) throws Throwable {
+        for (boolean statusVisible : new boolean[] {false, true}) {
+            NativeRingFixture f = new NativeRingFixture(style, 0);
+            if (!statusVisible) f.fixture.module.statusHost = null;
+            for (float expansion : new float[] {.045f, .09f, .125f, .24999f, .25f, .5f, .99f,
+                    .5f, .25f, .24999f, .125f, .09f, .045f}) {
+                f.draw(expansion, true, .7f);
+                require(f.rings.calls == 0 && f.rings.settledCalls == 0 && f.rings.reopenCalls == 0,
+                        "An ordinary opening must only route the retracting ring: " + expansion);
+                if (expansion < .25f) {
+                    require(f.rings.openingCalls == 1,
+                            "The first quarter must draw one retracting ring in both directions: " + expansion);
+                    close(expansion / .25f, f.rings.openingProgress,
+                            "Ring retraction must follow the live gesture in both directions");
+                    close(.7f, f.rings.openingOpacity,
+                            "Contour retraction must preserve native source opacity");
+                    require(f.rings.geometry == f.fixture.module.ring && f.rings.battery == 82,
+                            "Opening must keep the user ring geometry and battery level");
+                } else {
+                    require(f.rings.openingCalls == 0,
+                            "The ring must finish before the battery expands: " + expansion);
+                }
+                require(f.fixture.canvas.getSaveCount() == 1, "Native ring drawing must balance its Canvas");
+            }
+            checks++;
+        }
+    }
+
+    private static void nativeRingStillReturnsAtTheClosedEndpoint(DualStyle style) throws Throwable {
+        NativeRingFixture normal = new NativeRingFixture(style, 0);
+        normal.fixture.module.statusHost = null;
+        normal.draw(0, true);
+        close(1, normal.rings.settledOpacity, "A closed fallback must retain the full ring");
+        require(normal.rings.settledCalls == 1 && normal.rings.openingCalls == 0,
+                "The closed fallback must keep its settled-ring route");
+        normal.fixture.module.statusHost = new IconSession();
+        normal.draw(0, true);
+        require(normal.rings.settledCalls == 0 && normal.rings.calls == 0 && normal.rings.openingCalls == 0,
+                "A visible status host must own the closed ring once");
+        normal.fixture.module.statusHost = null;
+        normal.draw(.5f, false);
+        require(normal.rings.settledCalls == 0 && normal.rings.calls == 0 && normal.rings.reopenCalls == 0
+                        && normal.rings.openingCalls == 0,
+                "A closing battery must reach its endpoint before the ring returns");
+        for (int phase = 1; phase <= 2; phase++) {
+            NativeRingFixture transfer = new NativeRingFixture(style, phase);
+            transfer.fixture.module.statusHost = null;
+            transfer.draw(0, false);
+            require(transfer.rings.calls == 1 && transfer.rings.settledCalls == 0
+                            && transfer.rings.openingCalls == 0,
+                    "The closed point and path must preserve the live ring animation");
+            require(transfer.rings.state == transfer.fixture.transfer, "Closed animation must use the shared timeline");
+        }
+        NativeRingFixture reopening = new NativeRingFixture(style, 2);
+        reopening.fixture.module.statusHost = null;
+        reopening.fixture.transfer.update(.5f, 0, .5f, true, true, false, true, reopening.fixture.now);
+        reopening.draw(.5f, true);
+        require(reopening.rings.reopenCalls == 1 && reopening.rings.settledCalls == 0
+                        && reopening.rings.openingCalls == 0,
+                "Reopening may retain the interrupted trace without repainting the full ring");
+        reopening.fixture.now += 60;
+        reopening.fixture.transfer.update(.125f, 0, .125f, true, true, false, true, reopening.fixture.now);
+        reopening.draw(.125f, true, .6f);
+        require(reopening.rings.reopenCalls == 1 && reopening.rings.settledCalls == 0
+                        && reopening.rings.openingCalls == 1 && reopening.rings.calls == 0,
+                "An interrupted trace may fade while the opening contour follows a reversed gesture");
+        close(.5f, reopening.rings.openingProgress, "The faded opening contour must retain gesture progress");
+        close(.3f, reopening.rings.openingOpacity,
+                "The opening contour must multiply native opacity by the interrupted snapshot blend");
+        reopening.fixture.now += 61;
+        reopening.fixture.transfer.update(.5f, 0, .5f, true, true, false, true, reopening.fixture.now);
+        reopening.draw(.5f, true);
+        require(reopening.rings.reopenCalls == 0 && reopening.rings.settledCalls == 0
+                        && reopening.rings.openingCalls == 0,
+                "The interrupted trace must expire while the gesture is held");
+        checks++;
+    }
+
+    private static final class NativeRingFixture {
+        final Fixture fixture;
+        final NativeControlCenterTransition transition;
+        final BatteryTransferRingRenderer rings = new BatteryTransferRingRenderer();
+        final Method draw;
+
+        NativeRingFixture(DualStyle style, int phase) throws Exception {
+            fixture = new Fixture(style, false, phase);
+            fixture.module.sourceSettings = settings(style, false, false);
+            fixture.module.centerSettings = fixture.module.sourceSettings.controlCenter();
+            fixture.module.transfer = fixture.transfer;
+            transition = allocate(NativeControlCenterTransition.class);
+            set(transition, "ringRenderer", rings);
+            set(transition, "ringGeometry", fixture.module.ring);
+            set(transition, "tint", TINT);
+            draw = NativeControlCenterTransition.class.getDeclaredMethod("drawBatteryRing",
+                    Canvas.class, IconSession.class, float.class);
+            draw.setAccessible(true);
+        }
+
+        void draw(float expansion, boolean opening) throws Throwable {
+            draw(expansion, opening, 1f);
+        }
+
+        void draw(float expansion, boolean opening, float alpha) throws Throwable {
+            fixture.module.control = expansion;
+            set(transition, "openingTransition", opening);
+            set(transition, "progress", 1 - expansion);
+            rings.calls = rings.settledCalls = rings.reopenCalls = rings.openingCalls = 0;
+            rings.settledOpacity = 0;
+            rings.openingProgress = Float.NaN;
+            rings.openingOpacity = 0;
+            try { draw.invoke(transition, fixture.canvas, fixture.owner, alpha); }
+            catch (InvocationTargetException error) { throw error.getCause(); }
+        }
     }
 
     private static void projectedUserEndpoint(DualStyle style, int host, int phase) throws Throwable {
@@ -173,6 +291,10 @@ public final class ClosedEndpointDrawTest {
     }
 
     private static SessionSettings settings(DualStyle style, boolean keep) {
+        return settings(style, keep, true);
+    }
+
+    private static SessionSettings settings(DualStyle style, boolean keep, boolean replacement) {
         MapValues values = new MapValues();
         values.data.put(SettingsSchema.MODE, 2); values.data.put(SettingsSchema.SIZE, 28);
         values.data.put(SettingsSchema.COLOUR, style.ordinal() % 2 == 0);
@@ -180,6 +302,7 @@ public final class ClosedEndpointDrawTest {
         values.data.put(SettingsSchema.CAPSULE_DUAL, style == DualStyle.CAPSULE);
         values.data.put(SettingsSchema.DUO_DUAL, style == DualStyle.DUO);
         values.data.put(SettingsSchema.KEEP_MERGED_SHADE, keep);
+        values.data.put(SettingsSchema.STACKED_SHADE, replacement);
         values.data.put(SettingsSchema.TOP_CONTENT_OFFSET_X_HALF_PX, OFFSETS.topX);
         values.data.put(SettingsSchema.TOP_CONTENT_OFFSET_Y_HALF_PX, OFFSETS.topY);
         values.data.put(SettingsSchema.CENTER_CONTENT_OFFSET_X_HALF_PX, OFFSETS.centerX);

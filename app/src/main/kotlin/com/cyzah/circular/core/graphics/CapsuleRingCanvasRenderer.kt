@@ -66,6 +66,7 @@ class CapsuleRingCanvasRenderer {
     }
 
     /** Draws capsule transfer layers and their moving head using analytic line/arc segments. */
+    @JvmOverloads
     fun drawTransfer(
         canvas: Canvas,
         geometry: RingGeometry,
@@ -78,11 +79,13 @@ class CapsuleRingCanvasRenderer {
         fillProgress: Float,
         pointVisible: Boolean,
         pointProgress: Float,
-        opacity: Float
+        opacity: Float,
+        retraction: Float = 0f
     ): Boolean {
         if (geometry.kind != RingGeometry.Kind.CAPSULE || !geometry.valid() || opacity <= 0.0f) return false
         updateGeometry(geometry)
         if (this.runCount == 0 || this.totalLength <= 0.0f) return false
+        val start = this.totalLength * Motion.clamp(retraction)
 
         var clipSave = -1
         try {
@@ -92,12 +95,12 @@ class CapsuleRingCanvasRenderer {
             }
             if (trackVisible) {
                 configure(this.trackPaint, trackTint, trackAlpha, geometry.strokeWidth, opacity)
-                drawRange(canvas, geometry, 0.0f, this.totalLength, this.trackPaint)
+                drawRange(canvas, geometry, start, this.totalLength, this.trackPaint)
             }
             if (traceAlpha > 0.0f) {
                 configure(this.trackPaint, trackTint, trackAlpha, geometry.strokeWidth, opacity * traceAlpha)
                 drawRange(
-                    canvas, geometry, 0.0f,
+                    canvas, geometry, start,
                     this.totalLength * Motion.clamp(traceProgress), this.trackPaint
                 )
             }
@@ -105,7 +108,7 @@ class CapsuleRingCanvasRenderer {
                 configure(this.fillPaint, batteryTint, 255, geometry.strokeWidth, opacity)
                 val progress = Motion.clamp(fillProgress)
                 drawRange(
-                    canvas, geometry, this.totalLength * (1.0f - progress), this.totalLength, this.fillPaint
+                    canvas, geometry, max(start, this.totalLength * (1.0f - progress)), this.totalLength, this.fillPaint
                 )
             }
             if (pointVisible) {

@@ -144,7 +144,11 @@ class PanelMotionController(private val module: ModuleMain, private val main: Ha
                     && this.module.sessionSettings().compatible()
         )
         val animationReady = ready
-                && this.module.stackedOn()
+                && BatteryTransferPolicy.animationReady(
+            this.module.stackedOn(), this.module.sessionSettings().keepMergedShade(),
+            this.module.batteries.values.any { it.from == 5 && it.nativeClosingOverlay.batteryTransferReady() },
+            this.transfer.ringTransferVisible() || this.transfer.pointVisible()
+        )
                 && this.module.state.readyForMerge()
                 && this.module.state.stackedReady()
         val morph = morphValue()
@@ -186,6 +190,7 @@ class PanelMotionController(private val module: ModuleMain, private val main: Ha
         for (session in this.module.batteries.values) {
             this.module.drawingClips.update(session)
             session.battery.invalidate()
+            if (session.from == 5 && session.nativeClosingOverlay.active()) session.host.invalidate()
         }
     }
 

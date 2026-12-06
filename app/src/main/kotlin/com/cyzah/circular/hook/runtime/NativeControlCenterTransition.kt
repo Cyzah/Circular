@@ -13,16 +13,20 @@ import android.widget.ImageView
 import android.widget.TextView
 import com.cyzah.circular.core.graphics.IconPainter
 import com.cyzah.circular.core.graphics.BatteryShapeRenderer
+import com.cyzah.circular.core.graphics.BatteryTransferRingRenderer
 import com.cyzah.circular.core.graphics.NativeIconComponentGeometry
 import com.cyzah.circular.core.graphics.PainterConfigurator
 import com.cyzah.circular.core.graphics.StackedOverlayRenderer
 import com.cyzah.circular.core.graphics.StackedSignals
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
+import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
+import com.cyzah.circular.core.graphics.animation.BatteryTransferProjection
 import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.NativeRowMotionPolicy
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
+import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.core.graphics.geometry.NativeIconPixelBounds
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.core.network.SingleSubscriptionSignalState
@@ -65,6 +69,11 @@ class NativeControlCenterTransition {
     private val componentPainter = IconPainter()
     private val batteryShapeRenderer = BatteryShapeRenderer()
     private val batteryShapeGeometry = BatteryShapeGeometry()
+    private val ringRenderer = BatteryTransferRingRenderer()
+    private val ringGeometry = RingGeometry()
+    private val ringProjection = BatteryTransferProjection()
+    private val ringToHost = Matrix()
+    private val ringViewport = RectF()
     private val singleSignalPainter = IconPainter()
     private val signalTargetRenderer = StackedOverlayRenderer()
     private val signalTarget = StackedSignals.Target()
@@ -94,6 +103,8 @@ class NativeControlCenterTransition {
     private var tint = 0
     private var coloured = false
     private var ready = false
+    private var transferReady = false
+    private var transferSession: IconSession? = null
     private var capturePending = false
     private var openingTransition = false
     private var openingCandidateControl = Float.NaN
@@ -124,6 +135,7 @@ class NativeControlCenterTransition {
     private var lastDrawResult = false
 
     fun active(): Boolean = ready
+    fun batteryTransferReady(): Boolean = transferReady
 
     private fun route(session: IconSession): Boolean = session.nativeClosingOverlayRoute()
 
@@ -177,7 +189,7 @@ class NativeControlCenterTransition {
                 && ((!openingTransition && current >= captureStartControl)
                         || (openingTransition && current >= 1f))
             ) {
-                clearFrame()
+                clearFrame(preserveBatteryTransfer = true)
             }
         }
     }
@@ -193,7 +205,9 @@ class NativeControlCenterTransition {
             if (openingTransition && session.module.control.isFinite()
                 && session.module.control > captureStartControl && session.module.control < 1f
             ) return unavailable("opening-route-temporarily-unavailable", session)
-            clearFrame()
+            val settings = session.module.sessionSettings()
+            clearFrame(preserveBatteryTransfer = control.isFinite() && control >= 1f
+                    && NativeClosingMotion.eligible(settings.stackedShade(), settings.keepMergedShade()))
             return false
         }
         if (!ready && !capturePending && session.module.control <= 0.0001f) {
@@ -223,11 +237,18 @@ class NativeControlCenterTransition {
                 nativeSlots.addAll(currentSlots)
                 sourceViews.addAll(currentSlots)
             }
-            if (progress != 1f) {
-                progress = 1f
-                lastFrameControl = 0f
-                if (!renderBitmap()) return false
+            // Host 0 can move on the final zero-progress frame, after FINAL has gone.
+            // Refresh its ring transform while retaining the last native source image.
+            val target = finalSession
+            if (target != null && session.module.transferHostAttached(0)) {
+                val point = updateBatteryRingTarget(session, target,
+                    (target.battery.width - unit * 120f) / 2f,
+                    (target.battery.height - unit * 120f) / 2f)
+                if (point != null) sources.firstOrNull { it.kind == Kind.BATTERY }?.target = point
             }
+            progress = 1f
+            lastFrameControl = 0f
+            if (!renderBitmap()) return false
             lastPrepareResult = true
             return true
         }
@@ -239,7 +260,7 @@ class NativeControlCenterTransition {
             val recapture = NativeClosingMotion.recaptureAnchor(
                 openingTransition, captureStartControl, session.module.control
             )
-            clearFrame()
+            clearFrame(preserveBatteryTransfer = recapture != null)
             if (recapture == null) return false
             openingTransition = recapture.opening
             captureStartControl = recapture.startControl
@@ -358,7 +379,12 @@ class NativeControlCenterTransition {
         capturePending = false
         closingCandidateControl = Float.NaN
         ready = true
-        return prepareCurrentFrame(session, finalTarget)
+        if (!prepareCurrentFrame(session, finalTarget)) return false
+        transferReady = true
+        transferSession = session
+        if (!openingTransition) session.module.batteryTransferState().beginNativeClosing()
+        session.module.refreshBatteryTransferMotion()
+        return renderBitmap()
     }
 
     /** Prepare before RenderNode reuse; only the captured FAKE leaves and battery are hidden. */
@@ -602,7 +628,8 @@ class NativeControlCenterTransition {
             settings.technologyScale(), settings.percentScale(), settings.percentWeight(),
             settings.dualStyle(), settings.swapContents(), settings.groupedDots(),
             settings.capsuleDual(), settings.duoDual(), settings.coloured(),
-            settings.showPercent(), settings.batteryNumberPlacement(), settings.contentOffsets()
+            settings.showPercent(), settings.batteryNumberPlacement(), settings.contentOffsets(),
+            settings.appearance().fixedBottomOpening(), settings.appearance().fixedBottomOpeningAngleTenths()
         ).hashCode()
     }
 
@@ -616,6 +643,8 @@ class NativeControlCenterTransition {
         val iconTarget = RectF(insetLeft, insetTop, insetLeft + minimum, insetTop + minimum)
         mapFromView(targetBattery, session.host, iconTarget, mappedRect) ?: return targetUnavailable("battery-bounds")
         val targetIcon = bounds(mappedRect) ?: return targetUnavailable("battery-bounds-invalid")
+        val batteryPoint = updateBatteryRingTarget(session, finalTarget, insetLeft, insetTop)
+            ?: return targetUnavailable("battery-ring-target")
         val settings = session.module.sessionSettings()
         signalTargetRenderer.prepareNativeSignalTarget(
             componentPainter,
@@ -650,7 +679,12 @@ class NativeControlCenterTransition {
         for (source in sources) {
             source.viewportTarget = targetViewport
             when (source.kind) {
-                Kind.BATTERY -> source.target = targetIcon
+                Kind.BATTERY -> {
+                    source.target = batteryPoint
+                    imageRect.set(targetViewport.left, targetViewport.top, targetViewport.right, targetViewport.bottom)
+                    imageRect.union(ringViewport)
+                    source.viewportTarget = bounds(imageRect) ?: return targetUnavailable("battery-ring-viewport")
+                }
                 Kind.WIFI -> {
                     if (!session.module.state.showWifi()) return targetUnavailable("wifi-not-visible")
                     val glyphBounds = componentPainter.wifiGlyphs.bounds()
@@ -673,6 +707,39 @@ class NativeControlCenterTransition {
             }
         }
         return true
+    }
+
+    private fun updateBatteryRingTarget(
+        session: IconSession, finalTarget: IconSession, insetLeft: Float, insetTop: Float
+    ): NativeClosingMotion.Bounds? {
+        ringGeometry.copyForTransferFrom(session.module.transferRingGeometry(session.module.state))
+        val point = NativeBatteryShapeMotion.ringPoint(ringGeometry) ?: return null
+        val status = session.module.transferHost(0)
+        val projected = status != null && status.battery.isAttachedToWindow()
+                && ringProjection.project(status, ringGeometry, session, 0f)
+        val matrix = matrixToHost(if (projected) session.battery else finalTarget.battery, session.host)
+            ?: return null
+        ringToHost.set(matrix)
+        ringToHost.preTranslate(
+            if (projected) ringProjection.ringLocalX else insetLeft,
+            if (projected) ringProjection.ringLocalY else insetTop
+        )
+        ringToHost.preScale(
+            if (projected) ringProjection.ringUnitX else unit,
+            if (projected) ringProjection.ringUnitY else unit
+        )
+        val capsule = ringGeometry.kind == RingGeometry.Kind.CAPSULE
+        val left = if (capsule) ringGeometry.capsuleOriginX else ringGeometry.left
+        val top = if (capsule) ringGeometry.capsuleOriginY else ringGeometry.top
+        val width = if (capsule) ringGeometry.width * ringGeometry.capsuleScale else ringGeometry.width
+        val height = if (capsule) ringGeometry.height * ringGeometry.capsuleScale else ringGeometry.height
+        val padding = ringGeometry.strokeWidth / 2f
+        imageRect.set(left - padding, top - padding, left + width + padding, top + height + padding)
+        ringToHost.mapRect(ringViewport, imageRect)
+        if (!ringViewport.isFinitePositive()) return null
+        imageRect.set(point.left, point.top, point.right, point.bottom)
+        ringToHost.mapRect(mappedRect, imageRect)
+        return bounds(mappedRect)
     }
 
     private fun mapNativeSignalTarget(targetBattery: View, host: ViewGroup): Boolean {
@@ -770,6 +837,9 @@ class NativeControlCenterTransition {
     private fun renderFrame(canvas: Canvas) {
         val session = owner ?: return
         val p = progress
+        sources.firstOrNull { it.kind == Kind.BATTERY }?.let {
+            drawBatteryRing(canvas, session, it.nativeAlpha)
+        }
 
         for (source in sources) {
             val target = source.target ?: continue
@@ -782,7 +852,7 @@ class NativeControlCenterTransition {
             )
             val rect = rect(frame.bounds)
             val sourceFrameAlpha = frame.alpha
-            val clipBounds = if (source.kind == Kind.MOBILE)
+            val clipBounds = if (source.kind == Kind.MOBILE || source.kind == Kind.BATTERY)
                 NativeClosingMotion.signalComponentViewport(source.bounds, viewportTarget)
             else
                 NativeClosingMotion.componentViewport(source.bounds, viewportTarget, p)
@@ -822,20 +892,60 @@ class NativeControlCenterTransition {
         }
     }
 
+    private fun drawBatteryRing(canvas: Canvas, session: IconSession, alpha: Float) {
+        val closed = session.module.control <= BatteryTransferConfig.HANDOFF_MAX
+        // Host 0 takes over the same projected ring as soon as it is visible.
+        if (closed && session.module.transferHostAvailable(0)) return
+        if (!closed && !openingTransition) return
+        val state = session.module.state
+        val settings = session.module.sessionSettings()
+        val batteryTint = BatteryTransferPolicy.traceTint(
+            state.battery, state.charging, state.powerSave, state.performanceMode,
+            settings.coloured(), tint, settings.lowBatteryThreshold(), settings.chargeColor(),
+            settings.lowColor(), settings.saverColor(), settings.performanceColor()
+        )
+        val save = canvas.save()
+        try {
+            canvas.concat(ringToHost)
+            val transfer = session.module.batteryTransferState()
+            if (closed && (transfer.pointVisible() || transfer.ringTransferVisible())) {
+                ringRenderer.draw(canvas, ringGeometry, transfer, state.battery, tint, batteryTint, 0f, 0f, 1f)
+            } else {
+                if (!closed && transfer.reopenAlpha() > 0f && !session.module.transferHostAvailable(0)) {
+                    ringRenderer.drawReopen(canvas, ringGeometry, transfer, state.battery,
+                        tint, batteryTint, 0f, 0f, 1f)
+                }
+                if (closed) {
+                    ringRenderer.drawSettled(canvas, ringGeometry, state.battery, tint, batteryTint, alpha)
+                } else {
+                    val ringProgress = NativeBatteryShapeMotion.openingRingProgress(1f - progress)
+                    if (ringProgress < 1f) ringRenderer.drawOpening(
+                        canvas, ringGeometry, state.battery, tint, batteryTint,
+                        ringProgress, alpha * transfer.openingAlpha())
+                }
+            }
+        } finally {
+            canvas.restoreToCount(save)
+        }
+    }
+
     private fun drawBatteryShapeInBounds(
         canvas: Canvas,
         source: Source,
         session: IconSession,
         alpha: Float
     ): Boolean {
-        if (alpha <= 0f) return true
+        if (alpha <= 0f || session.module.control <= BatteryTransferConfig.HANDOFF_MAX) return true
+        val expansion = 1f - progress
+        if (openingTransition && NativeBatteryShapeMotion.openingRingProgress(expansion) < 1f) return true
         val target = source.target ?: return false
-        val pointDiameter = min(target.right - target.left, target.bottom - target.top) *
-                (7.5f * componentPainter.weight / 120f)
-        if (!NativeBatteryShapeMotion.update(
+        val pointDiameter = min(target.right - target.left, target.bottom - target.top)
+        val updated = if (openingTransition) NativeBatteryShapeMotion.updateOpening(
+            batteryShapeGeometry, source.bounds, target, expansion, pointDiameter, pointDiameter
+        ) else NativeBatteryShapeMotion.update(
                 batteryShapeGeometry, source.bounds, target, progress, pointDiameter, pointDiameter
             )
-        ) return false
+        if (!updated) return false
 
         val state = session.module.state
         val settings = session.module.sessionSettings()
@@ -1294,7 +1404,13 @@ class NativeControlCenterTransition {
         return null
     }
 
-    private fun clearFrame() {
+    private fun clearFrame(preserveBatteryTransfer: Boolean = false) {
+        val previousOwner = transferSession ?: if (ready) owner else null
+        val refreshTransfer = ready || (transferReady && !preserveBatteryTransfer)
+        if (!preserveBatteryTransfer) {
+            transferReady = false
+            transferSession = null
+        }
         for ((view, lease) in neighbourTranslations) {
             try {
                 view.translationX = lease.release(view.translationX)
@@ -1317,6 +1433,7 @@ class NativeControlCenterTransition {
         closingCandidateControl = Float.NaN
         progress = 0f
         capturedSubscriptions = emptyList()
+        if (refreshTransfer) previousOwner?.module?.refreshBatteryTransferMotion()
     }
 
     companion object {
