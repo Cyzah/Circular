@@ -50,7 +50,7 @@ object ControlCenterWifiPainter {
         val targetCentreX = targetOriginX + endpoint.wifiReadoutCentreX(owner.module.state) * unitX
         val targetCentreY = targetOriginY + endpoint.wifiReadoutCentreY(owner.module.state) * unitY
         val targetScale = endpoint.wifiReadoutScale(owner.module.state) * min(unitX, unitY)
-        val endpointAlpha = if (settings.duoDual() && owner.module.state.dualSim())
+        val endpointAlpha = if (settings.duoDual())
             DuoLayout.wifiAlpha(owner.module.currentDuoWifiProgress())
         else
             1.0f

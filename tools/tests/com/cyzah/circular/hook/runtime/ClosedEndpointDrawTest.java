@@ -1,9 +1,11 @@
 package com.cyzah.circular.hook.runtime;
 
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.view.View;
 import com.cyzah.circular.core.graphics.IconPainter;
 import com.cyzah.circular.core.graphics.BatteryTransferRingRenderer;
+import com.cyzah.circular.core.graphics.WifiGlyphRenderer;
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState;
 import com.cyzah.circular.core.graphics.animation.BatteryTransferTimeline;
 import com.cyzah.circular.domain.settings.ContentOffsets;
@@ -41,8 +43,51 @@ public final class ClosedEndpointDrawTest {
             nativeRingStillReturnsAtTheClosedEndpoint(style);
             nativeTransitionFollowsTheLiveFakeTint(style);
         }
+        nativeSingleDuoWifiUsesTheLiveEndpointOpacity();
         System.out.println("PASS " + checks + " actual closed-endpoint/native-transition checks: four styles, both hosts, "
                 + "normal/waiting/transfer masks, user offsets, projected/local pixels, live native tint, opening ring exit and Canvas cleanup");
+    }
+
+    private static void nativeSingleDuoWifiUsesTheLiveEndpointOpacity() throws Throwable {
+        float[][] samples = {
+                {0f, 0f, .8f}, {0f, .5f, .4f}, {0f, 1f, 0f},
+                {.4f, 1f, .32f}, {.4f, .5f, .56f}, {1f, 1f, .8f}, {.4f, 0f, .8f}
+        };
+        Method draw = NativeControlCenterTransition.class.getDeclaredMethod(
+                "drawWifiInBounds", Canvas.class, RectF.class,
+                com.cyzah.circular.core.network.IconState.class, float.class);
+        draw.setAccessible(true);
+        for (DualStyle style : new DualStyle[] {DualStyle.LAYERED, DualStyle.DUO}) {
+            ModuleMain module = new ModuleMain();
+            module.sourceSettings = settings(style, false, false);
+            module.state.wifiKnown = module.state.wifiEnabled = module.state.wifiConnected = true;
+            module.state.simPresent = module.state.mobileKnown = module.state.inService = true;
+            module.state.mobileSlot = 1;
+            IconSession owner = new IconSession();
+            owner.module = module;
+            IconPainter painter = new IconPainter();
+            painter.wifiGlyphs = allocate(WifiGlyphRenderer.class);
+            set(painter.wifiGlyphs, "bounds", new RectF(35, 40, 85, 74));
+            NativeControlCenterTransition transition = allocate(NativeControlCenterTransition.class);
+            set(transition, "owner", owner);
+            set(transition, "componentPainter", painter);
+            set(transition, "imageRect", new RectF());
+            set(transition, "tint", TINT);
+            Canvas canvas = new Canvas();
+            for (float[] sample : samples) {
+                module.duoWifiProgress = sample[0];
+                set(transition, "progress", sample[1]);
+                painter.wifiCalls = 0;
+                try { draw.invoke(transition, canvas, new RectF(0, 0, 20, 14), module.state, .8f); }
+                catch (InvocationTargetException error) { throw error.getCause(); }
+                require(painter.wifiCalls == 1, "Native Wi-Fi must use the module glyph draw boundary");
+                close(style == DualStyle.DUO ? sample[2] : .8f, painter.wifiAlpha,
+                        "Native Wi-Fi opacity must meet the live single-SIM endpoint; style=" + style
+                                + " wifi=" + sample[0] + " close=" + sample[1]);
+                require(canvas.getSaveCount() == 1, "Native Wi-Fi drawing must balance its Canvas");
+            }
+            checks++;
+        }
     }
 
     private static void nativeTransitionFollowsTheLiveFakeTint(DualStyle style) throws Throwable {

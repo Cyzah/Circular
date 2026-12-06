@@ -5,21 +5,25 @@ import org.junit.Test
 
 class DualStyleAvailabilityTest {
     @Test
-    fun singleSimAllowsOnlyDefaultRingAndSingleCapsule() {
+    fun singleSimAllowsDefaultRingSingleCapsuleAndDuo() {
         Assert.assertTrue(DualStyleAvailability.allows(DualStyle.LAYERED, false))
         Assert.assertFalse(DualStyleAvailability.allows(DualStyle.GROUPED, false))
         Assert.assertTrue(DualStyleAvailability.allows(DualStyle.CAPSULE, false))
-        Assert.assertFalse(DualStyleAvailability.allows(DualStyle.DUO, false))
+        Assert.assertTrue(DualStyleAvailability.allows(DualStyle.DUO, false))
     }
 
     @Test
-    fun restoredSingleSimStyleFallsBackToTheDefaultRing() {
+    fun restoredSingleSimKeepsDuoAndFallsBackOnlyForGrouped() {
         Assert.assertTrue(
             DualStyleAvailability.fallback(DualStyle.CAPSULE, false)
                     == DualStyle.CAPSULE
         )
         Assert.assertTrue(
             DualStyleAvailability.fallback(DualStyle.DUO, false)
+                    == DualStyle.DUO
+        )
+        Assert.assertTrue(
+            DualStyleAvailability.fallback(DualStyle.GROUPED, false)
                     == DualStyle.LAYERED
         )
         Assert.assertTrue(
@@ -29,12 +33,12 @@ class DualStyleAvailabilityTest {
     }
 
     @Test
-    fun singleSimDisablesGroupedAndDuoChoices() {
+    fun singleSimDisablesOnlyGroupedChoice() {
         val enabled = DualStyleAvailability.enabledOptions(false)
 
         Assert.assertTrue(enabled[DualStyle.LAYERED.ordinal])
         Assert.assertFalse(enabled[DualStyle.GROUPED.ordinal])
         Assert.assertTrue(enabled[DualStyle.CAPSULE.ordinal])
-        Assert.assertFalse(enabled[DualStyle.DUO.ordinal])
+        Assert.assertTrue(enabled[DualStyle.DUO.ordinal])
     }
 }

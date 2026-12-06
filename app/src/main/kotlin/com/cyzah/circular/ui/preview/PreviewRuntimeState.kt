@@ -71,8 +71,7 @@ class PreviewRuntimeState(private var dark: Boolean, expansion: Float, duoWifiPr
         now: Long
     ) {
         this.batteryTransfer.update(this.expansion, batteryEnabled, now)
-        val wifiTarget = style == DualStyle.DUO && scene.dualSim()
-                && scene.showWifi()
+        val wifiTarget = style == DualStyle.DUO && scene.showWifi()
         if (this.duoWifi == null) {
             this.duoWifi = DuoWifiTransitionState()
             this.duoWifi!!.begin(wifiTarget, now)

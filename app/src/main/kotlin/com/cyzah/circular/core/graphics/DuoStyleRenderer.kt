@@ -469,9 +469,12 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
     ) {
         val ringWeight = this.owner.weight
         val signalWeight = this.owner.signalWeight
-        val dotRadius = signalWeight * 4.9f
-        val dockedSignalWidth = ((DuoLayout.dotX(3, signalWeight) + dotRadius)
-                - (DuoLayout.dotX(0, signalWeight) - dotRadius))
+        val dual = state.dualSim()
+        val dotRadius = if (dual) signalWeight * 4.9f else DuoLayout.singleSignalWidth(signalWeight) / 2f
+        val dockedSignalWidth = if (dual)
+            (DuoLayout.dotX(3, signalWeight) + dotRadius) - (DuoLayout.dotX(0, signalWeight) - dotRadius)
+        else
+            DuoLayout.singleSignalX(3, signalWeight) - DuoLayout.singleSignalX(0, signalWeight) + 2f * dotRadius
         val glyphHeight = chargeGlyphHeight(batteryDigits(state), state)
         val readoutWidth = ChargeGlyphLayout.contentWidth(digitsWidth, glyphHeight)
         val batteryContentWidth = readoutWidth + 9.0f
@@ -515,12 +518,21 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             )
             val signalX: Float = contentOffset(owner.contentX(1), owner.contentX(2), progress)
             val signalY: Float = contentOffset(owner.contentY(1), owner.contentY(2), progress)
-            this.signalOpening.set(
-                DuoLayout.dotX(0, signalWeight) - dotRadius + signalX,
-                DuoLayout.dotY(0, progress, signalWeight) - dotRadius + signalY,
-                DuoLayout.dotX(3, signalWeight) + dotRadius + signalX,
-                DuoLayout.dotY(1, progress, signalWeight) + dotRadius + signalY
-            )
+            if (dual) {
+                this.signalOpening.set(
+                    DuoLayout.dotX(0, signalWeight) - dotRadius + signalX,
+                    DuoLayout.dotY(0, progress, signalWeight) - dotRadius + signalY,
+                    DuoLayout.dotX(3, signalWeight) + dotRadius + signalX,
+                    DuoLayout.dotY(1, progress, signalWeight) + dotRadius + signalY
+                )
+            } else {
+                this.signalOpening.set(
+                    DuoLayout.singleSignalX(0, signalWeight) - dotRadius + signalX,
+                    DuoLayout.singleSignalTop(3, progress, signalWeight) - dotRadius + signalY,
+                    DuoLayout.singleSignalX(3, signalWeight) + dotRadius + signalX,
+                    DuoLayout.singleSignalBottom(progress, signalWeight) + dotRadius + signalY
+                )
+            }
             adaptOpening(this.signalOpening, signalX, signalY, 0.0f, normalBottomWeight * progress)
             if (DuoLayout.wifiAlpha(progress) > 0.0f) {
                 val glyph = owner.wifiGlyphs.bounds()

@@ -59,25 +59,36 @@ class PreviewRuntimeStateTest {
     }
 
     @Test
-    fun duoWifiUsesTheDeviceCurveAndRespondsToStyleAndSimChanges() {
-        val runtime = PreviewRuntimeState(false, 0.0f, 0.0f)
-        val scene = IconState()
-        scene.simPresent = true
-        scene.secondarySimPresent = true
-        scene.wifiKnown = true
-        runtime.updateMotion(false, DualStyle.DUO, scene, 0L)
-        scene.wifiEnabled = true
-        scene.wifiConnected = true
-        runtime.updateMotion(false, DualStyle.DUO, scene, 100L)
-        runtime.updateMotion(false, DualStyle.DUO, scene, 165L)
-        Assert.assertEquals(0.15625f, runtime.duoWifiProgress(), 0.0001f)
-        runtime.updateMotion(false, DualStyle.DUO, scene, 360L)
-        Assert.assertEquals(1.0f, runtime.duoWifiProgress(), 0.0001f)
-        scene.secondarySimPresent = false
-        runtime.updateMotion(false, DualStyle.DUO, scene, 400L)
-        runtime.updateMotion(false, DualStyle.DUO, scene, 530L)
-        Assert.assertEquals(0.5f, runtime.duoWifiProgress(), 0.0001f)
-        runtime.updateMotion(false, DualStyle.LAYERED, scene, 660L)
-        Assert.assertEquals(0.0f, runtime.duoWifiProgress(), 0.0001f)
+    fun singleAndDualDuoWifiUseTheDeviceCurveAndReverseOnDisconnect() {
+        for (dualSim in booleanArrayOf(false, true)) {
+            val runtime = PreviewRuntimeState(false, 0.0f, 0.0f)
+            val scene = IconState()
+            scene.simPresent = true
+            scene.secondarySimPresent = dualSim
+            scene.wifiKnown = true
+            runtime.updateMotion(false, DualStyle.DUO, scene, 0L)
+            scene.wifiEnabled = true
+            scene.wifiConnected = true
+            runtime.updateMotion(false, DualStyle.DUO, scene, 100L)
+            runtime.updateMotion(false, DualStyle.DUO, scene, 165L)
+            Assert.assertEquals(0.15625f, runtime.duoWifiProgress(), 0.0001f)
+            runtime.updateMotion(false, DualStyle.DUO, scene, 360L)
+            Assert.assertEquals(1.0f, runtime.duoWifiProgress(), 0.0001f)
+            scene.secondarySimPresent = !dualSim
+            runtime.updateMotion(false, DualStyle.DUO, scene, 400L)
+            runtime.updateMotion(false, DualStyle.DUO, scene, 530L)
+            Assert.assertEquals(1.0f, runtime.duoWifiProgress(), 0.0001f)
+            scene.wifiConnected = false
+            runtime.updateMotion(false, DualStyle.DUO, scene, 600L)
+            runtime.updateMotion(false, DualStyle.DUO, scene, 730L)
+            Assert.assertEquals(0.5f, runtime.duoWifiProgress(), 0.0001f)
+            scene.wifiConnected = true
+            runtime.updateMotion(false, DualStyle.DUO, scene, 730L)
+            runtime.updateMotion(false, DualStyle.DUO, scene, 860L)
+            Assert.assertEquals(0.75f, runtime.duoWifiProgress(), 0.0001f)
+            runtime.updateMotion(false, DualStyle.LAYERED, scene, 860L)
+            runtime.updateMotion(false, DualStyle.LAYERED, scene, 1120L)
+            Assert.assertEquals(0.0f, runtime.duoWifiProgress(), 0.0001f)
+        }
     }
 }

@@ -307,7 +307,7 @@ class StackedOverlayRenderer {
         target.width.fill(0.0f)
         target.height.fill(0.0f)
         // Capsule rows keep three real dots; only their duplicated fourth slot merges away.
-        target.preserveRetainedDots = dual && dualStyle == DualStyle.CAPSULE
+        target.preserveRetainedDots = dualStyle == DualStyle.CAPSULE
         val secondaryAlpha = IconGeometry.innerDotAlpha(signalMotion)
         val span = 4.0f / 3.0f
         target.centreRow = -1
@@ -330,26 +330,37 @@ class StackedOverlayRenderer {
                     + (centrePainter!!.centreBaseline(state) * technologyUnit))
         }
 
-        if (dual && dualStyle == DualStyle.DUO) {
+        if (dualStyle == DualStyle.DUO) {
             val cardOneOk = state.card1Present() && state.card1Known()
                     && state.card1InService() && !state.airplane
             val cardTwoOk = state.card2Present() && state.card2Known()
                     && state.card2InService() && !state.airplane
-            for (element in 0..<StackedSignals.Companion.ELEMENTS) {
+            for (element in 0..<(if (dual) StackedSignals.ELEMENTS else StackedSignals.BARS)) {
                 val row: Int = element / StackedSignals.Companion.BARS
                 val slot: Int = element % StackedSignals.Companion.BARS
-                target.x[element] = trinityLeft + (DuoLayout.dotX(slot, signalWeight) * unit)
-                target.y[element] = (trinityTop
-                        + (DuoLayout.dotY(row, duoWifiProgress, signalWeight) * unit))
-                target.radius[element] = radius
+                if (dual) {
+                    target.x[element] = trinityLeft + (DuoLayout.dotX(slot, signalWeight) * unit)
+                    target.y[element] = trinityTop + DuoLayout.dotY(row, duoWifiProgress, signalWeight) * unit
+                    target.radius[element] = radius
+                } else {
+                    val top = DuoLayout.singleSignalTop(slot, duoWifiProgress, signalWeight)
+                    val bottom = DuoLayout.singleSignalBottom(duoWifiProgress, signalWeight)
+                    val width = DuoLayout.singleSignalWidth(signalWeight)
+                    target.x[element] = trinityLeft + DuoLayout.singleSignalX(slot, signalWeight) * unit
+                    target.y[element] = trinityTop + (top + bottom) / 2f * unit
+                    target.radius[element] = width / 2f * unit
+                    target.width[element] = width * unit
+                    target.height[element] = (bottom - top + width) * unit
+                }
                 target.alpha[element] = DuoLayout.dotAlpha(
-                    if (row == 0) cardOneOk else cardTwoOk,
+                    if (!dual) state.simPresent && state.mobileKnown && state.inService && !state.airplane
+                    else if (row == 0) cardOneOk else cardTwoOk,
                     bars[row],
                     slot
                 ) / 255.0f
                 target.mergeFade[element] = false
             }
-        } else if (dual && dualStyle == DualStyle.CAPSULE) {
+        } else if (dualStyle == DualStyle.CAPSULE) {
             val capsuleRows = if (dual) StackedSignals.Companion.ROWS else 1
             for (element in 0..<StackedSignals.Companion.ELEMENTS) {
                 val row: Int = element / StackedSignals.Companion.BARS
@@ -375,7 +386,7 @@ class StackedOverlayRenderer {
                 val rowBars = if (dual) bars[row] else state.singleBars()
                 val fill = Motion.clamp((rowBars - (dot * span)) / span)
                 target.alpha[element] = (((48.0f + (fill * 207.0f)) / 255.0f)
-                        * (if (row == 0) 1.0f else secondaryAlpha))
+                        * (if (!dual || row == 0) 1.0f else secondaryAlpha))
                 target.mergeFade[element] = slot == StackedSignals.Companion.BARS - 1
             }
         } else if (dual && dualStyle == DualStyle.GROUPED) {
@@ -429,26 +440,10 @@ class StackedOverlayRenderer {
                 target.mergeFade[dot] = dot == 3
             }
         } else {
-            val barWidth = IconGeometry.singleBarWidth(signalWeight)
-            val barBottom = IconGeometry.singleBarBottom(signalWeight)
             for (dot in 0..3) {
-                val barTop = IconGeometry.singleBarTop(dot, signalWeight)
-                if (dualStyle == DualStyle.CAPSULE) {
-                    endpointPainter.capsuleSingleBarBounds(state, dot, this.endpointSignalBounds)
-                    target.x[dot] = trinityLeft + this.endpointSignalBounds.centerX() * capsuleUnit
-                    target.y[dot] = trinityTop + this.endpointSignalBounds.centerY() * capsuleUnit
-                    target.width[dot] = this.endpointSignalBounds.width() * capsuleUnit
-                    target.height[dot] = this.endpointSignalBounds.height() * capsuleUnit
-                    target.radius[dot] = target.width[dot] / 2.0f
-                } else {
-                    target.x[dot] = (trinityLeft
-                            + (IconGeometry.singleBarX(dot, signalWeight) * unit))
-                    target.y[dot] = (trinityTop
-                            + ((barTop + barBottom) / 2.0f * unit))
-                    target.radius[dot] = barWidth / 2.0f * unit
-                    target.width[dot] = barWidth * unit
-                    target.height[dot] = (barBottom - barTop + barWidth) * unit
-                }
+                target.x[dot] = trinityLeft + IconGeometry.singleDotX(dot, signalWeight) * unit
+                target.y[dot] = trinityTop + IconGeometry.singleDotY(dot, signalWeight) * unit
+                target.radius[dot] = radius
                 target.alpha[dot] = if (bars[0] > dot) 1.0f else 0.188f
                 target.mergeFade[dot] = false
                 target.mergeFade[dot + 4] = false
@@ -480,7 +475,7 @@ class StackedOverlayRenderer {
             for (element in 0..<(if (dual) StackedSignals.Companion.ELEMENTS else StackedSignals.Companion.BARS)) {
                 var dx = endpointPainter.contentX(2)
                 var dy = endpointPainter.contentY(2)
-                if (dual && dualStyle == DualStyle.DUO) {
+                if (dualStyle == DualStyle.DUO) {
                     dx = Motion.mix(endpointPainter.contentX(1), endpointPainter.contentX(2), duoWifiProgress)
                     dy = Motion.mix(endpointPainter.contentY(1), endpointPainter.contentY(2), duoWifiProgress)
                 }
@@ -528,7 +523,7 @@ class StackedOverlayRenderer {
         }
         target.hasBatteryObstacle = !this.batteryObstacle.isEmpty()
         // DUO's upper row crosses the battery bounds, so its side route must ease in and out.
-        target.smoothBatteryAvoidance = dual && dualStyle == DualStyle.DUO
+        target.smoothBatteryAvoidance = dualStyle == DualStyle.DUO
         // Every opening contour is hollow, regardless of signal style or SIM count.
         target.openingBattery =
             if (this.openingObstacle?.valid == true) this.openingObstacle else null
@@ -597,6 +592,13 @@ class StackedOverlayRenderer {
                     (trinityLeft + (60f + offsetX) * unit) to
                             (trinityTop + (DuoLayout.dotY(row, duoWifiProgress, signalWeight) + offsetY) * unit)
                 }
+                dualStyle == DualStyle.DUO -> {
+                    val offsetX = Motion.mix(endpointPainter.contentX(1), contentX, duoWifiProgress)
+                    val offsetY = Motion.mix(endpointPainter.contentY(1), contentY, duoWifiProgress)
+                    val y = (DuoLayout.singleSignalTop(3, duoWifiProgress, signalWeight)
+                            + DuoLayout.singleSignalBottom(duoWifiProgress, signalWeight)) / 2f
+                    (trinityLeft + (60f + offsetX) * unit) to (trinityTop + (y + offsetY) * unit)
+                }
                 dual && dualStyle == DualStyle.GROUPED -> {
                     val firstDot = row * 2
                     val x = (IconGeometry.groupedDotX(firstDot, signalXMotion, signalWeight)
@@ -614,18 +616,12 @@ class StackedOverlayRenderer {
                 dual ->
                     (trinityLeft + (IconGeometry.outerDotX(1, signalWeight) + contentX) * unit) to
                             (trinityTop + (IconGeometry.outerDotY(1, signalWeight) + contentY) * unit)
-                dualStyle == DualStyle.CAPSULE -> {
-                    var sumX = 0f
-                    var sumY = 0f
-                    for (slot in 0..<StackedSignals.Companion.BARS) {
-                        sumX += target.x[slot]
-                        sumY += target.y[slot]
-                    }
-                    (sumX / StackedSignals.Companion.BARS) to (sumY / StackedSignals.Companion.BARS)
-                }
+                dualStyle == DualStyle.CAPSULE ->
+                    (trinityLeft + endpointPainter.capsuleDotX(state, 1, 1) * capsuleUnit) to
+                            (trinityTop + endpointPainter.capsuleDotY(state, 1) * capsuleUnit)
                 else ->
                     (trinityLeft + (60f + contentX) * unit) to
-                            (trinityTop + (IconGeometry.singleBarCentreY(signalWeight) + contentY) * unit)
+                            (trinityTop + (IconGeometry.singleDotY(1, signalWeight) + contentY) * unit)
             }
             target.rowCrossX[row] = cross.first
             target.rowCrossY[row] = cross.second

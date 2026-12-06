@@ -68,8 +68,8 @@ class StyleSettingsTest {
     }
 
     @Test
-    fun unavailableSimSavesLatestDualAppearanceAndRestoresLayered() {
-        for (style in arrayOf<DualStyle>(DualStyle.DUO)) {
+    fun unavailableSimSavesLatestGroupedAppearanceAndRestoresLayered() {
+        for (style in arrayOf<DualStyle>(DualStyle.GROUPED)) {
             val store = MemoryStore()
             val settings = StyleSettings(store)
             store.values.put("size", 21)
@@ -108,14 +108,23 @@ class StyleSettingsTest {
     }
 
     @Test
-    fun singleSimCanSelectTheCapsuleProfile() {
+    fun singleSimCanSelectCapsuleAndDuoProfilesWithoutDuoSwap() {
         val store = MemoryStore()
         val settings = StyleSettings(store)
 
         Assert.assertTrue(settings.select(DualStyle.CAPSULE, false))
         Assert.assertEquals(DualStyle.CAPSULE, settings.selected())
         Assert.assertEquals(22, settings.currentProfile().size.toLong())
-        Assert.assertFalse(settings.select(DualStyle.DUO, false))
+        store.values[SettingsSchema.SWAP_CONTENTS] = true
+        Assert.assertTrue(settings.select(DualStyle.DUO, false))
+        Assert.assertEquals(DualStyle.DUO, settings.selected())
+        Assert.assertEquals(26, settings.currentProfile().size.toLong())
+        Assert.assertFalse(settings.currentProfile().swapContents)
+        Assert.assertFalse(DualStyle.DUO.allowsSwapContents())
+        val writes = store.writes
+        Assert.assertFalse(settings.ensureAvailable(false))
+        Assert.assertEquals(writes, store.writes)
+        Assert.assertEquals(DualStyle.DUO, settings.selected())
     }
 
     @Test
@@ -201,17 +210,20 @@ class StyleSettingsTest {
 
     @Test
     fun initializationRepairsCurrentConstraintsWithoutOverwritingArchives() {
-        val store = MemoryStore()
-        store.values.put("duo_dual", true)
-        store.values.put("size", 12)
-        store.values.put("swap_contents", true)
-        store.values.put("style_profile_duo", "untouched")
-        val settings = StyleSettings(store)
-        Assert.assertTrue(settings.initialize(true))
-        Assert.assertEquals(18, store.getInt("size", 0).toLong())
-        Assert.assertFalse(store.getBoolean("swap_contents", true))
-        Assert.assertEquals("untouched", store.getString("style_profile_duo", ""))
-        Assert.assertFalse(settings.initialize(true))
+        for (dualSim in booleanArrayOf(false, true)) {
+            val store = MemoryStore()
+            store.values.put("duo_dual", true)
+            store.values.put("size", 12)
+            store.values.put("swap_contents", true)
+            store.values.put("style_profile_duo", "untouched")
+            val settings = StyleSettings(store)
+            Assert.assertTrue(settings.initialize(dualSim))
+            Assert.assertEquals(DualStyle.DUO, settings.selected())
+            Assert.assertEquals(18, store.getInt("size", 0).toLong())
+            Assert.assertFalse(store.getBoolean("swap_contents", true))
+            Assert.assertEquals("untouched", store.getString("style_profile_duo", ""))
+            Assert.assertFalse(settings.initialize(dualSim))
+        }
     }
 
     class MemoryStore : StyleSettings.Store {

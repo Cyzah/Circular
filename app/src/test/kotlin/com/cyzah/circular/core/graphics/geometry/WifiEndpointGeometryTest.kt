@@ -56,6 +56,15 @@ class WifiEndpointGeometryTest {
         Assert.assertEquals(1.0f, WifiEndpointGeometry.alpha(0.25f, 1.0f), EPSILON)
     }
 
+    @Test
+    fun singleDuoUsesItsCentreAnchorForTheWifiHandoff() {
+        for (dual in booleanArrayOf(false, true)) {
+            Assert.assertEquals(55.245f, WifiEndpointGeometry.centreY(
+                DualStyle.DUO, dual, false, true, 57f, 20f, 57.175f, 1.4f
+            ), EPSILON)
+        }
+    }
+
     companion object {
         private const val EPSILON = 0.0001f
     }

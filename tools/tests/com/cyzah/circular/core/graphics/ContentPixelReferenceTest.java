@@ -14,6 +14,7 @@ public final class ContentPixelReferenceTest {
         access.setAccessible(true);
         Unsafe unsafe = (Unsafe) access.get(null);
         IconPainter painter = (IconPainter) unsafe.allocateInstance(IconPainter.class);
+        set(painter, "duoRenderer", unsafe.allocateInstance(DuoStyleRenderer.class));
         RingContentOutline topContent = (RingContentOutline) unsafe.allocateInstance(RingContentOutline.class);
         set(topContent, "parts", new java.util.ArrayList<>());
         set(topContent, "cachedCount", -1);

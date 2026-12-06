@@ -12,11 +12,11 @@ public final class ModuleMain {
     public final IconPainter endpoint = new IconPainter();
     public final RingGeometry ring = new RingGeometry();
     public IconSession statusHost;
-    public float control;
+    public float control, duoWifiProgress;
     public BatteryTransferState transfer;
     public java.lang.reflect.Field batteryText;
     public final java.util.WeakHashMap<android.view.View, Integer> nativeBatteryTints = new java.util.WeakHashMap<>();
-    public float currentDuoWifiProgress() { return 0; }
+    public float currentDuoWifiProgress() { return duoWifiProgress; }
     public float contentPixelUnit(SessionSettings ignored) { return .375f; }
     public com.cyzah.circular.core.graphics.StatusFont getStatusFont$app() { return null; }
     public SessionSettings sessionSettings() { return sourceSettings; }

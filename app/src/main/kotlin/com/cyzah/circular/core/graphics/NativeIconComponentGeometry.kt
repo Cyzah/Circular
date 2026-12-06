@@ -99,7 +99,7 @@ internal object NativeIconComponentGeometry {
                 centreY = 60f + contentY(1)
                 scale = capsuleWifiScale(state)
             }
-            state.dualSim() && duoRenderer.enabled() -> {
+            duoRenderer.enabled() -> {
                 centreX = 60f + contentX(1)
                 centreY = DuoLayout.wifiCentreY() + contentY(1)
                 scale = wifiScale
@@ -153,33 +153,46 @@ internal object NativeIconComponentGeometry {
                     )
                 }
             } else {
-                for (bar in 0..3) {
-                    capsuleSingleBarBounds(state, bar, signalBoundsScratch)
-                    included = includeInk(
-                        out, signalBoundsScratch.left, signalBoundsScratch.top,
-                        signalBoundsScratch.right, signalBoundsScratch.bottom, included
-                    )
+                val radius = capsuleDotRadius(state)
+                val y = capsuleDotY(state, 1)
+                for (dot in 0 until IconPainter.CAPSULE_DOTS) {
+                    val x = capsuleDotX(state, 1, dot)
+                    included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
                 }
                 if (state.showMobileCross()) {
                     included = includeCross(
-                        painter, out, out.centerX(), out.centerY(),
-                        IconGeometry.singleBarWidth(weight) / 2f, included
+                        painter, out, capsuleDotX(state, 1, 1), y, radius, included
                     )
                 }
             }
             return@with included && finiteRect(out)
         }
 
-        if (state.dualSim() && duoRenderer.enabled()) {
+        if (duoRenderer.enabled()) {
             val progress = duoWifiProgressValue
             val rowOffsetX = DuoStyleRenderer.contentOffset(contentX(1), contentX(2), progress)
             val rowOffsetY = DuoStyleRenderer.contentOffset(contentY(1), contentY(2), progress)
-            val radius = weight * 4.9f
+            if (!state.dualSim()) {
+                val radius = DuoLayout.singleSignalWidth(signalWeight) / 2f
+                val bottom = DuoLayout.singleSignalBottom(progress, signalWeight) + rowOffsetY
+                for (dot in 0..3) {
+                    val x = DuoLayout.singleSignalX(dot, signalWeight) + rowOffsetX
+                    val top = DuoLayout.singleSignalTop(dot, progress, signalWeight) + rowOffsetY
+                    included = includeInk(out, x - radius, top - radius, x + radius, bottom + radius, included)
+                }
+                if (state.showMobileCross()) included = includeCross(
+                    painter, out, 60f + rowOffsetX,
+                    (DuoLayout.singleSignalTop(3, progress, signalWeight)
+                            + DuoLayout.singleSignalBottom(progress, signalWeight)) / 2f + rowOffsetY, radius, included
+                )
+                return@with included && finiteRect(out)
+            }
+            val radius = signalWeight * 4.9f
             for (row in 0..1) {
                 if (cardIndex >= 0 && cardIndex != row) continue
-                val y = DuoLayout.dotY(row, progress, weight) + rowOffsetY
+                val y = DuoLayout.dotY(row, progress, signalWeight) + rowOffsetY
                 for (dot in 0..3) {
-                    val x = DuoLayout.dotX(dot, weight) + rowOffsetX
+                    val x = DuoLayout.dotX(dot, signalWeight) + rowOffsetX
                     included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
                 }
                 val cross = if (row == 0) state.card1Cross() else state.card2Cross()
@@ -238,16 +251,15 @@ internal object NativeIconComponentGeometry {
             return@with included && finiteRect(out)
         }
 
-        val radius = IconGeometry.singleBarWidth(weight) / 2f
-        val bottom = IconGeometry.singleBarBottom(weight) + offsetY
-        for (bar in 0..3) {
-            val x = IconGeometry.singleBarX(bar, weight) + offsetX
-            val top = IconGeometry.singleBarTop(bar, weight) + offsetY
-            included = includeInk(out, x - radius, top - radius, x + radius, bottom + radius, included)
+        val radius = signalWeight * 4.9f
+        for (dot in 0..3) {
+            val x = IconGeometry.singleDotX(dot, signalWeight) + offsetX
+            val y = IconGeometry.singleDotY(dot, signalWeight) + offsetY
+            included = includeInk(out, x - radius, y - radius, x + radius, y + radius, included)
         }
         if (state.showMobileCross()) included = includeCross(
             painter, out, 60f + offsetX,
-            IconGeometry.singleBarCentreY(weight) + offsetY, radius, included
+            IconGeometry.singleDotY(1, signalWeight) + offsetY, radius, included
         )
         included && finiteRect(out)
     }
@@ -255,7 +267,7 @@ internal object NativeIconComponentGeometry {
     private fun includeCross(
         painter: IconPainter, out: RectF, x: Float, y: Float, glyphRadius: Float, hadBounds: Boolean
     ): Boolean {
-        val extent = SignalCrossPolicy.ARM + SignalCrossPolicy.STROKE_WIDTH * max(0.01f, painter.weight) / 2f
+        val extent = SignalCrossPolicy.ARM + SignalCrossPolicy.STROKE_WIDTH * max(0.01f, painter.signalWeight) / 2f
         val padding = max(glyphRadius, extent)
         return includeInk(out, x - padding, y - padding, x + padding, y + padding, hadBounds)
     }

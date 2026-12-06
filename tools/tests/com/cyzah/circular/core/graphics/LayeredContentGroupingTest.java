@@ -41,6 +41,8 @@ public final class LayeredContentGroupingTest {
                 LayeredContentGroupingTest::duoKeepsTheShiftedReadoutOutlineAcrossTheMidpoint,
                 LayeredContentGroupingTest::capsuleKeepsItsOriginalTopOpening,
                 LayeredContentGroupingTest::capsuleSplitKeepsItsSixRetainedDotsVisible,
+                LayeredContentGroupingTest::singleSignalsDrawTheirOriginalDotPrimitives,
+                LayeredContentGroupingTest::singleCapsuleSplitStartsAtItsThreePaintedDots,
                 LayeredContentGroupingTest::projectedCapsuleDotsShareTheRealIndependentAxes};
         int failures = 0;
         for (Check check : checks) {
@@ -274,6 +276,147 @@ public final class LayeredContentGroupingTest {
             }
         }
         }
+    }
+
+    private static void singleSignalsDrawTheirOriginalDotPrimitives() throws Exception {
+        for (DualStyle style : new DualStyle[] {DualStyle.LAYERED, DualStyle.CAPSULE}) {
+            for (int slot : new int[] {0, 1}) {
+                for (boolean wifi : new boolean[] {false, true}) {
+                    for (boolean noService : new boolean[] {false, true}) {
+                        for (int offset : new int[] {0, 8}) {
+                            IconPainter painter = singleSignalPainter(style, offset);
+                            IconState state = state();
+                            state.secondarySimPresent = false;
+                            state.mobileSlot = slot;
+                            state.secondarySlot = 1 - slot;
+                            state.inService = !noService;
+                            state.wifiKnown = true;
+                            state.wifiEnabled = state.wifiConnected = wifi;
+                            Canvas canvas = new Canvas();
+                            int mask = (style == DualStyle.CAPSULE ? 1 : 4)
+                                    | IconPainter.MASK_HIDE_CENTRE | IconPainter.MASK_HIDE_WIFI
+                                    | IconPainter.MASK_HIDE_BATTERY | IconPainter.MASK_HIDE_BATTERY_RING;
+                            painter.drawPartMasked(canvas, 0, 0, 120 * UNIT, state, -1, false, mask, 1);
+                            String sample = style + " slot=" + slot + " wifi=" + wifi
+                                    + " noService=" + noService + " offset=" + offset;
+                            int dotCount = style == DualStyle.CAPSULE ? 3 : 4;
+                            int visibleCount = noService ? 2 : dotCount;
+                            if (canvas.circles.size() != visibleCount || !canvas.roundRects.isEmpty()) {
+                                throw new AssertionError("Single signal must submit its original circles: " + sample
+                                        + " circles=" + canvas.circles.size()
+                                        + " bars=" + canvas.roundRects.size());
+                            }
+                            for (int index = 0; index < visibleCount; index++) {
+                                int dot = noService && index == 1 ? dotCount - 1 : index;
+                                float[] circle = canvas.circles.get(index);
+                                // The host Canvas records local primitives before its ignored transforms.
+                                float x = style == DualStyle.CAPSULE ? 78.6864f + dot * 22.7136f
+                                        : IconGeometry.singleDotX(dot, WEIGHT);
+                                float y = style == DualStyle.CAPSULE ? 104f
+                                        : IconGeometry.singleDotY(dot, WEIGHT);
+                                close(x + offset, circle[0], "Single dot X: " + sample + " dot=" + dot);
+                                close(y - offset, circle[1], "Single dot Y: " + sample + " dot=" + dot);
+                                close(style == DualStyle.CAPSULE ? 5.1168f : 5.88f, circle[2],
+                                        "Single dot radius: " + sample);
+                            }
+                            if (canvas.pathCenters.size() != (noService ? 1 : 0)) {
+                                throw new AssertionError("Only the unique SIM's no-service cross may be drawn: " + sample);
+                            }
+                            if (noService) {
+                                close((style == DualStyle.CAPSULE ? 101.4f : 60f) + offset,
+                                        canvas.pathCenters.get(0)[0], "Single cross X: " + sample);
+                                close((style == DualStyle.CAPSULE ? 104f : IconGeometry.singleDotY(1, WEIGHT)) - offset,
+                                        canvas.pathCenters.get(0)[1], "Single cross Y: " + sample);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void singleCapsuleSplitStartsAtItsThreePaintedDots() throws Exception {
+        for (int slot : new int[] {0, 1}) {
+            for (boolean wifi : new boolean[] {false, true}) {
+                for (boolean noService : new boolean[] {false, true}) {
+                    for (int offset : new int[] {0, 8}) {
+                        for (boolean rtl : new boolean[] {false, true}) {
+                            IconPainter painter = singleSignalPainter(DualStyle.CAPSULE, offset);
+                            IconState state = state();
+                            state.secondarySimPresent = false;
+                            state.mobileSlot = slot;
+                            state.secondarySlot = 1 - slot;
+                            state.mobileLevel = 3;
+                            state.inService = !noService;
+                            state.wifiKnown = true;
+                            state.wifiEnabled = state.wifiConnected = wifi;
+                            StackedSignals signals = (StackedSignals) UNSAFE.allocateInstance(StackedSignals.class);
+                            set(signals, "barPaint", new Paint());
+                            set(signals, "rect", new RectF());
+                            StackedSignals.Target target = new StackedSignals.Target();
+                            StackedOverlayRenderer overlay = new StackedOverlayRenderer();
+                            overlay.setLabelsEnabled(false);
+                            overlay.frame(100, 220, 75, 0, 0, 20, 30, UNIT, UNIT, 1,
+                                    0, 0, 2.5584f, -1, 100, rtl, false, true,
+                                    DualStyle.CAPSULE, BatteryNumberPlacement.INSIDE);
+                            Canvas canvas = new Canvas();
+                            overlay.draw(canvas, painter, painter, signals, target, state, null, null);
+                            String sample = "slot=" + slot + " wifi=" + wifi + " noService=" + noService
+                                    + " offset=" + offset + " rtl=" + rtl;
+                            if (canvas.roundRects.size() != 4 || !target.preserveRetainedDots) {
+                                throw new AssertionError("Single capsule must retain three dots and one merging slot: " + sample);
+                            }
+                            for (int element = 0; element < 4; element++) {
+                                int dot = Math.min(2, element);
+                                if (rtl) dot = 2 - dot;
+                                close(20 + (37.2864f + dot * 22.7136f + offset) * UNIT,
+                                        target.x[element], "Single capsule endpoint X: " + sample);
+                                close(30 + (112f - offset) * UNIT, target.y[element],
+                                        "Single capsule endpoint Y: " + sample);
+                                close(2.5584f, target.radius[element], "Single capsule endpoint radius: " + sample);
+                                close(0, target.width[element], "Single capsule target must use circular width: " + sample);
+                                close(0, target.height[element], "Single capsule target must use circular height: " + sample);
+                                if (target.mergeFade[element] != (element == 3)) {
+                                    throw new AssertionError("Only the duplicated fourth capsule slot may merge: " + sample);
+                                }
+                                if (element == 3) {
+                                    close(target.x[2], target.x[3], "Single capsule duplicated endpoint X: " + sample);
+                                    close(0, canvas.roundRectAlphas.get(3), "Single capsule duplicated slot alpha: " + sample);
+                                } else {
+                                    float[] bounds = canvas.roundRects.get(element);
+                                    close(target.x[element], (bounds[0] + bounds[2]) / 2,
+                                            "Single capsule painted endpoint X: " + sample);
+                                    close(target.y[element], (bounds[1] + bounds[3]) / 2,
+                                            "Single capsule painted endpoint Y: " + sample);
+                                    close(5.1168f, bounds[2] - bounds[0], "Single capsule endpoint diameter: " + sample);
+                                    close(5.1168f, bounds[3] - bounds[1], "Single capsule endpoint height: " + sample);
+                                    close(noService ? 48 : (dot == 2 ? 100 : 255), canvas.roundRectAlphas.get(element),
+                                            "Single capsule fractional signal fill: " + sample);
+                                }
+                            }
+                            close(20 + (60f + offset) * UNIT, target.rowCrossX[0],
+                                    "Single capsule cross must anchor to the static middle dot X: " + sample);
+                            close(30 + (112f - offset) * UNIT, target.rowCrossY[0],
+                                    "Single capsule cross must anchor to the static middle dot Y: " + sample);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static IconPainter singleSignalPainter(DualStyle style, int offset) throws Exception {
+        IconPainter painter = numberPainter(style);
+        painter.setShowPercent(false);
+        painter.setCapsuleCentred(true);
+        painter.setContentOffsets(new ContentOffsets(0, 0, 0, 0, offset, -offset));
+        set(painter, "contentCutoutBounds", new float[16]);
+        set(painter, "originalContentBounds", new float[16]);
+        WifiGlyphRenderer wifi = (WifiGlyphRenderer) UNSAFE.allocateInstance(WifiGlyphRenderer.class);
+        set(wifi, "bounds", new RectF(35, 40, 85, 75));
+        set(painter, "wifiGlyphs", wifi);
+        painter.wifiScale = 1f;
+        return painter;
     }
 
     private static void projectedCapsuleDotsShareTheRealIndependentAxes() throws Exception {

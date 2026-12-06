@@ -326,7 +326,7 @@ class SettingsPreviewView(
         PainterConfigurator.apply(target, settings, this.runtime.duoWifiProgress())
         target.setStatusFont(statusFont)
         target.setCapsuleDual(settings.capsuleDual())
-        target.setDuoDual(this.state.dualSim() && settings.duoDual())
+        target.setDuoDual(settings.duoDual())
         target.setCapsuleAspect(IconPainter.Companion.CAPSULE_ASPECT)
         target.setCapsuleCentred(false)
         target.setMotion(0.0f)
@@ -669,7 +669,7 @@ class SettingsPreviewView(
             else
                 StackedSignals.Companion.singleRowFillWidthPx(labelWidth, density),
             this.state.battery >= 0,
-            this.state.showWifi() || (!animateReflow && this.state.dualSim()
+            this.state.showWifi() || (!animateReflow
                     && this.styleSource.current() == DualStyle.DUO && this.runtime.duoWifiProgress() > 0.0f),
             this.state.stackedReady(), density,
             SystemClock.uptimeMillis(), animateReflow

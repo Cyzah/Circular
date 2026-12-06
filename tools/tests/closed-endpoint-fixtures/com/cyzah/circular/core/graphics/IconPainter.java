@@ -1,6 +1,7 @@
 package com.cyzah.circular.core.graphics;
 
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import com.cyzah.circular.core.network.IconState;
 import com.cyzah.circular.hook.runtime.SessionSettings;
 
@@ -14,6 +15,9 @@ public final class IconPainter {
     public boolean coloured;
     public IconState state;
     public RuntimeException drawFailure;
+    public WifiGlyphRenderer wifiGlyphs;
+    public int wifiCalls;
+    public float wifiAlpha;
     public float contentPixelUnit() { return pixelUnit; }
     public void setContentPixelUnit(float value) { pixelUnit = value; }
     public void setMotion(float value) { motionCalls++; motion = value; }
@@ -35,6 +39,15 @@ public final class IconPainter {
     public void setDuoWifiProgress(float value) { }
     public void setStatusColors(int charge, int low, int saver, int performance) { }
     public void setCentreSizes(int wifi, int technology) { }
+    public boolean wifiBounds(IconState state, RectF out) {
+        if (!state.showWifi()) return false;
+        out.set(wifiGlyphs.bounds());
+        return true;
+    }
+    public void drawWifiOnly(Canvas canvas, IconState state, int tint,
+            float centreX, float centreY, float scale, float alpha) {
+        wifiCalls++; wifiAlpha = alpha; this.state = state; this.tint = tint;
+    }
     public void drawPartMaskedAtReferenceUnit(Canvas canvas, float x, float y, float size,
             IconState state, int tint, boolean coloured, int mask, float alpha, float reference) {
         calls++; this.x = x; this.y = y; this.size = size; this.state = state;

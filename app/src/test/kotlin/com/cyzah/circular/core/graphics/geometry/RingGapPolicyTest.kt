@@ -38,6 +38,29 @@ class RingGapPolicyTest {
     }
 
     @Test
+    fun singleCardCapsClearDotsWithIndependentRingAndSignalWeights() {
+        for (ringPercent in intArrayOf(80, 100, 130, 180)) {
+            for (signalPercent in intArrayOf(80, 100, 130, 180)) {
+                val ringWeight = ringPercent * .012f
+                val signalWeight = signalPercent * .012f
+                val radians = Math.toRadians(RingGapPolicy.singleHalfAngle(ringWeight, signalWeight).toDouble())
+                val capY = 58f + 50f * cos(radians).toFloat()
+                for (side in intArrayOf(-1, 1)) {
+                    val capX = 60f + side * 50f * sin(radians).toFloat()
+                    for (dot in 0..3) {
+                        val distance = hypot(
+                            (capX - IconGeometry.singleDotX(dot, signalWeight)).toDouble(),
+                            (capY - IconGeometry.singleDotY(dot, signalWeight)).toDouble()
+                        ).toFloat()
+                        Assert.assertTrue("ring=$ringPercent signal=$signalPercent dot=$dot",
+                            distance - 3.75f * ringWeight - 4.9f * signalWeight >= .999f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun duoDockedSignalOpeningMatchesItsFullyLoweredEndpoint() {
         Assert.assertEquals(59.3615f, DuoLayout.dockedSignalHalfAngle(1.2f), 0.001f)
         Assert.assertEquals(594, RingGapPolicy.defaultDuoDockedHalfAngleTenths(1.2f))

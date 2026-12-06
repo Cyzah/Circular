@@ -34,7 +34,10 @@ class SharedPreferencesSettingsStoreTest {
 
         preferences.proxy.edit().putInt("size", 28).putInt("weight_v2", 150).apply()
         Assert.assertEquals(28, cache.settings().size().toLong())
-        Assert.assertTrue(styles.ensureAvailable(false))
+        Assert.assertFalse(styles.ensureAvailable(false))
+        Assert.assertEquals(DualStyle.DUO, cache.settings().dualStyle())
+        Assert.assertEquals(28, cache.settings().size().toLong())
+        Assert.assertTrue(styles.select(DualStyle.LAYERED, false))
         Assert.assertEquals(DualStyle.LAYERED, cache.settings().dualStyle())
         Assert.assertEquals(24, cache.settings().size().toLong())
         Assert.assertEquals(28, StyleProfile.Companion.decode(adapter.getString("style_profile_duo", ""))!!.size.toLong())

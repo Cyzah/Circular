@@ -26,8 +26,10 @@ import com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.NativeRowMotionPolicy
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
+import com.cyzah.circular.core.graphics.geometry.DuoLayout
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.core.graphics.geometry.NativeIconPixelBounds
+import com.cyzah.circular.core.graphics.geometry.WifiEndpointGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.core.network.SingleSubscriptionSignalState
 import java.lang.reflect.Method
@@ -995,6 +997,11 @@ class NativeControlCenterTransition {
         if (!painter.wifiBounds(state, imageRect)) return
         val glyph = painter.wifiGlyphs.bounds()
         if (glyph.width() <= 0f || glyph.height() <= 0f) return
+        val module = owner?.module
+        val endpointAlpha = if (module != null && module.sessionSettings().duoDual())
+            DuoLayout.wifiAlpha(module.currentDuoWifiProgress())
+        else 1f
+        val opacity = alpha * WifiEndpointGeometry.alpha(endpointAlpha, 1f - progress)
         val save = canvas.save()
         try {
             canvas.translate(target.left, target.top)
@@ -1002,7 +1009,7 @@ class NativeControlCenterTransition {
             canvas.translate(-imageRect.left, -imageRect.top)
             painter.drawWifiOnly(
                 canvas, state, tint,
-                imageRect.centerX(), imageRect.centerY(), imageRect.width() / glyph.width(), alpha
+                imageRect.centerX(), imageRect.centerY(), imageRect.width() / glyph.width(), opacity
             )
         } finally { canvas.restoreToCount(save) }
     }

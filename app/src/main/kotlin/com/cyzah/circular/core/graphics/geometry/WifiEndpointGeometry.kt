@@ -12,7 +12,7 @@ object WifiEndpointGeometry {
         if (style == DualStyle.CAPSULE) {
             return 60.0f
         }
-        if (dual && style == DualStyle.DUO) {
+        if (style == DualStyle.DUO) {
             return DuoLayout.wifiCentreY() + ((glyphCentreY - 57.0f) * scale)
         }
         if (swapped) {

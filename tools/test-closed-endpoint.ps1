@@ -32,6 +32,7 @@ try {
     $tests = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests/closed-endpoint-fixtures') -Recurse -Filter '*.java' |
         Select-Object -ExpandProperty FullName)
     $tests += Join-Path $PSScriptRoot 'tests/com/cyzah/circular/hook/runtime/ClosedEndpointDrawTest.java'
+    $tests += Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/RectF.java'
     $ErrorActionPreference = 'Continue'
     & javac --release 17 -encoding UTF-8 -cp "$classpath" -d $fixtures @tests
     $code = $LASTEXITCODE

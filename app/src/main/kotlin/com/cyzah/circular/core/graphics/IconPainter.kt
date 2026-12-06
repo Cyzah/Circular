@@ -216,21 +216,19 @@ class IconPainter {
         if (!network.isEmpty()) network.offset(
             contentX(if (this.swapContents) 0 else 1), contentY(if (this.swapContents) 0 else 1)
         )
-        val radius = if (state.dualSim()) 4.9f * signalWeight else IconGeometry.singleBarWidth(signalWeight) / 2f
+        val radius = 4.9f * signalWeight
         for (dot in 0..3) {
             val px =
-                if (!state.dualSim()) IconGeometry.singleBarX(dot, signalWeight)
-                else if (!groupedDots) IconGeometry.outerDotX(dot, signalWeight) else IconGeometry.singleDotX(
+                if (state.dualSim() && !groupedDots) IconGeometry.outerDotX(dot, signalWeight) else IconGeometry.singleDotX(
                     dot, signalWeight
                 )
             val py =
-                if (!state.dualSim()) IconGeometry.singleBarTop(dot, signalWeight)
-                else if (!groupedDots) IconGeometry.outerDotY(dot, signalWeight) else IconGeometry.singleDotY(
+                if (state.dualSim() && !groupedDots) IconGeometry.outerDotY(dot, signalWeight) else IconGeometry.singleDotY(
                     dot, signalWeight
                 )
             bottomOpeningBounds.union(
                 px - radius + contentX(2), py - radius + contentY(2), px + radius + contentX(2),
-                (if (state.dualSim()) py else IconGeometry.singleBarBottom(signalWeight)) + radius + contentY(2)
+                py + radius + contentY(2)
             )
         }
         if (state.dualSim() && !groupedDots) for (dot in 0..2) {
@@ -322,13 +320,13 @@ class IconPainter {
         return topContent.finish(RingContentOutline.TOP_CLEARANCE)
     }
     fun wifiContentSlot(state: IconState): Int {
-        return if (this.capsuleDual || (state.dualSim() && this.duoRenderer.enabled()))
+        return if (this.capsuleDual || (this.duoRenderer.enabled()))
             1
         else
             if (this.swapContents) 0 else 1
     }
     fun technologyContentSlot(state: IconState): Int {
-        if (state.dualSim() && this.duoRenderer.enabled()) return 2
+        if (this.duoRenderer.enabled()) return 2
         return if (this.capsuleDual) 1 else if (this.swapContents) 0 else 1
     }
     fun technologyScalePercent(): Int {
@@ -387,15 +385,6 @@ class IconPainter {
     private fun flatBottomHalfGap(state: IconState, original: Float): Float {
         val x = contentX(2)
         val y = contentY(2)
-        if (!state.dualSim()) {
-            val radius = IconGeometry.singleBarWidth(signalWeight) / 2f
-            return adaptedHalfGap(
-                original, false, IconGeometry.singleBarX(0, signalWeight) - radius + x,
-                IconGeometry.singleBarTop(3, signalWeight) - radius + y,
-                IconGeometry.singleBarX(3, signalWeight) + radius + x,
-                IconGeometry.singleBarBottom(signalWeight) + radius + y
-            )
-        }
         val radius = this.signalWeight * 4.9f
         var left = 200f
         var upper = 200f
@@ -540,7 +529,7 @@ class IconPainter {
             this.capsuleRenderer.updateRingGeometry(this, iconState)
             return
         }
-        if (iconState.dualSim() && this.duoRenderer.enabled()) {
+        if (this.duoRenderer.enabled()) {
             this.duoRenderer.updateRingGeometry(this, iconState)
             return
         }
@@ -561,7 +550,7 @@ class IconPainter {
         val bottomHalfAngle = if (iconState.dualSim())
             RingGapPolicy.lowerHalfAngle(currentDualStyle(), this.weight)
         else
-            RingGapPolicy.singleHalfAngle(this.weight)
+            RingGapPolicy.singleHalfAngle(this.weight, this.signalWeight)
         prepareFlatRingGeometry(iconState, topHalfAngle, bottomHalfAngle)
     }
     /** Actual battery digits and charge symbol, in the icon's 120-unit frame.  */
@@ -584,7 +573,7 @@ class IconPainter {
                 this.capsuleRenderer.batteryReadoutBounds(this, state, out, includeGlyph)
                 return
             }
-            if (state.dualSim() && this.duoRenderer.enabled()) {
+            if (this.duoRenderer.enabled()) {
                 this.duoRenderer.batteryReadoutBounds(state, out, includeGlyph)
                 return
             }
@@ -630,7 +619,7 @@ class IconPainter {
         } finally {
             this.textPaint.setTextSize(savedSize)
             this.textPaint.setTextAlign(savedAlign)
-            if (!out.isEmpty() && !(this.capsuleDual || (state.dualSim() && this.duoRenderer.enabled()))) {
+            if (!out.isEmpty() && !(this.capsuleDual || (this.duoRenderer.enabled()))) {
                 out.offset(contentX(if (this.swapContents) 1 else 0), contentY(if (this.swapContents) 1 else 0))
             }
         }
@@ -803,7 +792,7 @@ class IconPainter {
         val bottomHalfAngle = if (iconState.dualSim())
             RingGapPolicy.lowerHalfAngle(currentDualStyle(), this.weight)
         else
-            RingGapPolicy.singleHalfAngle(this.weight)
+            RingGapPolicy.singleHalfAngle(this.weight, this.signalWeight)
         prepareFlatRingGeometry(iconState, topHalfAngle, bottomHalfAngle)
         if (!BatteryTransferPolicy.drawsBatteryContent(mask)) {
             return
@@ -1009,9 +998,6 @@ class IconPainter {
     }
     fun capsuleDualTransitionViewport(iconState: IconState, out: FloatArray): Boolean =
         this.capsuleDual && this.capsuleRenderer.dualSignalViewportBounds(this, iconState, out)
-    fun capsuleSingleBarBounds(iconState: IconState, index: Int, out: RectF) {
-        this.capsuleRenderer.singleBarBounds(this, iconState, index, out)
-    }
     /** 双层 / 四点共用的环内 WiFi 起点，胶囊和 DUO 的形变也从这里出发。  */
     fun regularWifiY(): Float {
         return normalWifiY()
@@ -1168,7 +1154,7 @@ class IconPainter {
                 }
                 return
             }
-            if (iconState.dualSim() && this.duoRenderer.enabled()) {
+            if (this.duoRenderer.enabled()) {
                 if ((i2 and 1) != 0) {
                     duo(canvas2, iconState, iBatteryTint, i, i2)
                 }
@@ -1238,10 +1224,7 @@ class IconPainter {
             } finally {
                 canvas2.restoreToCount(networkSave)
             }
-            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && !iconState.dualSim()) {
-                drawSingleSignal(canvas2, iconState, i3)
-            }
-            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && iconState.dualSim() && !this.groupedDots) {
+            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && (!iconState.dualSim() || !this.groupedDots)) {
                 // 双卡：外侧四点 = 卡二（卡槽 1），内侧三点 = 卡一（卡槽 0）
                 // 双卡 = 两张卡都在（只有一张卡时，无论插在卡槽 0 还是 1，都按单卡绘制）
                 val zDual = iconState.dualSim()
@@ -1332,23 +1315,6 @@ class IconPainter {
                 }
             }
         }
-    }
-    private fun drawSingleSignal(canvas: Canvas, state: IconState, tint: Int) {
-        val radius = IconGeometry.singleBarWidth(signalWeight) / 2f
-        val bottom = IconGeometry.singleBarBottom(signalWeight) + contentY(2)
-        val crossX = 60f + contentX(2)
-        val crossY = IconGeometry.singleBarCentreY(signalWeight) + contentY(2)
-        val cross = state.showMobileCross()
-        val available = state.mobileKnown && state.simPresent && state.inService && !state.airplane
-        for (bar in 0..3) {
-            val x = IconGeometry.singleBarX(bar, signalWeight) + contentX(2)
-            val top = IconGeometry.singleBarTop(bar, signalWeight) + contentY(2)
-            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, crossX, crossY, radius, signalWeight)) continue
-            fill(tint, if (available && state.mobileLevel > bar) 255 else 48)
-            pathBounds.set(x - radius, top - radius, x + radius, bottom + radius)
-            canvas.drawRoundRect(pathBounds, radius, radius, p)
-        }
-        if (cross) drawSignalCross(canvas, tint, crossX, crossY)
     }
     /**
      * 双卡「四点分组」样式：四个圆点分成两组 ——

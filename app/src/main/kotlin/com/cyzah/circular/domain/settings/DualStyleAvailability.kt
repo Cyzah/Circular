@@ -2,7 +2,7 @@ package com.cyzah.circular.domain.settings
 
 object DualStyleAvailability {
     @JvmStatic fun allows(style: DualStyle?, dualSim: Boolean): Boolean {
-        return dualSim || style == DualStyle.LAYERED || style == DualStyle.CAPSULE
+        return dualSim || style == DualStyle.LAYERED || style == DualStyle.CAPSULE || style == DualStyle.DUO
     }
 
     @JvmStatic fun fallback(selected: DualStyle?, dualSim: Boolean): DualStyle? {

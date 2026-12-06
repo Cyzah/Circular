@@ -22,7 +22,7 @@ public final class SignalEndpointRenderingTest {
         fonts.invoke(null);
         try {
             configuredDotGeometrySurvivesTheCollapsedEndpoint();
-            singleSimKeepsFourDistinctBarTargets();
+            singleSimKeepsFourOriginalDotTargets();
             expandedBarsDoNotInheritStatusSizeOrWeight();
             duoTechnologyUsesTheSameFittedSizeAsTheStaticIcon();
         } catch (Throwable failure) {
@@ -32,26 +32,23 @@ public final class SignalEndpointRenderingTest {
         System.out.println("Signal endpoint rendering checks passed (4)");
     }
 
-    private static void singleSimKeepsFourDistinctBarTargets() {
+    private static void singleSimKeepsFourOriginalDotTargets() {
         Fixture fixture = new Fixture(DualStyle.LAYERED, 150, 100);
         fixture.state.secondarySimPresent = false;
         Bitmap image = fixture.render(0, 0.3f, 150, false);
         try {
             float scale = 1.8f;
             for (int dot = 0; dot < 4; dot++) {
-                float top = IconGeometry.singleBarTop(dot, scale);
-                float bottom = IconGeometry.singleBarBottom(scale);
-                float width = IconGeometry.singleBarWidth(scale);
-                close(20 + IconGeometry.singleBarX(dot, scale) * 0.3f,
-                        fixture.target.x[dot], "Single SIM bar x " + dot);
-                close(20 + (top + bottom) / 2 * 0.3f,
-                        fixture.target.y[dot], "Single SIM bar y " + dot);
-                close(width * 0.3f, fixture.target.width[dot], "Single SIM bar width " + dot);
-                close((bottom - top + width) * 0.3f, fixture.target.height[dot],
-                        "Single SIM bar height " + dot);
+                float diameter = 2 * 4.9f * scale * 0.3f;
+                close(20 + IconGeometry.singleDotX(dot, scale) * 0.3f,
+                        fixture.target.x[dot], "Single SIM dot x " + dot);
+                close(20 + IconGeometry.singleDotY(dot, scale) * 0.3f,
+                        fixture.target.y[dot], "Single SIM dot y " + dot);
+                close(diameter, fixture.target.width[dot], "Single SIM dot width " + dot);
+                close(diameter, fixture.target.height[dot], "Single SIM dot height " + dot);
             }
             if (!(fixture.target.x[3] > fixture.target.x[2])) {
-                throw new AssertionError("Fourth single-SIM bar collapsed into the third bar");
+                throw new AssertionError("Fourth single-SIM dot collapsed into the third dot");
             }
         } finally {
             image.recycle();

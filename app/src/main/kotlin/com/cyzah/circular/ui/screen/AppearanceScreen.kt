@@ -18,7 +18,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val dualStyleLabels = listOf("双层信号", "四点分组", "双卡胶囊", "DUO")
-private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "")
+private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "DUO")
 
 @Composable
 internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage) -> Unit) {

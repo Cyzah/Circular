@@ -17,6 +17,7 @@ public final class DuoSignalMotionTest {
     private static final Unsafe UNSAFE = unsafe();
 
     public static void main(String[] args) throws Exception {
+        singleDuoDrawsOnlyItsOwnCompressedRow();
         openingRingPreservesTheInitialSignalRows();
         openingMotionKeepsDrawBoundsContinuous();
         for (boolean rtl : new boolean[] {false, true}) {
@@ -42,6 +43,48 @@ public final class DuoSignalMotionTest {
             }
         }
         System.out.println("PASS DUO keeps all eight signal elements throughout split and merge");
+    }
+
+    private static void singleDuoDrawsOnlyItsOwnCompressedRow() {
+        DuoSignalRenderer renderer = new DuoSignalRenderer();
+        IconState state = new IconState();
+        state.simPresent = state.mobileKnown = state.inService = true;
+        state.mobileLevel = 3;
+        float[] xs = {43.69f, 54.56f, 65.43f, 76.31f};
+        float[] tops = {56.25f, 53.25f, 49.25f, 45.75f};
+        for (int slot : new int[] {0, 1}) {
+            state.mobileSlot = slot;
+            for (float progress : new float[] {0, .25f, .5f, .75f, 1, .5f, 0}) {
+                Canvas canvas = new Canvas();
+                renderer.draw(canvas, state, -1, 1.2f, 1f, progress, 0);
+                if (canvas.roundRects.size() != 4) throw new AssertionError("Single DUO must draw four elements in either slot");
+                for (int bar = 0; bar < 4; bar++) {
+                    float[] bounds = canvas.roundRects.get(bar);
+                    float top = tops[bar] + (108 - tops[bar]) * progress - 3.25f;
+                    float bottom = 64.25f + (108 - 64.25f) * progress + 3.25f;
+                    close(xs[bar] - 3.25f, bounds[0], "Single DUO fixed bar left");
+                    close(xs[bar] + 3.25f, bounds[2], "Single DUO fixed bar right");
+                    close(top, bounds[1], "Single DUO compressed top");
+                    close(bottom, bounds[3], "Single DUO compressed bottom");
+                    if (canvas.roundRectAlphas.get(bar) != (bar < 3 ? 255 : 48))
+                        throw new AssertionError("Single DUO must use the sole subscription strength");
+                }
+            }
+        }
+        state.inService = false;
+        Canvas crossed = new Canvas();
+        renderer.draw(crossed, state, -1, 1.2f, 1f, 1f, 0);
+        if (crossed.pathDrawCount != 1 || crossed.roundRects.size() != 2)
+            throw new AssertionError("No-service DUO must draw one cross without covered center dots");
+        Canvas hidden = new Canvas();
+        renderer.draw(hidden, state, -1, 1.2f, 1f, 0f, IconPainter.MASK_HIDE_SIGNALS);
+        if (!hidden.roundRects.isEmpty() || hidden.pathDrawCount != 0)
+            throw new AssertionError("Signal mask must hide the entire single DUO row");
+    }
+
+    private static void close(float expected, float actual, String label) {
+        if (Math.abs(expected - actual) > .001f) throw new AssertionError(label
+                + " expected=" + expected + " actual=" + actual);
     }
 
     private static void openingRingPreservesTheInitialSignalRows() throws Exception {

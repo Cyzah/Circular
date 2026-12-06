@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Paint.Join
 import android.graphics.Path
+import android.graphics.RectF
 import com.cyzah.circular.core.graphics.geometry.DuoLayout
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.DisplayPolicy
@@ -11,6 +12,7 @@ import com.cyzah.circular.domain.settings.DisplayPolicy
 class DuoSignalRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val crossPath = Path()
+    private val singleBarBounds = RectF()
 
     fun draw(
         canvas: Canvas,
@@ -22,6 +24,10 @@ class DuoSignalRenderer {
         mask: Int
     ) {
         if ((mask and IconPainter.Companion.MASK_HIDE_SIGNALS) != 0) {
+            return
+        }
+        if (!state.dualSim()) {
+            drawSingle(canvas, state, tint, weight, opacity, wifiProgress)
             return
         }
         val cardOneCross = state.card1Cross()
@@ -70,6 +76,25 @@ class DuoSignalRenderer {
                 drawCross(canvas, tint, 60.0f, y, weight, opacity)
             }
         }
+    }
+
+    private fun drawSingle(
+        canvas: Canvas, state: IconState, tint: Int, weight: Float, opacity: Float, wifiProgress: Float
+    ) {
+        val bars = state.singleBars()
+        val cross = state.showMobileCross()
+        val radius = DuoLayout.singleSignalWidth(weight) / 2f
+        val bottom = DuoLayout.singleSignalBottom(wifiProgress, weight)
+        val crossY = (DuoLayout.singleSignalTop(3, wifiProgress, weight) + bottom) / 2f
+        for (bar in 0..3) {
+            val x = DuoLayout.singleSignalX(bar, weight)
+            val top = DuoLayout.singleSignalTop(bar, wifiProgress, weight)
+            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, 60f, crossY, radius, weight)) continue
+            fill(tint, if (bars > bar) 255 else 48, opacity)
+            singleBarBounds.set(x - radius, top - radius, x + radius, bottom + radius)
+            canvas.drawRoundRect(singleBarBounds, radius, radius, paint)
+        }
+        if (cross) drawCross(canvas, tint, 60f, crossY, weight, opacity)
     }
 
     private fun fill(color: Int, alpha: Int, opacity: Float) {

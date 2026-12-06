@@ -69,15 +69,17 @@ object RingGapPolicy {
     }
 
     /** Keeps round battery-ring caps clear of the outer single-card dots.  */
-    @JvmStatic fun singleHalfAngle(weightScale: Float): Float {
+    @JvmStatic @JvmOverloads
+    fun singleHalfAngle(weightScale: Float, signalWeightScale: Float = weightScale): Float {
         val weight = max(0.01f, weightScale)
+        val signalWeight = max(0.01f, signalWeightScale)
         val dotHalfAngle = Math.toDegrees(
             atan2(
-                (60.0f - SignalSpacing.singleRingX(0, weight)).toDouble(),
-                (SignalSpacing.singleRingY(0, weight) - 58.0f).toDouble()
+                (60.0f - SignalSpacing.singleRingX(0, signalWeight)).toDouble(),
+                (SignalSpacing.singleRingY(0, signalWeight) - 58.0f).toDouble()
             )
         ).toFloat()
-        val minimumDistance = (SignalSpacing.radius(weight)
+        val minimumDistance = (SignalSpacing.radius(signalWeight)
                 + (3.75f * weight) + SINGLE_CAP_DOT_CLEARANCE)
         // Dot centres and cap centres share the 50-unit ring. Their chord
         // must accommodate both radii plus the visible clearance.

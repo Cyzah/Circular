@@ -60,7 +60,6 @@ class PanelMotionController(private val module: ModuleMain, private val main: Ha
 
     fun synchronizeDuo() {
         val target = this.module.duoDual
-                && this.module.state.dualSim()
                 && this.module.state.showWifi()
         if (!this.duoWifi.begin(target, SystemClock.uptimeMillis())) {
             return

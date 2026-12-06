@@ -11,6 +11,7 @@ object DuoLayout {
     private const val RING_CENTRE_X = 60.0f
     private const val CENTRE_ROWS_Y = 58.0f
     private const val DOCKED_ROWS_Y = 95.5f
+    private const val SINGLE_DOCKED_Y = 108f
     private val SIGNAL_OFFSET_Y = -1.0f
 
     @JvmStatic @JvmOverloads
@@ -43,6 +44,24 @@ object DuoLayout {
         )
         return (centreRow + ((dockedRow - centreRow) * progress)
                 + SIGNAL_OFFSET_Y)
+    }
+
+    @JvmStatic fun singleSignalX(index: Int, weightScale: Float): Float =
+        IconGeometry.singleBarX(index, weightScale)
+
+    @JvmStatic fun singleSignalWidth(weightScale: Float): Float =
+        IconGeometry.singleBarWidth(weightScale)
+
+    @JvmStatic fun singleSignalTop(index: Int, wifiProgress: Float, weightScale: Float): Float {
+        val top = wifiCentreY() + IconGeometry.singleBarTop(index, weightScale) -
+                IconGeometry.singleBarCentreY(weightScale)
+        return top + (SINGLE_DOCKED_Y - top) * clamp(wifiProgress)
+    }
+
+    @JvmStatic fun singleSignalBottom(wifiProgress: Float, weightScale: Float): Float {
+        val bottom = wifiCentreY() + IconGeometry.singleBarBottom(weightScale) -
+                IconGeometry.singleBarCentreY(weightScale)
+        return bottom + (SINGLE_DOCKED_Y - bottom) * clamp(wifiProgress)
     }
 
     @JvmStatic fun wifiAlpha(wifiProgress: Float): Float {
