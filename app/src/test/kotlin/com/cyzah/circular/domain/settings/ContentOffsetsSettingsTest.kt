@@ -131,7 +131,7 @@ class ContentOffsetsSettingsTest {
         val legacyPixels = intArrayOf(-23, -23, 21, 4, 23, 24)
         for (i in OFFSET_KEYS.indices) values.values.put(OFFSET_KEYS[i], raw[i])
         val columns = SettingsSchema.CURSOR_COLUMNS
-        Assert.assertEquals(51, columns.size.toLong())
+        Assert.assertEquals(52, columns.size.toLong())
         Assert.assertArrayEquals(
             arrayOf<String>(
                 "mode", "size", "colour", "weight", "lockscreen", "aod",
@@ -153,6 +153,7 @@ class ContentOffsetsSettingsTest {
         Assert.assertEquals(SettingsSchema.FIXED_BOTTOM_OPENING, columns[48])
         Assert.assertEquals(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, columns[49])
         Assert.assertEquals(SettingsSchema.SIGNAL_WEIGHT_V2, columns[50])
+        Assert.assertEquals(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, columns[51])
         val row = SettingsRowSerializer.create(values)!!
         val restored = Values()
         for (i in columns.indices) restored.values.put(columns[i], row[i])
@@ -181,8 +182,8 @@ class ContentOffsetsSettingsTest {
             25, 130, 105, 115, 120, 125,
             true, 90, 150, true, offsets
         )
-        Assert.assertTrue(profile.encode().startsWith("v5|"))
-        Assert.assertEquals(20, profile.encode().split("\\|".toRegex()).toTypedArray().size.toLong())
+        Assert.assertTrue(profile.encode().startsWith("v6|"))
+        Assert.assertEquals(21, profile.encode().split("\\|".toRegex()).toTypedArray().size.toLong())
         Assert.assertTrue(profile.sameAs(StyleProfile.Companion.decode(profile.encode())))
         Assert.assertFalse(
             profile.sameAs(
@@ -213,7 +214,7 @@ class ContentOffsetsSettingsTest {
         val current: StyleProfile? = StyleProfile.Companion.decode("v3" + values)
         Assert.assertNotNull(old)
         Assert.assertNotNull(current)
-        Assert.assertEquals("v5|25|130|105|115|120|125|1|90|150|1|-14|48|24|-4|-48|-26|130|0|0", old!!.encode())
+        Assert.assertEquals("v6|25|130|105|115|120|125|1|90|150|1|-14|48|24|-4|-48|-26|130|0|0|100", old!!.encode())
         Assert.assertEquals(-24, current!!.contentOffsets.bottomX.toLong())
     }
 

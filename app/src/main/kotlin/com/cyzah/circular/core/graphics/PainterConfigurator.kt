@@ -11,6 +11,7 @@ object PainterConfigurator {
     ) {
         painter.setWeightPercent(settings.weight())
         painter.setSignalWeightPercent(settings.signalWeight())
+        painter.setDuoSingleDotWeightPercent(settings.duoSingleDotWeight())
         painter.setContentOffsets(settings.contentOffsets())
         painter.setFixedBottomOpening(
             settings.fixedBottomOpening(),

@@ -33,6 +33,7 @@ class SettingsSnapshotTest {
         Assert.assertEquals(26, snapshot.batterySize().toLong())
         Assert.assertEquals(100, snapshot.weight().toLong())
         Assert.assertEquals(100, snapshot.signalWeight().toLong())
+        Assert.assertEquals(100, snapshot.duoSingleDotWeight().toLong())
         Assert.assertTrue(snapshot.coloured())
         Assert.assertFalse(snapshot.showPercent())
         Assert.assertFalse(snapshot.showChargeGlyph())
@@ -80,12 +81,14 @@ class SettingsSnapshotTest {
         val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
         values.put("size", 999)
         values.put("weight_v2", 1)
+        values.put("duo_single_dot_weight", 1)
         values.put("wifi_scale", -10)
 
         val snapshot: SettingsSnapshot = SettingsSnapshot.Companion.from(MapValues(values))
 
         Assert.assertEquals(29, snapshot.size().toLong())
         Assert.assertEquals(80, snapshot.weight().toLong())
+        Assert.assertEquals(80, snapshot.duoSingleDotWeight().toLong())
         Assert.assertEquals(50, snapshot.wifiScale().toLong())
     }
 
@@ -95,12 +98,21 @@ class SettingsSnapshotTest {
         values[SettingsSchema.WEIGHT_V2] = 145
         val legacy = SettingsSnapshot.from(MapValues(values))
         Assert.assertEquals(145, legacy.signalWeight().toLong())
+        Assert.assertEquals(100, legacy.duoSingleDotWeight())
 
         values[SettingsSchema.SIGNAL_WEIGHT_V2] = 85
         val independent = SettingsSnapshot.from(MapValues(values))
         Assert.assertEquals(145, independent.weight().toLong())
         Assert.assertEquals(85, independent.signalWeight().toLong())
+        Assert.assertEquals(100, independent.duoSingleDotWeight())
         Assert.assertFalse(legacy.sameAppearanceAs(independent))
+
+        values[SettingsSchema.DUO_SINGLE_DOT_WEIGHT] = 155
+        val bottomDots = SettingsSnapshot.from(MapValues(values))
+        Assert.assertEquals(155, bottomDots.duoSingleDotWeight())
+        Assert.assertEquals(85, bottomDots.signalWeight())
+        Assert.assertEquals(145, bottomDots.weight())
+        Assert.assertFalse(independent.sameAppearanceAs(bottomDots))
 
         values[SettingsSchema.SIGNAL_WEIGHT_V2] = 999
         Assert.assertEquals(180, SettingsSnapshot.from(MapValues(values)).signalWeight().toLong())

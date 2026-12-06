@@ -38,7 +38,8 @@ class SettingsSnapshot private constructor(
     private val statusFont: StatusFontSelection,
     private val showChargeGlyph: Boolean,
     private val fixedBottomOpening: Boolean,
-    private val fixedBottomOpeningAngleTenths: Int
+    private val fixedBottomOpeningAngleTenths: Int,
+    private val duoSingleDotWeight: Int
 ) {
     fun mode(): Int {
         return mode
@@ -51,6 +52,7 @@ class SettingsSnapshot private constructor(
                 && statusFont == other.statusFont && showChargeGlyph == other.showChargeGlyph
                 && fixedBottomOpening == other.fixedBottomOpening
                 && fixedBottomOpeningAngleTenths == other.fixedBottomOpeningAngleTenths
+                && duoSingleDotWeight == other.duoSingleDotWeight
     }
 
     fun size(): Int {
@@ -72,6 +74,8 @@ class SettingsSnapshot private constructor(
     fun signalWeight(): Int {
         return signalWeight
     }
+
+    fun duoSingleDotWeight(): Int = duoSingleDotWeight
 
     fun wifiWeight(): Int {
         return wifiWeight
@@ -362,7 +366,8 @@ class SettingsSnapshot private constructor(
                 StatusFontSelection.decode(values.getString(SettingsSchema.STATUS_FONT_SOURCE, null)),
                 values.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false),
                 values.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false),
-                fixedBottomOpeningAngleTenths
+                fixedBottomOpeningAngleTenths,
+                SettingsRowSerializer.duoSingleDotWeight(values)
             )
         }
 

@@ -7,7 +7,7 @@ import org.junit.Assert
 /** Literal visual contract shared by normal and expanded appearance projections.  */
 object AppearanceProjectionOracle {
     private val GETTERS = arrayOf<String?>(
-        "mode", "size", "batterySize", "weight", "wifiWeight",
+        "mode", "size", "batterySize", "weight", "signalWeight", "duoSingleDotWeight", "wifiWeight",
         "technologyWeight", "wifiScale", "technologyScale", "percentScale", "percentWeight",
         "swapContents", "keepMergedShade", "stackedShade", "groupedDots", "capsuleDual", "duoDual",
         "chargeColor", "lowColor", "saverColor", "performanceColor", "lowBatteryThreshold",
@@ -28,6 +28,8 @@ object AppearanceProjectionOracle {
         values.values.put("colour", false)
         values.values.put("wifi_scale", 125)
         values.values.put("wifi_weight", 118)
+        values.values.put("signal_weight_v2", 145)
+        values.values.put("duo_single_dot_weight", 85)
         values.values.put("low_battery_threshold", 17)
         values.values.put("battery_number_placement", placement)
         values.values.put("charge_color", -0xeeddcd)
@@ -61,6 +63,8 @@ object AppearanceProjectionOracle {
         val expected = arrayOf<Any?>(
             2, 23, if (cc) 27 else (if (style == DualStyle.DUO) 23 else 28),
             weight,
+            if (cc) 100 else 145,
+            if (cc) 100 else 85,
             if (cc) 100 else 118,
             if (cc) 120 else if (legacy) 115 else 125,
             if (cc) 110 else 125,

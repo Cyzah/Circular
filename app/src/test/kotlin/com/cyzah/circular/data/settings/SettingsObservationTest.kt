@@ -37,6 +37,13 @@ class SettingsObservationTest {
         Assert.assertEquals(2, fixture.appearances.toLong())
         Assert.assertEquals(135, fixture.observer.snapshot()!!.weight().toLong())
         Assert.assertEquals(165, fixture.observer.snapshot()!!.signalWeight().toLong())
+
+        fixture.source.store.values["duo_single_dot_weight"] = 85
+        fixture.source.signal("duo_single_dot_weight")
+        fixture.drain()
+        Assert.assertEquals(3, fixture.appearances.toLong())
+        Assert.assertEquals(85, fixture.observer.snapshot()!!.duoSingleDotWeight())
+        Assert.assertEquals(165, fixture.observer.snapshot()!!.signalWeight())
     }
 
     @Test

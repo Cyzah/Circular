@@ -546,6 +546,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
         hash = rowHash(hash, settings.batterySize().toLong())
         hash = rowHash(hash, settings.weight().toLong())
         hash = rowHash(hash, settings.signalWeight().toLong())
+        hash = rowHash(hash, settings.duoSingleDotWeight().toLong())
         hash = rowHash(hash, settings.wifiWeight().toLong())
         hash = rowHash(hash, settings.technologyWeight().toLong())
         hash = rowHash(hash, settings.wifiScale().toLong())
@@ -568,6 +569,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
             hash = rowHash(hash, statusSettings.batterySize().toLong())
             hash = rowHash(hash, statusSettings.weight().toLong())
             hash = rowHash(hash, statusSettings.signalWeight().toLong())
+            hash = rowHash(hash, statusSettings.duoSingleDotWeight().toLong())
             hash = rowHash(hash, statusSettings.wifiWeight().toLong())
             hash = rowHash(
                 hash,

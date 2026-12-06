@@ -173,17 +173,17 @@ internal object NativeIconComponentGeometry {
             val rowOffsetX = DuoStyleRenderer.contentOffset(contentX(1), contentX(2), progress)
             val rowOffsetY = DuoStyleRenderer.contentOffset(contentY(1), contentY(2), progress)
             if (!state.dualSim()) {
-                val radius = DuoLayout.singleSignalWidth(signalWeight) / 2f
-                val bottom = DuoLayout.singleSignalBottom(progress, signalWeight) + rowOffsetY
+                val radius = DuoLayout.singleSignalWidth(progress, signalWeight, duoSingleDotWeight) / 2f
                 for (dot in 0..3) {
-                    val x = DuoLayout.singleSignalX(dot, signalWeight) + rowOffsetX
-                    val top = DuoLayout.singleSignalTop(dot, progress, signalWeight) + rowOffsetY
+                    val x = DuoLayout.singleSignalX(dot, progress, signalWeight, duoSingleDotWeight) + rowOffsetX
+                    val top = DuoLayout.singleSignalTop(dot, progress, signalWeight, duoSingleDotWeight) + rowOffsetY
+                    val bottom = DuoLayout.singleSignalBottom(dot, progress, signalWeight, duoSingleDotWeight) + rowOffsetY
                     included = includeInk(out, x - radius, top - radius, x + radius, bottom + radius, included)
                 }
                 if (state.showMobileCross()) included = includeCross(
                     painter, out, 60f + rowOffsetX,
-                    (DuoLayout.singleSignalTop(3, progress, signalWeight)
-                            + DuoLayout.singleSignalBottom(progress, signalWeight)) / 2f + rowOffsetY, radius, included
+                    DuoLayout.singleSignalCrossY(progress, duoSingleDotWeight) + rowOffsetY, radius, included,
+                    DuoLayout.singleSignalCrossWeight(progress, signalWeight, duoSingleDotWeight)
                 )
                 return@with included && finiteRect(out)
             }
@@ -265,9 +265,10 @@ internal object NativeIconComponentGeometry {
     }
 
     private fun includeCross(
-        painter: IconPainter, out: RectF, x: Float, y: Float, glyphRadius: Float, hadBounds: Boolean
+        painter: IconPainter, out: RectF, x: Float, y: Float, glyphRadius: Float, hadBounds: Boolean,
+        crossWeight: Float = painter.signalWeight
     ): Boolean {
-        val extent = SignalCrossPolicy.ARM + SignalCrossPolicy.STROKE_WIDTH * max(0.01f, painter.signalWeight) / 2f
+        val extent = SignalCrossPolicy.ARM + SignalCrossPolicy.STROKE_WIDTH * max(0.01f, crossWeight) / 2f
         val padding = max(glyphRadius, extent)
         return includeInk(out, x - padding, y - padding, x + padding, y + padding, hadBounds)
     }

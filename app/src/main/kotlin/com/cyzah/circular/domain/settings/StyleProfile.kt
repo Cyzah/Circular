@@ -8,7 +8,8 @@ class StyleProfile @JvmOverloads constructor(
     @JvmField val swapContents: Boolean, contentOffsets: ContentOffsets? = ContentOffsets.DEFAULT,
     @JvmField val signalWeight: Int = weight,
     @JvmField val fixedBottomOpening: Boolean = false,
-    fixedBottomOpeningAngleTenths: Int = 0
+    fixedBottomOpeningAngleTenths: Int = 0,
+    @JvmField val duoSingleDotWeight: Int = 100
 ) {
     @JvmField val contentOffsets: ContentOffsets
     @JvmField val fixedBottomOpeningAngleTenths: Int =
@@ -25,7 +26,8 @@ class StyleProfile @JvmOverloads constructor(
                 + "|" + contentOffsets.topX + "|" + contentOffsets.topY
                 + "|" + contentOffsets.centerX + "|" + contentOffsets.centerY
                 + "|" + contentOffsets.bottomX + "|" + contentOffsets.bottomY + "|" + signalWeight
-                + "|" + (if (fixedBottomOpening) 1 else 0) + "|" + fixedBottomOpeningAngleTenths)
+                + "|" + (if (fixedBottomOpening) 1 else 0) + "|" + fixedBottomOpeningAngleTenths
+                + "|" + duoSingleDotWeight)
     }
 
     fun sameAs(other: StyleProfile?): Boolean {
@@ -33,10 +35,11 @@ class StyleProfile @JvmOverloads constructor(
             other.contentOffsets
         ) && fixedBottomOpening == other.fixedBottomOpening
                 && fixedBottomOpeningAngleTenths == other.fixedBottomOpeningAngleTenths
+                && duoSingleDotWeight == other.duoSingleDotWeight
     }
 
     companion object {
-        private const val VERSION = "v5"
+        private const val VERSION = "v6"
         @JvmStatic fun defaults(style: DualStyle?): StyleProfile? {
             if (style == DualStyle.CAPSULE) {
                 return StyleProfile(22, 135, 120, 110, 110, 110, false, 80, 145, false)
@@ -56,8 +59,9 @@ class StyleProfile @JvmOverloads constructor(
             val legacyPixels = parts.size == 17 && "v2" == parts[0]
             val legacyCurrent = parts.size == 17 && "v3" == parts[0]
             val legacySignalWeight = parts.size == 18 && "v4" == parts[0]
-            val current = parts.size == 20 && VERSION == parts[0]
-            if (!legacy && !legacyPixels && !legacyCurrent && !legacySignalWeight && !current) {
+            val legacyFixedOpening = parts.size == 20 && "v5" == parts[0]
+            val current = parts.size == 21 && VERSION == parts[0]
+            if (!legacy && !legacyPixels && !legacyCurrent && !legacySignalWeight && !legacyFixedOpening && !current) {
                 return null
             }
             try {
@@ -85,9 +89,10 @@ class StyleProfile @JvmOverloads constructor(
                     parts[8]!!.toInt(),
                     parts[9]!!.toInt(),
                     parseBoolean(parts[10]), offsets,
-                    if (current || legacySignalWeight) parts[17]!!.toInt() else parts[2]!!.toInt(),
-                    if (current) parseBoolean(parts[18]) else false,
-                    if (current) parts[19]!!.toInt() else 0
+                    if (current || legacyFixedOpening || legacySignalWeight) parts[17]!!.toInt() else parts[2]!!.toInt(),
+                    if (current || legacyFixedOpening) parseBoolean(parts[18]) else false,
+                    if (current || legacyFixedOpening) parts[19]!!.toInt() else 0,
+                    if (current) parts[20]!!.toInt() else 100
                 )
             } catch (exception: NumberFormatException) {
                 return null

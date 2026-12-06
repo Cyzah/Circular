@@ -632,6 +632,7 @@ class NativeControlCenterTransition {
         val settings = session.module.sessionSettings()
         return listOf(
             settings.mode(), settings.size(), settings.batterySize(), settings.weight(), settings.signalWeight(),
+            settings.duoSingleDotWeight(),
             settings.wifiWeight(), settings.technologyWeight(), settings.wifiScale(),
             settings.technologyScale(), settings.percentScale(), settings.percentWeight(),
             settings.dualStyle(), settings.swapContents(), settings.groupedDots(),

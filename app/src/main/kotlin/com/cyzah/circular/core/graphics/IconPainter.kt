@@ -37,6 +37,8 @@ class IconPainter {
     @JvmField var weight: Float = 1.0f
     /** Signal-dot size and spacing scale, independent from the battery ring.  */
     @JvmField var signalWeight: Float = 1.0f
+    /** Single-SIM DUO bottom-dot scale, independent from its centered signal bars. */
+    @JvmField var duoSingleDotWeight: Float = 1.2f
     @JvmField var wifiScale: Float = 1.0f
     @JvmField var technologyPercent: Int = 100
     private var lowBatteryThreshold = DisplayPolicy.DEFAULT_LOW_BATTERY_THRESHOLD
@@ -434,6 +436,7 @@ class IconPainter {
         this.suffixPaint.setFontFeatureSettings(this.networkPaint.getFontFeatureSettings())
         setWeightPercent(100)
         setSignalWeightPercent(100)
+        setDuoSingleDotWeightPercent(100)
         setNetworkWeights(100, 100)
         setBatteryWeightPercent(100)
     }
@@ -443,6 +446,9 @@ class IconPainter {
     }
     fun setSignalWeightPercent(i: Int) {
         this.signalWeight = AppearanceScale.ringWeight(i)
+    }
+    fun setDuoSingleDotWeightPercent(i: Int) {
+        this.duoSingleDotWeight = AppearanceScale.ringWeight(i)
     }
     fun setNetworkWeights(i: Int, i2: Int) {
         val iWeight = DisplayPolicy.weight(i2)

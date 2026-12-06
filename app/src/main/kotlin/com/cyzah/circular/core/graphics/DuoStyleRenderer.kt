@@ -7,11 +7,13 @@ import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.DuoLayout
 import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
+import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import com.cyzah.circular.domain.settings.DualStyle
 import com.cyzah.circular.domain.settings.StatusColors
+import kotlin.math.max
 import kotlin.math.min
 
 class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoSignalRenderer) {
@@ -469,12 +471,14 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
     ) {
         val ringWeight = this.owner.weight
         val signalWeight = this.owner.signalWeight
+        val singleDotWeight = DuoLayout.singleSignalCrossWeight(1f, signalWeight, owner.duoSingleDotWeight)
         val dual = state.dualSim()
-        val dotRadius = if (dual) signalWeight * 4.9f else DuoLayout.singleSignalWidth(signalWeight) / 2f
+        val dotRadius = if (dual) signalWeight * 4.9f else DuoLayout.singleSignalWidth(1f, signalWeight, singleDotWeight) / 2f
         val dockedSignalWidth = if (dual)
             (DuoLayout.dotX(3, signalWeight) + dotRadius) - (DuoLayout.dotX(0, signalWeight) - dotRadius)
         else
-            DuoLayout.singleSignalX(3, signalWeight) - DuoLayout.singleSignalX(0, signalWeight) + 2f * dotRadius
+            DuoLayout.singleSignalX(3, 1f, signalWeight, singleDotWeight) -
+                    DuoLayout.singleSignalX(0, 1f, signalWeight, singleDotWeight) + 2f * dotRadius
         val glyphHeight = chargeGlyphHeight(batteryDigits(state), state)
         val readoutWidth = ChargeGlyphLayout.contentWidth(digitsWidth, glyphHeight)
         val batteryContentWidth = readoutWidth + 9.0f
@@ -490,9 +494,12 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             batteryBelowProgress
         )
         val fixedLowerOpening = owner.hasFixedBottomOpening()
-        this.preparedBottomHalfAngle = owner.resolveBottomOpeningAngle(
-            DuoLayout.gapHalfAngle(bottomContentWidth, ringWeight)
-        )
+        val normalBottomHalfAngle = DuoLayout.gapHalfAngle(bottomContentWidth, ringWeight)
+        this.preparedBottomHalfAngle = owner.resolveBottomOpeningAngle(if (dual) normalBottomHalfAngle else max(
+            Motion.mix(normalBottomHalfAngle, RingGapPolicy.singleHalfAngle(ringWeight, singleDotWeight),
+                progress * (1f - batteryBelowProgress)),
+            DuoLayout.singleSignalHalfAngle(progress, ringWeight, signalWeight, singleDotWeight)
+        ))
         this.preparedTopHalfAngle = DuoLayout.gapHalfAngle(
             topContentWidth,
             ringWeight
@@ -526,12 +533,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
                     DuoLayout.dotY(1, progress, signalWeight) + dotRadius + signalY
                 )
             } else {
-                this.signalOpening.set(
-                    DuoLayout.singleSignalX(0, signalWeight) - dotRadius + signalX,
-                    DuoLayout.singleSignalTop(3, progress, signalWeight) - dotRadius + signalY,
-                    DuoLayout.singleSignalX(3, signalWeight) + dotRadius + signalX,
-                    DuoLayout.singleSignalBottom(progress, signalWeight) + dotRadius + signalY
-                )
+                owner.signalBounds(state, -1, signalOpening)
             }
             adaptOpening(this.signalOpening, signalX, signalY, 0.0f, normalBottomWeight * progress)
             if (DuoLayout.wifiAlpha(progress) > 0.0f) {
@@ -671,7 +673,8 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
                 this.owner.signalWeight,
                 this.owner.opacity,
                 progress,
-                mask
+                mask,
+                this.owner.duoSingleDotWeight
             )
         } finally {
             canvas.restoreToCount(save)

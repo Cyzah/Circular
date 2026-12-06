@@ -186,14 +186,21 @@ class StyleSettingsTest {
     fun profilesArchiveIndependentSignalWeightAndMigrateOldSharedValues() {
         val legacy = StyleProfile.decode("v3|27|135|120|110|110|110|0|80|145|0|0|0|0|0|0|0")!!
         Assert.assertEquals(135, legacy.signalWeight.toLong())
+        Assert.assertEquals(100, legacy.duoSingleDotWeight)
+        val previous = StyleProfile.decode("v5|27|135|120|110|110|110|0|80|145|0|0|0|0|0|0|0|85|1|623")!!
+        Assert.assertEquals(85, previous.signalWeight)
+        Assert.assertTrue(previous.fixedBottomOpening)
+        Assert.assertEquals(623, previous.fixedBottomOpeningAngleTenths)
+        Assert.assertEquals(100, previous.duoSingleDotWeight)
 
         val profile = StyleProfile(
             27, 135, 120, 110, 110, 110, false, 80, 145, false,
-            ContentOffsets.DEFAULT, 85
+            ContentOffsets.DEFAULT, 85, duoSingleDotWeight = 150
         )
         val restored = StyleProfile.decode(profile.encode())!!
         Assert.assertTrue(profile.sameAs(restored))
         Assert.assertEquals(85, restored.signalWeight.toLong())
+        Assert.assertEquals(150, restored.duoSingleDotWeight)
     }
 
     @Test
@@ -202,10 +209,12 @@ class StyleSettingsTest {
         val settings = StyleSettings(store)
         Assert.assertTrue(settings.select(DualStyle.DUO, true))
         store.values[SettingsSchema.SIGNAL_WEIGHT_V2] = 155
+        store.values[SettingsSchema.DUO_SINGLE_DOT_WEIGHT] = 85
         Assert.assertTrue(settings.select(DualStyle.LAYERED, true))
         Assert.assertTrue(settings.select(DualStyle.DUO, true))
 
         Assert.assertEquals(155, settings.currentProfile().signalWeight.toLong())
+        Assert.assertEquals(85, settings.currentProfile().duoSingleDotWeight)
     }
 
     @Test

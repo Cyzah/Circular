@@ -65,7 +65,7 @@ class InstallDefaultsTest {
         InstallDefaults.applyIfEmpty(preferences.proxy)
         val styles = StyleSettings(SharedPreferencesSettingsStore(preferences.proxy))
         Assert.assertEquals(
-            "v5|27|100|95|110|90|130|1|100|115|0|0|0|0|0|0|0|100|0|0",
+            "v6|27|100|95|110|90|130|1|100|115|0|0|0|0|0|0|0|100|0|0|100",
             styles.currentProfile().encode()
         )
 
@@ -73,10 +73,10 @@ class InstallDefaultsTest {
             DualStyle.LAYERED, DualStyle.GROUPED, DualStyle.CAPSULE, DualStyle.DUO
         )
         val appearances = arrayOf<String?>(
-            "v5|27|100|100|100|115|120|0|100|100|0|0|0|0|0|0|0|100|0|0",
-            "v5|27|100|100|100|115|130|0|100|135|0|0|0|0|0|0|0|100|0|0",
-            "v5|22|135|120|110|130|135|0|100|130|0|0|0|0|0|0|0|135|0|0",
-            "v5|27|100|95|110|90|130|1|100|115|0|0|0|0|0|0|0|100|0|0"
+            "v6|27|100|100|100|115|120|0|100|100|0|0|0|0|0|0|0|100|0|0|100",
+            "v6|27|100|100|100|115|130|0|100|135|0|0|0|0|0|0|0|100|0|0|100",
+            "v6|22|135|120|110|130|135|0|100|130|0|0|0|0|0|0|0|135|0|0|100",
+            "v6|27|100|95|110|90|130|1|100|115|0|0|0|0|0|0|0|100|0|0|100"
         )
         for (i in targets.indices) {
             Assert.assertTrue(styles.select(targets[i], true))

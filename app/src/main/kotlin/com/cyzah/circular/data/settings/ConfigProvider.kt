@@ -171,6 +171,10 @@ class ConfigProvider : ContentProvider() {
             return SettingsRowSerializer.signalWeight(SettingsCursorRow.values(sharedPreferences))
         }
 
+        @JvmStatic fun duoSingleDotWeight(sharedPreferences: SharedPreferences): Int {
+            return SettingsRowSerializer.duoSingleDotWeight(SettingsCursorRow.values(sharedPreferences))
+        }
+
         @JvmStatic fun technologyScale(sharedPreferences: SharedPreferences): Int {
             return SettingsRowSerializer.technologyScale(SettingsCursorRow.values(sharedPreferences))
         }

@@ -113,12 +113,21 @@ class SettingsMutationTest {
     fun signalWeightWritesClampAndRemainIndependentFromRingWeight() {
         val store = Store()
         store.values["weight_v2"] = 120
+        store.values["duo_single_dot_weight"] = 150
 
         SettingsMutation.integer("signal_weight_v2", 1).apply(store, store)
         Assert.assertEquals(80, store.values["signal_weight_v2"])
         Assert.assertEquals(120, store.values["weight_v2"])
         SettingsMutation.integer("signal_weight_v2", 200).apply(store, store)
         Assert.assertEquals(180, store.values["signal_weight_v2"])
+        Assert.assertEquals(150, store.values["duo_single_dot_weight"])
+
+        SettingsMutation.integer("duo_single_dot_weight", 1).apply(store, store)
+        Assert.assertEquals(80, store.values["duo_single_dot_weight"])
+        SettingsMutation.integer("duo_single_dot_weight", 200).apply(store, store)
+        Assert.assertEquals(180, store.values["duo_single_dot_weight"])
+        Assert.assertEquals(180, store.values["signal_weight_v2"])
+        Assert.assertEquals(120, store.values["weight_v2"])
     }
 
     @Test

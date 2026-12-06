@@ -57,6 +57,8 @@ class SessionSettings private constructor(
         return appearance.signalWeight()
     }
 
+    fun duoSingleDotWeight(): Int = appearance.duoSingleDotWeight()
+
     fun wifiWeight(): Int {
         return appearance.wifiWeight()
     }

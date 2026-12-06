@@ -98,7 +98,8 @@ class StyleSettings(private val store: Store) {
             SettingsRowSerializer.contentOffsets(store),
             SettingsRowSerializer.signalWeight(store),
             store.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false),
-            store.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0)
+            store.getInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, 0),
+            SettingsRowSerializer.duoSingleDotWeight(store)
         )
     }
 
@@ -120,7 +121,8 @@ class StyleSettings(private val store: Store) {
                 if (firstVisit) ContentOffsets.DEFAULT else profile.contentOffsets,
                 profile.signalWeight,
                 !firstVisit && profile.fixedBottomOpening,
-                if (firstVisit) 0 else profile.fixedBottomOpeningAngleTenths
+                if (firstVisit) 0 else profile.fixedBottomOpeningAngleTenths,
+                profile.duoSingleDotWeight
             )
         }
 
@@ -205,6 +207,7 @@ class StyleSettings(private val store: Store) {
                 .putInt(SettingsSchema.SIGNAL_WEIGHT_V2, profile.signalWeight)
                 .putBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, profile.fixedBottomOpening)
                 .putInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, profile.fixedBottomOpeningAngleTenths)
+                .putInt(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, profile.duoSingleDotWeight)
         }
     }
 }

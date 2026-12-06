@@ -9,41 +9,87 @@ class DuoStyleRendererTest {
     fun singleDuoStartsWithTheExistingFourBarsCenteredInsideTheRing() {
         val expectedX = floatArrayOf(43.69f, 54.56f, 65.43f, 76.31f)
         val expectedTop = floatArrayOf(56.25f, 53.25f, 49.25f, 45.75f)
-        Assert.assertEquals(6.5f, DuoLayout.singleSignalWidth(1.2f), 0.001f)
-        Assert.assertEquals(64.25f, DuoLayout.singleSignalBottom(0f, 1.2f), 0.001f)
-        for (bar in 0..3) {
-            Assert.assertEquals(expectedX[bar], DuoLayout.singleSignalX(bar, 1.2f), 0.001f)
-            Assert.assertEquals(expectedTop[bar], DuoLayout.singleSignalTop(bar, 0f, 1.2f), 0.001f)
+        for (dotWeight in floatArrayOf(.96f, 1.2f, 2.16f)) {
+            Assert.assertEquals(6.5f, DuoLayout.singleSignalWidth(0f, 1.2f, dotWeight), 0.001f)
+            for (bar in 0..3) {
+                Assert.assertEquals(expectedX[bar], DuoLayout.singleSignalX(bar, 0f, 1.2f, dotWeight), 0.001f)
+                Assert.assertEquals(expectedTop[bar], DuoLayout.singleSignalTop(bar, 0f, 1.2f, dotWeight), 0.001f)
+                Assert.assertEquals(64.25f, DuoLayout.singleSignalBottom(bar, 0f, 1.2f, dotWeight), 0.001f)
+            }
         }
+        Assert.assertEquals(5.2f, DuoLayout.singleSignalWidth(0f, .96f, 2.16f), 0.001f)
+        Assert.assertEquals(11.7f, DuoLayout.singleSignalWidth(0f, 2.16f, .96f), 0.001f)
     }
 
     @Test
-    fun singleDuoVerticallyCompressesBarsIntoFourSeparateBottomDots() {
-        for (weight in floatArrayOf(.96f, 1.2f, 2.16f)) {
-            val radius = DuoLayout.singleSignalWidth(weight) / 2f
-            for (bar in 0..3) {
-                Assert.assertEquals(108f, DuoLayout.singleSignalTop(bar, 1f, weight), 0.001f)
-                Assert.assertEquals(108f, DuoLayout.singleSignalBottom(1f, weight), 0.001f)
-                val halfwayLength = DuoLayout.singleSignalBottom(.5f, weight) -
-                        DuoLayout.singleSignalTop(bar, .5f, weight)
-                val originalLength = DuoLayout.singleSignalBottom(0f, weight) -
-                        DuoLayout.singleSignalTop(bar, 0f, weight)
-                Assert.assertEquals(originalLength / 2f, halfwayLength, 0.001f)
-                if (bar > 0) Assert.assertTrue(
-                    DuoLayout.singleSignalX(bar, weight) - DuoLayout.singleSignalX(bar - 1, weight) > 2f * radius
-                )
+    fun singleDuoEndsOnTheMinimalRingCircleRegardlessOfBarWeight() {
+        val expectedX = floatArrayOf(33.28373f, 50.66003f, 69.33997f, 86.71627f)
+        val expectedY = floatArrayOf(100.26394f, 107.11990f, 107.11990f, 100.26394f)
+        for (barWeight in floatArrayOf(.96f, 1.2f, 2.16f)) {
+            Assert.assertEquals(11.76f, DuoLayout.singleSignalWidth(1f, barWeight, 1.2f), 0.001f)
+            for (dot in 0..3) {
+                Assert.assertEquals(expectedX[dot], DuoLayout.singleSignalX(dot, 1f, barWeight, 1.2f), 0.001f)
+                Assert.assertEquals(expectedY[dot], DuoLayout.singleSignalTop(dot, 1f, barWeight, 1.2f), 0.001f)
+                Assert.assertEquals(expectedY[dot], DuoLayout.singleSignalBottom(dot, 1f, barWeight, 1.2f), 0.001f)
             }
         }
     }
 
     @Test
-    fun singleDuoClampsInterruptedTransitionProgress() {
-        for (progress in floatArrayOf(-1f, Float.NaN, Float.NEGATIVE_INFINITY)) {
-            Assert.assertEquals(45.75f, DuoLayout.singleSignalTop(3, progress, 1.2f), 0.001f)
-            Assert.assertEquals(64.25f, DuoLayout.singleSignalBottom(progress, 1.2f), 0.001f)
+    fun independentBottomDotWeightsKeepFourDistinctSymmetricCirclePoints() {
+        for ((dotWeight, diameter) in arrayOf(.96f to 9.408f, 1.2f to 11.76f, 2.16f to 21.168f)) {
+            for (barWeight in floatArrayOf(.96f, 2.16f)) {
+                Assert.assertEquals(diameter, DuoLayout.singleSignalWidth(1f, barWeight, dotWeight), 0.001f)
+                var previousX = 0f
+                var previousY = 0f
+                for (dot in 0..3) {
+                    val x = DuoLayout.singleSignalX(dot, 1f, barWeight, dotWeight)
+                    val y = DuoLayout.singleSignalTop(dot, 1f, barWeight, dotWeight)
+                    Assert.assertEquals(y, DuoLayout.singleSignalBottom(dot, 1f, barWeight, dotWeight), 0.001f)
+                    Assert.assertEquals(50.0, Math.hypot((x - 60f).toDouble(), (y - 58f).toDouble()), 0.001)
+                    Assert.assertEquals(120f - x, DuoLayout.singleSignalX(3 - dot, 1f, barWeight, dotWeight), 0.001f)
+                    Assert.assertEquals(y, DuoLayout.singleSignalTop(3 - dot, 1f, barWeight, dotWeight), 0.001f)
+                    if (dot > 0) {
+                        Assert.assertTrue(x > previousX)
+                        Assert.assertTrue(Math.hypot((x - previousX).toDouble(), (y - previousY).toDouble()) > diameter)
+                    }
+                    previousX = x
+                    previousY = y
+                }
+            }
         }
-        Assert.assertEquals(108f, DuoLayout.singleSignalTop(3, 2f, 1.2f), 0.001f)
-        Assert.assertEquals(108f, DuoLayout.singleSignalBottom(2f, 1.2f), 0.001f)
+    }
+
+    @Test
+    fun singleDuoMorphRemainsContinuousWhenProgressReverses() {
+        val samples = arrayOf(
+            floatArrayOf(0f, 6.5f, 76.31f, 45.75f, 64.25f),
+            floatArrayOf(.25f, 7.815f, 78.91157f, 59.37849f, 73.25349f),
+            floatArrayOf(.5f, 9.13f, 81.51313f, 73.00697f, 82.25697f),
+            floatArrayOf(.75f, 10.445f, 84.11470f, 86.63546f, 91.26046f),
+            floatArrayOf(1f, 11.76f, 86.71627f, 100.26394f, 100.26394f)
+        )
+        for (sample in samples + samples.reversed()) {
+            val progress = sample[0]
+            Assert.assertEquals(sample[1], DuoLayout.singleSignalWidth(progress, 1.2f, 1.2f), 0.001f)
+            Assert.assertEquals(sample[2], DuoLayout.singleSignalX(3, progress, 1.2f, 1.2f), 0.001f)
+            Assert.assertEquals(sample[3], DuoLayout.singleSignalTop(3, progress, 1.2f, 1.2f), 0.001f)
+            Assert.assertEquals(sample[4], DuoLayout.singleSignalBottom(3, progress, 1.2f, 1.2f), 0.001f)
+        }
+    }
+
+    @Test
+    fun singleDuoClampsInterruptedTransitionProgress() {
+        for (progress in floatArrayOf(-1f, Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY)) {
+            Assert.assertEquals(6.5f, DuoLayout.singleSignalWidth(progress, 1.2f, 2.16f), 0.001f)
+            Assert.assertEquals(76.31f, DuoLayout.singleSignalX(3, progress, 1.2f, 2.16f), 0.001f)
+            Assert.assertEquals(45.75f, DuoLayout.singleSignalTop(3, progress, 1.2f, 2.16f), 0.001f)
+            Assert.assertEquals(64.25f, DuoLayout.singleSignalBottom(3, progress, 1.2f, 2.16f), 0.001f)
+        }
+        Assert.assertEquals(11.76f, DuoLayout.singleSignalWidth(2f, .96f, 1.2f), 0.001f)
+        Assert.assertEquals(86.71627f, DuoLayout.singleSignalX(3, 2f, .96f, 1.2f), 0.001f)
+        Assert.assertEquals(100.26394f, DuoLayout.singleSignalTop(3, 2f, .96f, 1.2f), 0.001f)
+        Assert.assertEquals(100.26394f, DuoLayout.singleSignalBottom(3, 2f, .96f, 1.2f), 0.001f)
     }
 
     @Test

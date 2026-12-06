@@ -24,6 +24,7 @@ public final class IconPainter {
     public void setStatusFont$app(StatusFont font) { }
     public void setWeightPercent(int value) { }
     public void setSignalWeightPercent(int value) { }
+    public void setDuoSingleDotWeightPercent(int value) { }
     public void setContentOffsets(com.cyzah.circular.domain.settings.ContentOffsets value) { }
     public void setFixedBottomOpening(boolean enabled, int angle) { }
     public void setNetworkWeights(int wifi, int technology) { }

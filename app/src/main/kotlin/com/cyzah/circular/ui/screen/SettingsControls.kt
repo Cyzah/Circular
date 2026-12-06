@@ -71,7 +71,8 @@ internal fun IntSlider(title: String, value: Int, minimum: Int, maximum: Int, st
                        onChangeFinished: (() -> Unit)? = null,
                        onDiscreteChange: ((Int) -> Unit)? = null,
                        formatValue: ((Int) -> String)? = null,
-                       contentPadding: PaddingValues = SettingsRowInsets, onChange: (Int) -> Unit) {
+                       contentPadding: PaddingValues = SettingsRowInsets, summary: String? = null,
+                       onChange: (Int) -> Unit) {
     // draggable reports cancellation through its stopped callback; disposal covers page/lifecycle removal.
     DisposableEffect(onChangeFinished) { onDispose { onChangeFinished?.invoke() } }
     val displayValue = formatValue?.invoke(value) ?: "$value$suffix"
@@ -80,6 +81,10 @@ internal fun IntSlider(title: String, value: Int, minimum: Int, maximum: Int, st
             Text(title, style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
             Text(displayValue, style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp))
+        }
+        if (summary != null) {
+            Text(summary, style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
         }
         Slider(value = value.coerceIn(minimum, maximum).toFloat(), enabled = enabled,
             height = 23.dp,

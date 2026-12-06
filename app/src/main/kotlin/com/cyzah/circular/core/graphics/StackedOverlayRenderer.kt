@@ -343,10 +343,11 @@ class StackedOverlayRenderer {
                     target.y[element] = trinityTop + DuoLayout.dotY(row, duoWifiProgress, signalWeight) * unit
                     target.radius[element] = radius
                 } else {
-                    val top = DuoLayout.singleSignalTop(slot, duoWifiProgress, signalWeight)
-                    val bottom = DuoLayout.singleSignalBottom(duoWifiProgress, signalWeight)
-                    val width = DuoLayout.singleSignalWidth(signalWeight)
-                    target.x[element] = trinityLeft + DuoLayout.singleSignalX(slot, signalWeight) * unit
+                    val dotWeight = endpointPainter.duoSingleDotWeight
+                    val top = DuoLayout.singleSignalTop(slot, duoWifiProgress, signalWeight, dotWeight)
+                    val bottom = DuoLayout.singleSignalBottom(slot, duoWifiProgress, signalWeight, dotWeight)
+                    val width = DuoLayout.singleSignalWidth(duoWifiProgress, signalWeight, dotWeight)
+                    target.x[element] = trinityLeft + DuoLayout.singleSignalX(slot, duoWifiProgress, signalWeight, dotWeight) * unit
                     target.y[element] = trinityTop + (top + bottom) / 2f * unit
                     target.radius[element] = width / 2f * unit
                     target.width[element] = width * unit
@@ -595,8 +596,7 @@ class StackedOverlayRenderer {
                 dualStyle == DualStyle.DUO -> {
                     val offsetX = Motion.mix(endpointPainter.contentX(1), contentX, duoWifiProgress)
                     val offsetY = Motion.mix(endpointPainter.contentY(1), contentY, duoWifiProgress)
-                    val y = (DuoLayout.singleSignalTop(3, duoWifiProgress, signalWeight)
-                            + DuoLayout.singleSignalBottom(duoWifiProgress, signalWeight)) / 2f
+                    val y = DuoLayout.singleSignalCrossY(duoWifiProgress, endpointPainter.duoSingleDotWeight)
                     (trinityLeft + (60f + offsetX) * unit) to (trinityTop + (y + offsetY) * unit)
                 }
                 dual && dualStyle == DualStyle.GROUPED -> {
@@ -625,7 +625,9 @@ class StackedOverlayRenderer {
             }
             target.rowCrossX[row] = cross.first
             target.rowCrossY[row] = cross.second
-            target.rowCrossWeight[row] = endpointPainter.signalWeight * unit
+            target.rowCrossWeight[row] = (if (!dual && dualStyle == DualStyle.DUO)
+                DuoLayout.singleSignalCrossWeight(duoWifiProgress, endpointPainter.signalWeight, endpointPainter.duoSingleDotWeight)
+            else endpointPainter.signalWeight) * unit
         }
     }
 

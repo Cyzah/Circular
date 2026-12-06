@@ -14,20 +14,21 @@ class DuoSignalRenderer {
     private val crossPath = Path()
     private val singleBarBounds = RectF()
 
-    fun draw(
+    @JvmOverloads fun draw(
         canvas: Canvas,
         state: IconState,
         tint: Int,
         weight: Float,
         opacity: Float,
         wifiProgress: Float,
-        mask: Int
+        mask: Int,
+        singleDotWeight: Float = 1.2f
     ) {
         if ((mask and IconPainter.Companion.MASK_HIDE_SIGNALS) != 0) {
             return
         }
         if (!state.dualSim()) {
-            drawSingle(canvas, state, tint, weight, opacity, wifiProgress)
+            drawSingle(canvas, state, tint, weight, singleDotWeight, opacity, wifiProgress)
             return
         }
         val cardOneCross = state.card1Cross()
@@ -79,22 +80,23 @@ class DuoSignalRenderer {
     }
 
     private fun drawSingle(
-        canvas: Canvas, state: IconState, tint: Int, weight: Float, opacity: Float, wifiProgress: Float
+        canvas: Canvas, state: IconState, tint: Int, weight: Float, dotWeight: Float, opacity: Float, wifiProgress: Float
     ) {
         val bars = state.singleBars()
         val cross = state.showMobileCross()
-        val radius = DuoLayout.singleSignalWidth(weight) / 2f
-        val bottom = DuoLayout.singleSignalBottom(wifiProgress, weight)
-        val crossY = (DuoLayout.singleSignalTop(3, wifiProgress, weight) + bottom) / 2f
+        val radius = DuoLayout.singleSignalWidth(wifiProgress, weight, dotWeight) / 2f
+        val crossY = DuoLayout.singleSignalCrossY(wifiProgress, dotWeight)
+        val crossWeight = DuoLayout.singleSignalCrossWeight(wifiProgress, weight, dotWeight)
         for (bar in 0..3) {
-            val x = DuoLayout.singleSignalX(bar, weight)
-            val top = DuoLayout.singleSignalTop(bar, wifiProgress, weight)
-            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, 60f, crossY, radius, weight)) continue
+            val x = DuoLayout.singleSignalX(bar, wifiProgress, weight, dotWeight)
+            val top = DuoLayout.singleSignalTop(bar, wifiProgress, weight, dotWeight)
+            val bottom = DuoLayout.singleSignalBottom(bar, wifiProgress, weight, dotWeight)
+            if (cross && SignalCrossPolicy.coversBar(x, top, bottom, 60f, crossY, radius, crossWeight)) continue
             fill(tint, if (bars > bar) 255 else 48, opacity)
             singleBarBounds.set(x - radius, top - radius, x + radius, bottom + radius)
             canvas.drawRoundRect(singleBarBounds, radius, radius, paint)
         }
-        if (cross) drawCross(canvas, tint, 60f, crossY, weight, opacity)
+        if (cross) drawCross(canvas, tint, 60f, crossY, crossWeight, opacity)
     }
 
     private fun fill(color: Int, alpha: Int, opacity: Float) {

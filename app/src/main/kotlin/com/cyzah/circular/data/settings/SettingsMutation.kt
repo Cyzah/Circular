@@ -138,7 +138,7 @@ class SettingsMutation private constructor(key: String?, value: Any?) {
             when (key) {
                 SettingsSchema.MODE -> normalized = DisplayPolicy.mode(value)
                 SettingsSchema.SIZE -> normalized = DisplayPolicy.size(value)
-                SettingsSchema.WEIGHT_V2, SettingsSchema.SIGNAL_WEIGHT_V2,
+                SettingsSchema.WEIGHT_V2, SettingsSchema.SIGNAL_WEIGHT_V2, SettingsSchema.DUO_SINGLE_DOT_WEIGHT,
                 SettingsSchema.WIFI_WEIGHT, SettingsSchema.TECHNOLOGY_WEIGHT_V2 -> normalized =
                     DisplayPolicy.weight(value)
 

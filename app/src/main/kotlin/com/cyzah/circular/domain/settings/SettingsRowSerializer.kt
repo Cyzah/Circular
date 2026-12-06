@@ -104,6 +104,7 @@ object SettingsRowSerializer {
             )
         )
         row.put(SettingsSchema.SIGNAL_WEIGHT_V2, signalWeight(prefs))
+        row.put(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, duoSingleDotWeight(prefs))
         return row.build()
     }
 
@@ -159,6 +160,10 @@ object SettingsRowSerializer {
             DisplayPolicy.weight(prefs.getInt(SettingsSchema.SIGNAL_WEIGHT_V2, 100))
         else
             ringWeight(prefs)
+    }
+
+    @JvmStatic fun duoSingleDotWeight(prefs: SettingsValues): Int {
+        return DisplayPolicy.weight(prefs.getInt(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, 100))
     }
 
     @JvmStatic fun technologyScale(prefs: SettingsValues): Int {

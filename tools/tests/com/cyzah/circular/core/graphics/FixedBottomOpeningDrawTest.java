@@ -38,6 +38,8 @@ public final class FixedBottomOpeningDrawTest {
         requireClose(105.7f, canvas.arcs.get(1)[5], "both ordinary ring arcs use the same fixed opening");
         fixedSettingReachesEveryRoundStyle(unsafe);
         duoLowerReadoutsKeepTheFixedEndpoints(unsafe);
+        singleDuoMovingSignalsClearAutomaticRingCaps(unsafe);
+        singleDuoAutomaticOpeningStaysContinuous(unsafe);
         System.out.println("PASS fixed bottom openings across single/dual circular styles, offsets and DUO motion");
     }
 
@@ -145,6 +147,74 @@ public final class FixedBottomOpeningDrawTest {
                         require(!canvas.textColors.isEmpty(), label + " must actually draw the battery readout");
                     }
                 }
+            }
+        }
+    }
+
+    private static void singleDuoMovingSignalsClearAutomaticRingCaps(Unsafe unsafe) throws Exception {
+        for (int ringWeight : new int[] {80, 180}) {
+            for (int barWeight : new int[] {80, 180}) {
+                for (int dotWeight : new int[] {80, 180}) {
+                    IconPainter painter = configuredPainter(unsafe, DualStyle.DUO);
+                    painter.setWeightPercent(ringWeight);
+                    painter.setSignalWeightPercent(barWeight);
+                    painter.setDuoSingleDotWeightPercent(dotWeight);
+                    painter.setFixedBottomOpening(false, 0);
+                    IconState state = new IconState();
+                    state.simPresent = state.mobileKnown = state.inService = state.dataEnabled = true;
+                    state.wifiKnown = state.wifiEnabled = state.wifiConnected = true;
+                    state.mobileLevel = 4;
+                    state.battery = 50;
+                    for (boolean dataEnabled : new boolean[] {false, true}) {
+                        state.dataEnabled = dataEnabled;
+                        for (float progress : new float[] {.5f, .75f, .9f, .99f, 1f}) {
+                            painter.setDuoWifiProgress(progress);
+                            painter.updateBatteryRingGeometry(state);
+                            RingGeometry ring = painter.batteryRingGeometry;
+                            Canvas signals = new Canvas();
+                            new DuoSignalRenderer().draw(signals, state, -1, barWeight * .012f, 1f,
+                                    progress, 0, dotWeight * .012f);
+                            for (float[] cap : new float[][] {{ring.startX, ring.startY}, {ring.endX, ring.endY}}) {
+                                for (float[] bounds : signals.roundRects) {
+                                    float radius = (bounds[2] - bounds[0]) / 2f;
+                                    float x = (bounds[0] + bounds[2]) / 2f;
+                                    float nearestY = Math.max(bounds[1] + radius, Math.min(bounds[3] - radius, cap[1]));
+                                    float clearance = (float) Math.hypot(cap[0] - x, cap[1] - nearestY)
+                                            - radius - 3.75f * painter.weight;
+                                    require(clearance >= -.001f, "Single DUO moving signal overlaps an automatic ring cap:"
+                                            + " ring=" + ringWeight + " bar=" + barWeight + " dot=" + dotWeight
+                                            + " data=" + dataEnabled + " progress=" + progress + " clearance=" + clearance);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void singleDuoAutomaticOpeningStaysContinuous(Unsafe unsafe) throws Exception {
+        IconPainter painter = configuredPainter(unsafe, DualStyle.DUO);
+        painter.setWeightPercent(180);
+        painter.setSignalWeightPercent(180);
+        painter.setDuoSingleDotWeightPercent(180);
+        painter.setFixedBottomOpening(false, 0);
+        IconState state = new IconState();
+        state.simPresent = state.mobileKnown = state.inService = true;
+        state.wifiKnown = state.wifiEnabled = state.wifiConnected = true;
+        state.battery = 50;
+        for (boolean data : new boolean[] {false, true}) {
+            state.dataEnabled = data;
+            float previous = Float.NaN;
+            for (int frame = 0; frame <= 2000; frame++) {
+                float progress = (frame <= 1000 ? frame : 2000 - frame) / 1000f;
+                painter.setDuoWifiProgress(progress);
+                painter.updateBatteryRingGeometry(state);
+                float angle = painter.batteryRingGeometry.bottomHalfAngle;
+                if (Float.isFinite(previous)) require(Math.abs(angle - previous) < 2f,
+                        "Single DUO automatic opening jumped at progress=" + progress
+                                + " data=" + data + " previous=" + previous + " angle=" + angle);
+                previous = angle;
             }
         }
     }

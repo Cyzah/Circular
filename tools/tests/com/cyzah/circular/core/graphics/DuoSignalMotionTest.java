@@ -17,7 +17,9 @@ public final class DuoSignalMotionTest {
     private static final Unsafe UNSAFE = unsafe();
 
     public static void main(String[] args) throws Exception {
+        singleDuoConnectedDotsFollowTheBatteryCircle();
         singleDuoDrawsOnlyItsOwnCompressedRow();
+        singleDuoPanelMotionUsesTheSameCurvedEndpoint();
         openingRingPreservesTheInitialSignalRows();
         openingMotionKeepsDrawBoundsContinuous();
         for (boolean rtl : new boolean[] {false, true}) {
@@ -45,6 +47,26 @@ public final class DuoSignalMotionTest {
         System.out.println("PASS DUO keeps all eight signal elements throughout split and merge");
     }
 
+    private static void singleDuoConnectedDotsFollowTheBatteryCircle() {
+        DuoSignalRenderer renderer = new DuoSignalRenderer();
+        IconState state = new IconState();
+        state.simPresent = state.mobileKnown = state.inService = true;
+        state.mobileLevel = 4;
+        for (int slot : new int[] {0, 1}) {
+            state.mobileSlot = slot;
+            Canvas canvas = new Canvas();
+            renderer.draw(canvas, state, -1, 1.2f, 1f, 1f, 0);
+            if (canvas.roundRects.size() != 4) throw new AssertionError(
+                    "Connected single DUO must retain all four signal dots");
+            for (float[] bounds : canvas.roundRects) {
+                float x = (bounds[0] + bounds[2]) / 2f;
+                float y = (bounds[1] + bounds[3]) / 2f;
+                close(50f, (float) Math.hypot(x - 60f, y - 58f),
+                        "Connected single DUO dot center must lie on the battery circle");
+            }
+        }
+    }
+
     private static void singleDuoDrawsOnlyItsOwnCompressedRow() {
         DuoSignalRenderer renderer = new DuoSignalRenderer();
         IconState state = new IconState();
@@ -52,6 +74,8 @@ public final class DuoSignalMotionTest {
         state.mobileLevel = 3;
         float[] xs = {43.69f, 54.56f, 65.43f, 76.31f};
         float[] tops = {56.25f, 53.25f, 49.25f, 45.75f};
+        float[] dockedXs = {33.28373f, 50.66003f, 69.33997f, 86.71627f};
+        float[] dockedYs = {100.26394f, 107.11990f, 107.11990f, 100.26394f};
         for (int slot : new int[] {0, 1}) {
             state.mobileSlot = slot;
             for (float progress : new float[] {0, .25f, .5f, .75f, 1, .5f, 0}) {
@@ -60,10 +84,12 @@ public final class DuoSignalMotionTest {
                 if (canvas.roundRects.size() != 4) throw new AssertionError("Single DUO must draw four elements in either slot");
                 for (int bar = 0; bar < 4; bar++) {
                     float[] bounds = canvas.roundRects.get(bar);
-                    float top = tops[bar] + (108 - tops[bar]) * progress - 3.25f;
-                    float bottom = 64.25f + (108 - 64.25f) * progress + 3.25f;
-                    close(xs[bar] - 3.25f, bounds[0], "Single DUO fixed bar left");
-                    close(xs[bar] + 3.25f, bounds[2], "Single DUO fixed bar right");
+                    float radius = 3.25f + (5.88f - 3.25f) * progress;
+                    float x = xs[bar] + (dockedXs[bar] - xs[bar]) * progress;
+                    float top = tops[bar] + (dockedYs[bar] - tops[bar]) * progress - radius;
+                    float bottom = 64.25f + (dockedYs[bar] - 64.25f) * progress + radius;
+                    close(x - radius, bounds[0], "Single DUO morph left");
+                    close(x + radius, bounds[2], "Single DUO morph right");
                     close(top, bounds[1], "Single DUO compressed top");
                     close(bottom, bounds[3], "Single DUO compressed bottom");
                     if (canvas.roundRectAlphas.get(bar) != (bar < 3 ? 255 : 48))
@@ -85,6 +111,46 @@ public final class DuoSignalMotionTest {
     private static void close(float expected, float actual, String label) {
         if (Math.abs(expected - actual) > .001f) throw new AssertionError(label
                 + " expected=" + expected + " actual=" + actual);
+    }
+
+    private static void singleDuoPanelMotionUsesTheSameCurvedEndpoint() throws Exception {
+        IconState state = new IconState();
+        state.simPresent = state.mobileKnown = state.inService = true;
+        state.mobileLevel = 4;
+        for (boolean rtl : new boolean[] {false, true}) {
+            for (int barWeight : new int[] {80, 180}) {
+                for (int dotWeight : new int[] {80, 180}) {
+                    for (float wifi : new float[] {0f, .5f, 1f}) {
+                        Canvas local = new Canvas();
+                        new DuoSignalRenderer().draw(local, state, -1, barWeight * .012f, 1f, wifi, 0, dotWeight * .012f);
+                        Canvas previous = null;
+                        for (int frame = 0; frame <= 200; frame++) {
+                            float progress = (frame <= 100 ? frame : 200 - frame) / 100f;
+                            Canvas canvas = render(progress, wifi, rtl, false, true, barWeight, dotWeight);
+                            for (int bar = 0; bar < 4; bar++) {
+                                float[] actual = canvas.roundRects.get(bar);
+                                requireFiniteBounds(actual, progress, 0, bar, wifi, rtl);
+                                if (progress == 0f) {
+                                    float[] expected = local.roundRects.get(bar);
+                                    close(20f + expected[0] * .5f, actual[0], "Panel endpoint left");
+                                    close(30f + expected[1] * .5f, actual[1], "Panel endpoint top");
+                                    close(20f + expected[2] * .5f, actual[2], "Panel endpoint right");
+                                    close(30f + expected[3] * .5f, actual[3], "Panel endpoint bottom");
+                                }
+                                if (previous != null) {
+                                    float[] before = previous.roundRects.get(bar);
+                                    for (int edge = 0; edge < 4; edge++) {
+                                        if (Math.abs(actual[edge] - before[edge]) > 6f) throw new AssertionError(
+                                                "Single DUO panel edge jumped during split/merge/reversal");
+                                    }
+                                }
+                            }
+                            previous = canvas;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static void openingRingPreservesTheInitialSignalRows() throws Exception {
@@ -165,6 +231,11 @@ public final class DuoSignalMotionTest {
     }
 
     private static Canvas render(float progress, float wifi, boolean rtl, boolean opening) throws Exception {
+        return render(progress, wifi, rtl, opening, false, 100, 100);
+    }
+
+    private static Canvas render(float progress, float wifi, boolean rtl, boolean opening,
+            boolean single, int barWeight, int dotWeight) throws Exception {
         IconPainter painter = (IconPainter) UNSAFE.allocateInstance(IconPainter.class);
         RingContentOutline topContent = (RingContentOutline) UNSAFE.allocateInstance(RingContentOutline.class);
         set(topContent, "parts", new java.util.ArrayList<>());
@@ -175,13 +246,15 @@ public final class DuoSignalMotionTest {
         set(painter, "textMetrics", new Paint.FontMetrics());
         set(painter, "technologyPercent", 100);
         painter.setContentOffsets(ContentOffsets.DEFAULT);
+        painter.setSignalWeightPercent(barWeight);
+        painter.setDuoSingleDotWeightPercent(dotWeight);
         StackedSignals signals = (StackedSignals) UNSAFE.allocateInstance(StackedSignals.class);
         set(signals, "barPaint", new Paint());
         set(signals, "rect", new RectF());
         StackedOverlayRenderer overlay = new StackedOverlayRenderer();
         overlay.setLabelsEnabled(false);
         overlay.frame(100, 220, 75, progress, progress, 20, 30, .5f, .5f, 1,
-                progress, wifi, 0, -1, 100, rtl, false, true,
+                progress, wifi, 0, -1, barWeight, rtl, false, true,
                 DualStyle.DUO, BatteryNumberPlacement.INSIDE);
         if (opening) {
             RingGeometry ring = new RingGeometry();
@@ -196,7 +269,8 @@ public final class DuoSignalMotionTest {
             overlay.setOpeningBatteryObstacle(battery, new RectF(110, 61, 152, 81));
         }
         IconState state = new IconState();
-        state.simPresent = state.secondarySimPresent = true;
+        state.simPresent = true;
+        state.secondarySimPresent = !single;
         state.mobileKnown = state.secondaryKnown = true;
         state.inService = state.secondaryInService = true;
         state.mobileLevel = state.secondaryLevel = 4;
@@ -204,7 +278,7 @@ public final class DuoSignalMotionTest {
         state.secondarySlot = 1;
         Canvas canvas = new Canvas();
         overlay.draw(canvas, painter, painter, signals, new StackedSignals.Target(), state, null, null);
-        if (canvas.roundRects.size() != 8) throw new AssertionError("Expected eight DUO signal elements");
+        if (canvas.roundRects.size() != (single ? 4 : 8)) throw new AssertionError("Wrong DUO signal element count");
         return canvas;
     }
 

@@ -29,7 +29,7 @@ class SettingsRowSerializerTest {
                 0, 24, 1, 120, 1, 1, "", 20, 0, 100, 120, 130, 0, 100,
                 -0xff6000, -0xd9da, -0x5b00, -0xd07f13, 130, 0, 100, 100,
                 120, 100, 100, 100, 0, 1, 0, 0, 0, "", 2, "", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100
+                0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100, 100
             ), SettingsRowSerializer.create(MapValues(HashMap<String?, Any?>()))
         )
     }
@@ -45,7 +45,7 @@ class SettingsRowSerializerTest {
                 -0xddccbc, -0xaa9989, -0x776656, -0x443323, 180, 1, 145, 125,
                 162, 115, 95, 135, 1, 0, 1, 0, 0, "LTE=4G;5G=5G+", 1,
                 "v1|27|100|95|110|95|110|1|100|140|0", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165
+                0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165, 150
             ), row
         )
     }
@@ -63,6 +63,9 @@ class SettingsRowSerializerTest {
         Assert.assertEquals(selection, SettingsSnapshot.from(
             requireNotNull(cache.restoreAppearance(record, 1))
         ).statusFont().encode())
+        Assert.assertEquals(150, SettingsSnapshot.from(
+            requireNotNull(cache.restoreAppearance(record, 1))
+        ).duoSingleDotWeight())
     }
 
     @Test
@@ -79,6 +82,7 @@ class SettingsRowSerializerTest {
         Assert.assertFalse(snapshot.coloured())
         Assert.assertEquals(115, snapshot.weight().toLong())
         Assert.assertEquals(165, snapshot.signalWeight().toLong())
+        Assert.assertEquals(150, snapshot.duoSingleDotWeight().toLong())
         Assert.assertEquals(125, snapshot.wifiWeight().toLong())
         Assert.assertEquals(135, snapshot.technologyWeight().toLong())
         Assert.assertEquals(85, snapshot.wifiScale().toLong())
@@ -152,6 +156,7 @@ class SettingsRowSerializerTest {
         preferences.put("mode", -1)
         preferences.put("size", 1000)
         preferences.put("weight_v2", 1)
+        preferences.put("duo_single_dot_weight", 1000)
         preferences.put("wifi_weight", 1000)
         preferences.put("wifi_scale", -1)
         preferences.put("technology_scale_v2", 1000)
@@ -166,6 +171,7 @@ class SettingsRowSerializerTest {
         Assert.assertEquals(29, wire.getInt("size", -1).toLong())
         Assert.assertEquals(80, wire.getInt("weight_v2", -1).toLong())
         Assert.assertEquals(80, wire.getInt(SettingsSchema.SIGNAL_WEIGHT_V2, -1).toLong())
+        Assert.assertEquals(180, wire.getInt("duo_single_dot_weight", -1).toLong())
         Assert.assertEquals(180, wire.getInt("wifi_weight", -1).toLong())
         Assert.assertEquals(50, wire.getInt("wifi_scale", -1).toLong())
         Assert.assertEquals(150, wire.getInt("technology_scale_v2", -1).toLong())
@@ -236,6 +242,7 @@ class SettingsRowSerializerTest {
             values.put("weight", 171)
             values.put("weight_v2", 115)
             values.put("signal_weight_v2", 165)
+            values.put("duo_single_dot_weight", 150)
             values.put("wifi_weight", 125)
             values.put("technology_weight", 177)
             values.put("technology_weight_v2", 135)
