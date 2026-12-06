@@ -39,6 +39,8 @@ public final class Canvas {
     public int getSaveCount() { return saves; }
     public void translate(float x, float y) { lastTranslateX = x; lastTranslateY = y; }
     public void scale(float x, float y) { }
+    // This fixture records local submitted primitives; both scale overloads keep that convention.
+    public void scale(float x, float y, float pivotX, float pivotY) { scale(x, y); }
     public void restoreToCount(int count) {
         events.add("restore");
         Integer restoredAlpha = savedLayerAlphas.get(count);

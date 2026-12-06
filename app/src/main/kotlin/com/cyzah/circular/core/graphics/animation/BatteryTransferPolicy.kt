@@ -64,11 +64,10 @@ object BatteryTransferPolicy {
                 && Motion.clamp(morph) >= BatteryTransferConfig.OPEN_MORPH_MIN
     }
 
-    @JvmStatic @JvmOverloads
+    @JvmStatic
     fun ringTransferPaintMask(
         mask: Int,
-        ringTransfer: Boolean,
-        hideTopContent: Boolean = false
+        ringTransfer: Boolean
     ): Int {
         return if (ringTransfer)
             (mask

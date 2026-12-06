@@ -820,7 +820,8 @@ class CapsuleStyleRenderer {
             if (!hideWifi && !hideCentre) {
                 this.frame.wifiContentCentreX = (this.frame.contentX
                         + (this.metrics.leftWidth / 2.0f))
-            } else if (hideWifi && !hideCentre) {
+            } else if (hideWifi && !hideCentre
+                && (mask and IconPainter.Companion.MASK_HIDE_TECHNOLOGY) == 0) {
                 val technology = state.centreTechnology()
                 if (!technology.isEmpty()) {
                     owner.networkPaint.setTextSize(
@@ -845,7 +846,8 @@ class CapsuleStyleRenderer {
         if (this.metrics.technology.isEmpty()) {
             return
         }
-        if ((mask and IconPainter.Companion.MASK_HIDE_CENTRE) == 0) {
+        if ((mask and (IconPainter.Companion.MASK_HIDE_CENTRE
+                    or IconPainter.Companion.MASK_HIDE_TECHNOLOGY)) == 0) {
             owner.networkPaint.setTextSize(this.metrics.technologySize)
             owner.networkPaint.getFontMetrics(owner.textMetrics)
             owner.technologyText(

@@ -123,8 +123,7 @@ class SessionPaintGeometry {
         }
         owner.painterMask = BatteryTransferPolicy.ringTransferPaintMask(
             owner.painterMask,
-            frame.ringTransferOwner,
-            frame.hideTopRingContent
+            frame.ringTransferOwner
         )
         owner.painterMask = SessionPaintPolicy.capsuleRingPaintMask(
             owner.painterMask,

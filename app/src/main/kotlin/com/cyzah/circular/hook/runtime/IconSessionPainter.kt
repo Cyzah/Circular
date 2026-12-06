@@ -87,17 +87,15 @@ class IconSessionPainter {
             recordPaint(owner)
             return
         }
-        if (SessionPaintPolicy.defersBatteryHostDuringTransfer(
+        val deferredHost = SessionPaintPolicy.defersBatteryHostDuringTransfer(
                 owner.from, owner.module.control,
                 frame.transferState!!.batteryShapeVisible(), frame.ringTransferOwner
             )
-        ) {
+        if (deferredHost && !owner.module.stackedOn()) {
             return
         }
-        val ringOnly = frame.ringTransferOwner
-                && owner.module.control > BatteryTransferConfig.HANDOFF_MAX && owner.module.preferredBatteryPaintHost() != null
-        if (ringOnly) {
-            drawSimple(owner, canvas, SessionPaintPolicy.ringHostContentMask(true))
+        if (frame.ringTransferOwner || deferredHost) {
+            drawSimple(owner, canvas, frame.transferredContentMask)
             recordPaint(owner)
             return
         }
@@ -216,9 +214,10 @@ class IconSessionPainter {
             owner.battery.getHeight().toFloat(), frame.minimum, owner.driftY, top
         )
         val mask = if (frame.ringTransferOwner)
-            BatteryTransferPolicy.ringTransferPaintMask(1, true, frame.hideTopRingContent)
+            7 or SessionPaintPolicy.ringHostContentMask(true)
         else
             (if (frame.batteryReplacementActive) 1 or IconPainter.Companion.MASK_HIDE_BATTERY else 7)
+        owner.painter.setMotion(0f)
         owner.painter.drawPartMasked(
             canvas, left, top, frame.minimum,
             owner.module.state, frame.currentTextColor,

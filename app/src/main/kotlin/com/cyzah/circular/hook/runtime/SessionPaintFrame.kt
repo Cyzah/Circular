@@ -3,8 +3,11 @@ package com.cyzah.circular.hook.runtime
 import android.widget.TextView
 import com.cyzah.circular.core.graphics.IconPainter
 import com.cyzah.circular.core.graphics.PainterConfigurator
+import com.cyzah.circular.core.graphics.DuoStyleRenderer
 import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState
+import com.cyzah.circular.core.graphics.geometry.DuoLayout
+import com.cyzah.circular.domain.settings.DualStyle
 import kotlin.math.min
 
 /** Reused per-session ownership and row sample, prepared before any native drawing.  */
@@ -31,7 +34,7 @@ class SessionPaintFrame {
     @JvmField var ringTransferOwner: Boolean = false
     @JvmField var nativeOwnershipHold: Boolean = false
     @JvmField var suppressNativeBattery: Boolean = false
-    @JvmField var hideTopRingContent: Boolean = false
+    @JvmField var transferredContentMask: Int = 0
     @JvmField var capsuleDetailedSignalOwner: Boolean = false
     @JvmField var stableStockWidth: Float = 0f
 
@@ -53,6 +56,7 @@ class SessionPaintFrame {
         val batteryPaintHost = prepareBatteryOwnership(owner, settings)
         prepareWifiOwnership(owner, settings, batteryPaintHost)
         prepareTransferOwnership(owner, settings, batteryPaintHost)
+        prepareContentHandoff(owner)
         prepareExtent(owner, settings)
     }
 
@@ -179,10 +183,7 @@ class SessionPaintFrame {
         val panelEngaged = transferState!!.batteryShapeVisible()
                 || (owner.module.control
                 > BatteryTransferConfig.HANDOFF_MAX)
-        val replacementEnabled = owner.module.stackedOn()
-                && owner.module.mode == 2 && owner.module.state.battery >= 0 && owner.module.state.readyForMerge()
-                && owner.module.state.stackedReady()
-                && settings.compatible()
+        val replacementEnabled = replacementEnabled(owner, settings)
         batteryReplacementActive =
             SessionPaintPolicy.controlCenterReplacementActive(
                 controlCenterBatteryHost,
@@ -263,18 +264,6 @@ class SessionPaintFrame {
                 nativeOwnershipHold,
                 batteryPaintHost != null
             )
-        hideTopRingContent =
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                settings.dualStyle(),
-                SessionPaintPolicy.topContentTransferActive(
-                    transferState!!
-                        .batteryShapeVisible(),
-                    ringTransferOwner,
-                    ringHandoffHold,
-                    owner.progress
-                ),
-                owner.module.sessionSettings().swapContents()
-            )
         val controlCenterActive = (owner.module.control
                 > BatteryTransferConfig.HANDOFF_MAX)
         capsuleDetailedSignalOwner =
@@ -289,6 +278,67 @@ class SessionPaintFrame {
         if (batteryShapeOwner) {
             owner.module.markBatteryShapeOwner(owner.from)
         }
+    }
+
+    private fun replacementEnabled(owner: IconSession, settings: SessionSettings): Boolean {
+        return owner.module.stackedOn() && owner.module.mode == 2
+                && owner.module.state.battery >= 0 && owner.module.state.readyForMerge()
+                && owner.module.state.stackedReady() && settings.compatible()
+    }
+
+    private fun contentPaintHost(owner: IconSession, from: Int): IconSession? {
+        val panel = owner.module.transferHost(from) ?: return null
+        return if (!panel.closed && !panel.ambient && panel.draw && panel.merge
+            && owner.module.transferHostAvailable(from)) panel else null
+    }
+
+    private fun prepareContentHandoff(owner: IconSession) {
+        transferredContentMask = 0
+        if ((owner.from != 0 && owner.from != 1)
+            || owner.module.control <= BatteryTransferConfig.HANDOFF_MAX
+            || !replacementEnabled(owner, owner.module.controlCenterSettings())) return
+        // An attached battery is not evidence that its row can paint network content.
+        val panel = contentPaintHost(owner, 6) ?: contentPaintHost(owner, 5) ?: return
+        val primary = owner.module.preferredAttachedControlCenterHost()
+        val primaryRow = primary?.controlCenterRow?.currentSnapshot()
+        val row = if (panel.from == 5 && primary?.from == 6 && primaryRow?.valid() == true)
+            primaryRow else panel.controlCenterRow.currentSnapshot()
+        val solved = row.valid() && (panel.from == 6 || primary?.from == 6)
+        val state = owner.module.state
+        val liveWifi = state.showWifi()
+        val wifi = SessionPaintPolicy.solvedRowWifiVisible(
+            panel.rowWifiVisible(liveWifi), solved,
+            row.visible(ControlCenterRowComponent.WIFI)
+        )
+        val batteryHost = owner.module.preferredBatteryPaintHost()
+        val ownsWifi = SessionPaintPolicy.ownsControlCenterWifi(
+            panel.from, batteryHost?.from ?: -1, solved
+        )
+        val cellular = !solved || row.visible(ControlCenterRowComponent.CELLULAR)
+        val morph = owner.module.morphValue()
+        val style = owner.module.controlCenterSettings().dualStyle()
+        val covers = panel.coversSignals()
+        val stackedDrawing = SessionPaintPolicy.drawsStacked(panel.stackedActive, morph, true, covers)
+                || SessionPaintPolicy.keepsCapsuleControlCenterSignalOwner(
+                    style, true, false, true, covers, true
+                )
+        val stacked = stackedDrawing && cellular && if (solved)
+            row.width(ControlCenterRowComponent.CELLULAR) > 0f else
+            panel.parts.any { it.javaClass.name == ModuleMain.MOBILE && it.measuredWidth > 0 }
+        // The ordinary part painters remain valid before full expansion; at the
+        // expanded endpoint only a prepared stacked row can replace the signals.
+        val fallback = morph < 1f && !stackedDrawing
+        val fallbackTechnology = fallback && if (style == DualStyle.DUO)
+            panel.painter.hasDuoTechnology(state) && DuoLayout.technologyAlpha(
+                owner.module.currentDuoWifiProgress(),
+                DuoStyleRenderer.dataAvailable(state.dataEnabled, state.mobileKnown,
+                    state.simPresent, state.inService, state.airplane)
+            ) > 0f else state.centreTechnology().isNotEmpty()
+        transferredContentMask = SessionPaintPolicy.contentHandoffMask(
+            true, liveWifi && ((wifi && ownsWifi) || (fallback && !wifi)), stacked || fallback,
+            stacked || fallbackTechnology,
+            transferState!!.batteryShapeVisible() && batteryHost === panel && !ringHandoffHold
+        )
     }
 
     private fun prepareExtent(owner: IconSession, settings: SessionSettings) {

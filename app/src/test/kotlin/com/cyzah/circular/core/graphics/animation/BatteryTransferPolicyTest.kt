@@ -130,7 +130,6 @@ class BatteryTransferPolicyTest {
     fun ringTransferKeepsTopOpeningContentVisible() {
         val mask = BatteryTransferPolicy.ringTransferPaintMask(
             0,
-            true,
             true
         )
 
@@ -145,14 +144,6 @@ class BatteryTransferPolicyTest {
         Assert.assertEquals(
             0,
             (mask and BatteryTransferPolicy.MASK_HIDE_CENTRE).toLong()
-        )
-        Assert.assertEquals(
-            0,
-            (BatteryTransferPolicy.ringTransferPaintMask(
-                0,
-                true,
-                false
-            ) and BatteryTransferPolicy.MASK_HIDE_TECHNOLOGY).toLong()
         )
     }
 

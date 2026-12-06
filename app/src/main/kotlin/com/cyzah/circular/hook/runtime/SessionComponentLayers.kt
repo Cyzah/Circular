@@ -34,9 +34,9 @@ class SessionComponentLayers {
         else
             geometry.width - frame.stableStockWidth
         geometry.prepareWifiAnchor(owner, frame)
-        if (frame.useBaseWifi && frame.rowWifiVisible && frame.swappedWifiOwner
+        if (frame.useBaseWifi
             && SessionPaintPolicy.drawsSwappedTopWifi(
-                frame.ringTransferOwner, frame.ringHandoffHold
+                frame.rowWifiVisible, frame.swappedWifiOwner
             )
         ) {
             owner.swappedWifiTransfer.draw(

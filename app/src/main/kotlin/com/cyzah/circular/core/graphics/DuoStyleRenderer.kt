@@ -61,6 +61,10 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         this.wifiProgress = Motion.clamp(progress)
     }
 
+    fun hasTechnology(state: IconState): Boolean {
+        return state.centreTechnology().isNotEmpty() || this.lastTechnology.isNotEmpty()
+    }
+
     fun technologyTextSize(state: IconState): Float {
         prepareTechnology(state.centreTechnology())
         return this.owner.networkPaint.getTextSize()
@@ -360,7 +364,8 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
             progress,
             dataAvailable
         )
-        if (gapTechnology.isEmpty() || technologyAlpha <= 0.0f) {
+        if (gapTechnology.isEmpty() || technologyAlpha <= 0.0f
+            || (mask and IconPainter.Companion.MASK_HIDE_TECHNOLOGY) != 0) {
             return
         }
         val savedOpacity = this.owner.opacity

@@ -14,13 +14,14 @@ class SessionPaintPolicyTest {
         Assert.assertFalse(SessionPaintPolicy.defersClosedControlCenterCopy(false, true, 0.0f, 0.0f, 0.0f))
     }
     @Test
-    fun openingRingHostOnlyDrawsItsBatteryContentWhilePanelOwnsNetwork() {
+    fun ringTransferKeepsNetworkContentWithoutAnotherPainter() {
         val mask = SessionPaintPolicy.ringHostContentMask(true)
         Assert.assertFalse(BatteryTransferPolicy.drawsBatteryRing(mask))
         Assert.assertTrue(BatteryTransferPolicy.drawsBatteryContent(mask))
-        Assert.assertTrue((mask and IconPainter.Companion.MASK_HIDE_CENTRE) != 0)
-        Assert.assertTrue((mask and IconPainter.Companion.MASK_HIDE_WIFI) != 0)
-        Assert.assertTrue((mask and IconPainter.Companion.MASK_HIDE_SIGNALS) != 0)
+        Assert.assertEquals(0, mask and IconPainter.Companion.MASK_HIDE_CENTRE)
+        Assert.assertEquals(0, mask and IconPainter.Companion.MASK_HIDE_WIFI)
+        Assert.assertEquals(0, mask and IconPainter.Companion.MASK_HIDE_TECHNOLOGY)
+        Assert.assertEquals(0, mask and IconPainter.Companion.MASK_HIDE_SIGNALS)
         Assert.assertEquals(0, SessionPaintPolicy.ringHostContentMask(false).toLong())
     }
     @Test
@@ -1214,66 +1215,23 @@ class SessionPaintPolicyTest {
         )
     }
     @Test
-    fun ringTransferHidesSwappedTopContentForFlatStyles() {
-        Assert.assertTrue(
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                DualStyle.LAYERED, true, true
-            )
-        )
-        Assert.assertTrue(
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                DualStyle.GROUPED, true, true
-            )
-        )
-        Assert.assertFalse(
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                DualStyle.DUO, true, true
-            )
-        )
-        Assert.assertFalse(
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                DualStyle.CAPSULE, true, true
-            )
-        )
-        Assert.assertFalse(
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                DualStyle.LAYERED, false, true
-            )
-        )
-        Assert.assertFalse(
-            SessionPaintPolicy.hidesTopRingContentDuringTransfer(
-                DualStyle.LAYERED, true, false
-            )
-        )
+    fun contentHandoffOnlySuppressesComponentsWithAReadyPainter() {
+        Assert.assertEquals(0, SessionPaintPolicy.contentHandoffMask(false, true, true, true, true))
+        Assert.assertEquals(0, SessionPaintPolicy.contentHandoffMask(true, false, false, false, false))
+        Assert.assertEquals(64, SessionPaintPolicy.contentHandoffMask(true, true, false, false, false))
+        Assert.assertEquals(16, SessionPaintPolicy.contentHandoffMask(true, false, true, false, false))
+        Assert.assertEquals(128, SessionPaintPolicy.contentHandoffMask(true, false, false, true, false))
+        Assert.assertEquals(32, SessionPaintPolicy.contentHandoffMask(true, false, false, false, true))
+        Assert.assertEquals(240, SessionPaintPolicy.contentHandoffMask(true, true, true, true, true))
+        Assert.assertEquals(320, SessionPaintPolicy.ringHostContentMask(true, 64))
+        Assert.assertEquals(64, SessionPaintPolicy.ringHostContentMask(false, 64))
     }
     @Test
-    fun swappedTopWifiStopsDrawingBeforeTheRingTransfer() {
-        Assert.assertTrue(SessionPaintPolicy.drawsSwappedTopWifi(false, false))
-        Assert.assertFalse(SessionPaintPolicy.drawsSwappedTopWifi(true, false))
+    fun swappedTopWifiDependsOnNetworkVisibilityAndOwnership() {
+        Assert.assertTrue(SessionPaintPolicy.drawsSwappedTopWifi(true, true))
         Assert.assertFalse(SessionPaintPolicy.drawsSwappedTopWifi(false, true))
-    }
-    @Test
-    fun swappedTopContentHidesWhenBatteryShapeStartsClosing() {
-        Assert.assertFalse(
-            SessionPaintPolicy.topContentTransferActive(
-                true, false, false, 1.0f
-            )
-        )
-        Assert.assertTrue(
-            SessionPaintPolicy.topContentTransferActive(
-                true, false, false, 0.98f
-            )
-        )
-        Assert.assertTrue(
-            SessionPaintPolicy.topContentTransferActive(
-                false, true, false, 0.0f
-            )
-        )
-        Assert.assertTrue(
-            SessionPaintPolicy.topContentTransferActive(
-                false, false, true, 0.0f
-            )
-        )
+        Assert.assertFalse(SessionPaintPolicy.drawsSwappedTopWifi(true, false))
+        Assert.assertFalse(SessionPaintPolicy.drawsSwappedTopWifi(false, false))
     }
     @Test
     fun swappedFlatStylesKeepBaseWifiAndHideOnlyTechnology() {
@@ -1428,19 +1386,19 @@ class SessionPaintPolicyTest {
         )
     }
     @Test
-    fun wifiConnectedCentreTechnologyFullyHidesAtQuarterPanel() {
+    fun wifiConnectedTechnologyHasNoExtraHiddenInterval() {
         Assert.assertEquals(
-            0.0f, SessionPaintPolicy.centreTechnologyAlpha(
+            0.25f, SessionPaintPolicy.centreTechnologyAlpha(
                 0.25f, false, true
             ), 0.0001f
         )
         Assert.assertEquals(
-            0.2593f, SessionPaintPolicy.centreTechnologyAlpha(
+            0.50f, SessionPaintPolicy.centreTechnologyAlpha(
                 0.50f, false, true
             ), 0.0002f
         )
         Assert.assertEquals(
-            0.7407f, SessionPaintPolicy.centreTechnologyAlpha(
+            0.75f, SessionPaintPolicy.centreTechnologyAlpha(
                 0.75f, false, true
             ), 0.0002f
         )
@@ -1458,12 +1416,12 @@ class SessionPaintPolicyTest {
     @Test
     fun wifiConnectedFadesEveryConvergingTechnologyLabel() {
         Assert.assertEquals(
-            0.2593f, SessionPaintPolicy.stackedTechnologyAlpha(
+            0.50f, SessionPaintPolicy.stackedTechnologyAlpha(
                 0.50f, false, false, true
             ), 0.0002f
         )
         Assert.assertEquals(
-            0.2593f, SessionPaintPolicy.stackedTechnologyAlpha(
+            0.50f, SessionPaintPolicy.stackedTechnologyAlpha(
                 0.50f, true, false, true
             ), 0.0002f
         )

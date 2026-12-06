@@ -60,12 +60,19 @@ object SessionPaintPolicy {
         return notificationCopy && !rowTransition && !transferActive
     }
 
-    @JvmStatic fun ringHostContentMask(ringOnly: Boolean): Int {
-        return if (ringOnly) (BatteryTransferPolicy.MASK_HIDE_BATTERY_RING
-                or BatteryTransferPolicy.MASK_HIDE_CENTRE
-                or BatteryTransferPolicy.MASK_HIDE_WIFI
-                or BatteryTransferPolicy.MASK_HIDE_TECHNOLOGY
-                or BatteryTransferPolicy.MASK_HIDE_SIGNALS) else 0
+    @JvmStatic @JvmOverloads fun ringHostContentMask(ringTransfer: Boolean, transferredMask: Int = 0): Int {
+        return BatteryTransferPolicy.ringTransferPaintMask(transferredMask, ringTransfer)
+    }
+
+    @JvmStatic fun contentHandoffMask(
+        hostReady: Boolean, wifiReady: Boolean, signalsReady: Boolean,
+        technologyReady: Boolean, batteryReady: Boolean
+    ): Int {
+        if (!hostReady) return 0
+        return (if (wifiReady) IconPainter.MASK_HIDE_WIFI else 0) or
+                (if (signalsReady) IconPainter.MASK_HIDE_SIGNALS else 0) or
+                (if (technologyReady) IconPainter.MASK_HIDE_TECHNOLOGY else 0) or
+                (if (batteryReady) IconPainter.MASK_HIDE_BATTERY else 0)
     }
 
     @JvmStatic fun solvedRowWifiVisible(
@@ -74,7 +81,6 @@ object SessionPaintPolicy {
         return liveVisible && (!solvedRowActive || solvedWifiVisible)
     }
 
-    private const val TECHNOLOGY_HIDE_AT_CONTROL = 0.25f
     @JvmStatic fun usesSolvedControlCenterRow(
         from: Int,
         enabled: Boolean,
@@ -605,22 +611,11 @@ object SessionPaintPolicy {
         return holdActive && paintHostAvailable
     }
 
-    @JvmStatic fun hidesTopRingContentDuringTransfer(
-        style: DualStyle?,
-        transferActive: Boolean,
-        swapContents: Boolean
-    ): Boolean {
-        return transferActive
-                && swapContents
-                && (style == DualStyle.LAYERED
-                || style == DualStyle.GROUPED)
-    }
-
     @JvmStatic fun drawsSwappedTopWifi(
-        ringTransfer: Boolean,
-        ringHandoffHold: Boolean
+        wifiVisible: Boolean,
+        swappedWifiOwner: Boolean
     ): Boolean {
-        return !ringTransfer && !ringHandoffHold
+        return wifiVisible && swappedWifiOwner
     }
 
     @JvmStatic fun usesBaseWifiForSwappedFlat(
@@ -654,18 +649,6 @@ object SessionPaintPolicy {
             IconPainter.Companion.MASK_HIDE_TECHNOLOGY
         else
             IconPainter.Companion.MASK_HIDE_CENTRE))
-    }
-
-    @JvmStatic fun topContentTransferActive(
-        batteryShapeVisible: Boolean,
-        ringTransfer: Boolean,
-        handoffHold: Boolean,
-        expansion: Float
-    ): Boolean {
-        return ringTransfer
-                || handoffHold
-                || batteryShapeVisible
-                && Motion.clamp(expansion) < 0.999f
     }
 
     @JvmStatic fun usesControlCenterTransferProjection(from: Int, keepMergedShade: Boolean): Boolean {
@@ -735,11 +718,7 @@ object SessionPaintPolicy {
         if (!wifiVisible) {
             return 1.0f
         }
-        val remaining = Motion.clamp(
-            (value - TECHNOLOGY_HIDE_AT_CONTROL)
-                    / (1.0f - TECHNOLOGY_HIDE_AT_CONTROL)
-        )
-        return remaining * remaining * (3.0f - (2.0f * remaining))
+        return value
     }
 
     @JvmStatic fun stackedTechnologyAlpha(

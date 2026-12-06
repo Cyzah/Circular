@@ -2,6 +2,7 @@ package com.cyzah.circular.core.graphics;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph;
@@ -32,6 +33,9 @@ public final class LayeredContentGroupingTest {
                 LayeredContentGroupingTest::groupedBatteryNumbersKeepTheNeutralHostTint,
                 LayeredContentGroupingTest::capsuleBatteryNumbersKeepTheNeutralHostTint,
                 LayeredContentGroupingTest::duoBatteryNumbersKeepTheNeutralHostTint,
+                LayeredContentGroupingTest::technologyMaskKeepsTheBatteryReadout,
+                LayeredContentGroupingTest::technologyMaskKeepsTheWifiGlyph,
+                LayeredContentGroupingTest::duoTechnologyRequiresItsOwnCachedText,
                 LayeredContentGroupingTest::mergedBatteryNumbersIgnoreEarlierReadoutAlignment,
                 LayeredContentGroupingTest::glyphBoundsStaySeparateFromDigitBounds,
                 LayeredContentGroupingTest::capsuleGlyphOnlyKeepsTheWifiGroupCentered,
@@ -67,6 +71,130 @@ public final class LayeredContentGroupingTest {
 
     private static void duoBatteryNumbersKeepTheNeutralHostTint() throws Exception {
         batteryNumbersKeepTheNeutralHostTint(DualStyle.DUO);
+    }
+
+    private static void technologyMaskKeepsTheBatteryReadout() throws Exception {
+        for (DualStyle style : new DualStyle[] {DualStyle.CAPSULE, DualStyle.DUO}) {
+            IconPainter painter = technologyMaskPainter(style);
+            IconState state = technologyState();
+            Canvas complete = new Canvas();
+            painter.drawPartMasked(complete, 0, 0, 120, state, -1, false, 7, 1);
+            if (complete.textPlacements.size() != 2) {
+                throw new AssertionError(style + " fixture must draw both 5G and the battery readout");
+            }
+
+            Canvas masked = new Canvas();
+            painter.drawPartMasked(masked, 0, 0, 120, state, -1, false,
+                    7 | IconPainter.MASK_HIDE_TECHNOLOGY, 1);
+            if (masked.textPlacements.size() != 1) {
+                throw new AssertionError(style + " independent technology takeover must draw only the battery readout;"
+                        + " submitted text count=" + masked.textPlacements.size());
+            }
+            // The capsule paints its left technology slot before its right battery slot.
+            int batteryIndex = style == DualStyle.CAPSULE ? 1 : 0;
+            sameTextPlacement(complete, batteryIndex, masked, 0, style + " masked battery readout");
+        }
+    }
+
+    private static void technologyMaskKeepsTheWifiGlyph() throws Exception {
+        for (DualStyle style : new DualStyle[] {DualStyle.CAPSULE, DualStyle.DUO}) {
+            for (float progress : new float[] {.5f, 1f}) {
+                IconPainter painter = technologyMaskPainter(style);
+                IconState state = technologyState();
+                // Keep DUO's last data technology available while Wi-Fi fades in.
+                painter.drawPartMasked(new Canvas(), 0, 0, 120, state, -1, false, 7, 1);
+                state.wifiEnabled = state.wifiConnected = true;
+                state.wifiLevel = 3;
+                painter.setDuoWifiProgress(progress);
+
+                Canvas complete = new Canvas();
+                painter.drawPartMasked(complete, 0, 0, 120, state, -1, false, 7, 1);
+                Canvas masked = new Canvas();
+                painter.drawPartMasked(masked, 0, 0, 120, state, -1, false,
+                        7 | IconPainter.MASK_HIDE_TECHNOLOGY, 1);
+                String sample = style + " Wi-Fi progress=" + progress;
+                if (complete.pathDrawCount != 3 || masked.pathDrawCount != 3) {
+                    throw new AssertionError(sample + " independent technology takeover must retain all three Wi-Fi paths;"
+                            + " complete=" + complete.pathDrawCount + " masked=" + masked.pathDrawCount);
+                }
+                for (int arc = 0; arc < 3; arc++) {
+                    close(complete.pathCenters.get(arc)[0], masked.pathCenters.get(arc)[0], sample + " Wi-Fi path X");
+                    close(complete.pathCenters.get(arc)[1], masked.pathCenters.get(arc)[1], sample + " Wi-Fi path Y");
+                }
+                if (masked.textPlacements.size() != 1) {
+                    throw new AssertionError(sample + " must retain only the battery text after technology takeover;"
+                            + " submitted text count=" + masked.textPlacements.size());
+                }
+                sameTextPlacement(complete, 0, masked, 0, sample + " masked battery readout");
+            }
+        }
+    }
+
+    private static void duoTechnologyRequiresItsOwnCachedText() throws Exception {
+        IconPainter cold = technologyMaskPainter(DualStyle.DUO);
+        IconPainter warm = technologyMaskPainter(DualStyle.DUO);
+        IconState state = technologyState();
+        if (!cold.hasDuoTechnology(state)) {
+            throw new AssertionError("A cold DUO painter must accept available live technology");
+        }
+        warm.drawPartMasked(new Canvas(), 0, 0, 120, state, -1, false, 7, 1);
+        state.wifiEnabled = state.wifiConnected = true;
+        state.wifiLevel = 3;
+        if (!state.centreTechnology().isEmpty() || cold.hasDuoTechnology(state) || !warm.hasDuoTechnology(state)) {
+            throw new AssertionError("DUO handoff must distinguish each painter's own cache without warming it");
+        }
+        cold.setDuoWifiProgress(.5f);
+        warm.setDuoWifiProgress(.5f);
+        Canvas coldCanvas = new Canvas();
+        Canvas warmCanvas = new Canvas();
+        int onlyTechnology = 7 | IconPainter.MASK_HIDE_BATTERY_RING | IconPainter.MASK_HIDE_BATTERY
+                | IconPainter.MASK_HIDE_WIFI | IconPainter.MASK_HIDE_SIGNALS;
+        cold.drawPartMasked(coldCanvas, 0, 0, 120, state, -1, false, onlyTechnology, 1);
+        warm.drawPartMasked(warmCanvas, 0, 0, 120, state, -1, false, onlyTechnology, 1);
+        if (!coldCanvas.textPlacements.isEmpty() || warmCanvas.textPlacements.size() != 1) {
+            throw new AssertionError("Only the prewarmed DUO painter can paint fading technology after Wi-Fi connects");
+        }
+    }
+
+    private static IconPainter technologyMaskPainter(DualStyle style) throws Exception {
+        IconPainter painter = numberPainter(style);
+        set(painter, "suffixPaint", new Paint());
+        set(painter, "circularRingArcRenderer", new CircularRingArcRenderer());
+        // Use simple retained paths: this regression checks draw ownership, not Wi-Fi geometry.
+        WifiGlyphRenderer wifi = (WifiGlyphRenderer) UNSAFE.allocateInstance(WifiGlyphRenderer.class);
+        Path[] paths = new Path[3];
+        for (int arc = 0; arc < paths.length; arc++) {
+            paths[arc] = new Path();
+            paths[arc].moveTo(40 + arc * 4, 40 + arc * 4);
+            paths[arc].lineTo(60, 57);
+        }
+        set(wifi, "weighted", paths);
+        set(wifi, "fillPaint", new Paint());
+        set(wifi, "bounds", new RectF(40, 40, 80, 74));
+        set(painter, "wifiGlyphs", wifi);
+        painter.wifiScale = 1f;
+        return painter;
+    }
+
+    private static IconState technologyState() {
+        IconState state = state();
+        state.battery = 88;
+        state.wifiKnown = true;
+        state.mobileTechnology = "5G";
+        return state;
+    }
+
+    private static void sameTextPlacement(Canvas expected, int expectedIndex, Canvas actual, int actualIndex,
+            String label) {
+        float[] before = expected.textPlacements.get(expectedIndex);
+        float[] after = actual.textPlacements.get(actualIndex);
+        for (int component = 0; component < before.length; component++) {
+            close(before[component], after[component], label + " component=" + component);
+        }
+        if (!expected.textColors.get(expectedIndex).equals(actual.textColors.get(actualIndex))
+                || !expected.textAlphas.get(expectedIndex).equals(actual.textAlphas.get(actualIndex))) {
+            throw new AssertionError(label + " must retain the battery color and opacity");
+        }
     }
 
     private static void mergedBatteryNumbersIgnoreEarlierReadoutAlignment() throws Exception {

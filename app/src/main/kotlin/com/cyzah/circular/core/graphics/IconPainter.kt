@@ -1035,6 +1035,9 @@ class IconPainter {
     fun wifiGlyphLevel(state: IconState): Int {
         return this.duoRenderer.wifiLevelFor(state)
     }
+    fun hasDuoTechnology(state: IconState): Boolean {
+        return this.duoRenderer.hasTechnology(state)
+    }
     fun capsuleWifiScale(iconState: IconState): Float {
         return this.capsuleRenderer.drawWifiScale(this, iconState)
     }

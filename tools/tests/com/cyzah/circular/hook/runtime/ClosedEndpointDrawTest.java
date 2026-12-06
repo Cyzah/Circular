@@ -42,10 +42,255 @@ public final class ClosedEndpointDrawTest {
             nativeOpeningRingLeavesBeforeTheBatteryExpands(style);
             nativeRingStillReturnsAtTheClosedEndpoint(style);
             nativeTransitionFollowsTheLiveFakeTint(style);
+            transferContentRemainsVisibleWithoutAnotherOwner(style);
+            contentHandoffRequiresVisiblePaintingHost(style);
+            contentHandoffRespectsThePreferredComponentOwner(style);
+            solvedHiddenSlotsStillYieldToFallbackPainters(style);
+            fallbackTechnologyRequiresDrawableText(style);
         }
         nativeSingleDuoWifiUsesTheLiveEndpointOpacity();
         System.out.println("PASS " + checks + " actual closed-endpoint/native-transition checks: four styles, both hosts, "
-                + "normal/waiting/transfer masks, user offsets, projected/local pixels, live native tint, opening ring exit and Canvas cleanup");
+                + "normal/waiting/transfer masks, visible content handoff, partial content ownership, user offsets, projected/local pixels, live native tint, opening ring exit and Canvas cleanup");
+    }
+
+    private static void transferContentRemainsVisibleWithoutAnotherOwner(DualStyle style) throws Throwable {
+        Method draw = IconSessionPainter.class.getDeclaredMethod(
+                "drawSimple", IconSession.class, Canvas.class, int.class);
+        draw.setAccessible(true);
+        // Low bits keep the complete content; only the ring and explicitly owned parts are masked.
+        int[][] samples = {{0, 263}, {64, 327}, {16, 279}};
+        for (int[] sample : samples) {
+            Fixture f = new Fixture(style, false, 2);
+            f.owner.from = 0;
+            f.module.transfer = f.transfer;
+            f.frame.minimum = 48;
+            f.frame.ringTransferOwner = true;
+            int saveCount = f.canvas.getSaveCount();
+            try { draw.invoke(f.renderer, f.owner, f.canvas, sample[0]); }
+            catch (InvocationTargetException error) { throw error.getCause(); }
+
+            IconPainter content = f.owner.painter;
+            String context = " style=" + style + " extraMask=" + sample[0];
+            require(content.calls == 1, "Transfer must paint its remaining content exactly once" + context);
+            require((content.mask & 7) == 7, "Transfer must retain battery, network and signal draw parts" + context);
+            require(content.mask == sample[1],
+                    "Only the static ring and explicitly owned components may be hidden; actual=" + content.mask + context);
+            close(1, content.alpha, "Remaining transfer content opacity" + context);
+            close(0, content.motion, "Restored content must use its static endpoint geometry" + context);
+            require(content.state == f.module.state && content.state.showWifi(),
+                    "Transfer must preserve the live network state" + context);
+            require(content.tint == TINT && content.coloured == f.module.sourceSettings.coloured(),
+                    "Transfer must preserve user colours" + context);
+            close(48, content.size, "Remaining transfer content size" + context);
+            BatteryTransferRingRenderer ring = f.owner.batteryRingRenderer;
+            require(ring.calls == 1 && ring.settledCalls == 0 && ring.reopenCalls == 0 && ring.openingCalls == 0,
+                    "Transfer must draw exactly one animated ring" + context);
+            require(ring.geometry == f.module.ring && ring.state == f.transfer,
+                    "Transfer must retain its shared geometry and timeline" + context);
+            close(content.x, ring.x, "Content and animated ring origin X" + context);
+            close(content.y, ring.y, "Content and animated ring origin Y" + context);
+            close(.4f, ring.unit, "Animated ring unit" + context);
+            require(f.canvas.getSaveCount() == saveCount, "Simple transfer must balance its Canvas" + context);
+            checks++;
+        }
+    }
+
+    private static void contentHandoffRequiresVisiblePaintingHost(DualStyle style) throws Throwable {
+        Method prepare = SessionPaintFrame.class.getDeclaredMethod("prepareContentHandoff", IconSession.class);
+        prepare.setAccessible(true);
+        Method draw = IconSessionPainter.class.getDeclaredMethod(
+                "drawSimple", IconSession.class, Canvas.class, int.class);
+        draw.setAccessible(true);
+        for (int host : new int[] {5, 6}) {
+            Fixture f = new Fixture(style, false, 2);
+            f.owner.from = 0;
+            f.module.statusHost = f.owner;
+            f.module.transfer = f.transfer;
+            f.module.control = f.module.morph = .5f;
+            f.frame.minimum = 48;
+            f.frame.ringTransferOwner = true;
+            String context = " style=" + style + " host=" + host;
+            require(f.module.state.readyForMerge() && f.module.state.stackedReady(),
+                    "Handoff fixture must have complete network state" + context);
+            verifyContentHandoff(f, prepare, draw, 0, 263, "no control-center host" + context);
+
+            IconSession panel = new IconSession();
+            panel.module = f.module;
+            panel.from = host;
+            panel.draw = panel.merge = true;
+            panel.battery.shown = false;
+            panel.battery.windowVisibility = View.INVISIBLE;
+            if (host == 5) f.module.host5 = panel; else f.module.host6 = panel;
+            require(f.module.preferredAttachedControlCenterHost() == panel,
+                    "Invisible fixture must still be the attached battery host" + context);
+            verifyContentHandoff(f, prepare, draw, 0, 263, "attached but invisible host" + context);
+
+            panel.battery.shown = true;
+            panel.battery.windowVisibility = View.VISIBLE;
+            panel.draw = false;
+            verifyContentHandoff(f, prepare, draw, 0, 263, "host drawing disabled" + context);
+            panel.draw = true;
+            panel.merge = false;
+            verifyContentHandoff(f, prepare, draw, 0, 263, "host merging disabled" + context);
+            panel.merge = true;
+            require(panel.parts.isEmpty() && !panel.controlCenterRow.currentSnapshot().valid(),
+                    "Handoff fixture must use the ordinary fallback rather than a signal overlay" + context);
+            verifyContentHandoff(f, prepare, draw, 80, 343, "visible painting host" + context);
+
+            if (host == 5) f.module.host5 = null; else f.module.host6 = null;
+            verifyContentHandoff(f, prepare, draw, 0, 263, "removed host restores content" + context);
+
+            if (host == 5) f.module.host5 = panel; else f.module.host6 = panel;
+            f.module.control = f.module.morph = 1;
+            verifyContentHandoff(f, prepare, draw, 64, 327, "expanded host without signal overlay" + context);
+            require((f.owner.painter.mask & 16) == 0,
+                    "Signals must stay on the status host when no expanded overlay can paint them" + context);
+        }
+    }
+
+    private static void verifyContentHandoff(Fixture f, Method prepare, Method draw,
+            int expectedHandoff, int expectedPaint, String context) throws Throwable {
+        try { prepare.invoke(f.frame, f.owner); }
+        catch (InvocationTargetException error) { throw error.getCause(); }
+        require(f.frame.transferredContentMask == expectedHandoff,
+                "Only available component painters may receive status-host ownership; actual="
+                        + f.frame.transferredContentMask + "; " + context);
+        int contentCalls = f.owner.painter.calls;
+        int ringCalls = f.owner.batteryRingRenderer.calls;
+        int saveCount = f.canvas.getSaveCount();
+        try { draw.invoke(f.renderer, f.owner, f.canvas, f.frame.transferredContentMask); }
+        catch (InvocationTargetException error) { throw error.getCause(); }
+        require(f.owner.painter.calls == contentCalls + 1 && f.owner.painter.mask == expectedPaint,
+                "Status-host content must yield only the components accepted by the panel; actual="
+                        + f.owner.painter.mask + "; " + context);
+        require((f.owner.painter.mask & 7) == 7, "All unclaimed status-host parts must remain enabled; " + context);
+        close(1, f.owner.painter.alpha, "Unclaimed content opacity; " + context);
+        close(0, f.owner.painter.motion, "Unclaimed content must clear stale motion; " + context);
+        require(f.owner.batteryRingRenderer.calls == ringCalls + (f.frame.ringTransferOwner ? 1 : 0),
+                "Content handoff must preserve transfer-ring ownership; " + context);
+        require(f.canvas.getSaveCount() == saveCount, "Content handoff must balance its Canvas; " + context);
+        checks++;
+    }
+
+    private static void contentHandoffRespectsThePreferredComponentOwner(DualStyle style) throws Throwable {
+        Fixture f = new Fixture(style, false, 1);
+        f.owner.from = 0;
+        f.module.statusHost = f.owner;
+        f.module.transfer = f.transfer;
+        f.module.control = f.module.morph = .5f;
+        f.frame.minimum = 48;
+        f.frame.ringTransferOwner = true;
+        require(f.transfer.batteryShapeVisible(), "Component-owner fixture must be able to hand off its battery readout");
+        IconSession preferred = new IconSession();
+        preferred.module = f.module;
+        preferred.from = 6;
+        preferred.merge = true;
+        preferred.draw = false;
+        IconSession fallback = new IconSession();
+        fallback.module = f.module;
+        fallback.from = 5;
+        fallback.draw = fallback.merge = true;
+        f.module.host6 = preferred;
+        f.module.host5 = fallback;
+        require(f.module.preferredBatteryPaintHost() == preferred,
+                "Visible host 6 must remain the preferred battery host even when its content draw is disabled");
+        Method prepare = SessionPaintFrame.class.getDeclaredMethod("prepareContentHandoff", IconSession.class);
+        prepare.setAccessible(true);
+        Method draw = IconSessionPainter.class.getDeclaredMethod(
+                "drawSimple", IconSession.class, Canvas.class, int.class);
+        draw.setAccessible(true);
+        verifyContentHandoff(f, prepare, draw, 16, 279, "fallback host 5 lacks preferred Wi-Fi and battery ownership; style=" + style);
+        require((f.owner.painter.mask & (64 | 32)) == 0,
+                "Status-host Wi-Fi and digits must remain when the fallback panel owns neither; style=" + style);
+    }
+
+    private static void solvedHiddenSlotsStillYieldToFallbackPainters(DualStyle style) throws Throwable {
+        Fixture f = new Fixture(style, false, 2);
+        f.owner.from = 0;
+        f.module.statusHost = f.owner;
+        f.module.transfer = f.transfer;
+        f.module.control = f.module.morph = .5f;
+        f.frame.minimum = 48;
+        f.frame.ringTransferOwner = true;
+        IconSession panel = new IconSession();
+        panel.module = f.module;
+        panel.from = 6;
+        panel.draw = panel.merge = true;
+        f.module.host6 = panel;
+
+        ControlCenterRowInput input = new ControlCenterRowInput();
+        input.setBounds(160, 160);
+        input.set(ControlCenterRowComponent.BATTERY, true, 48, 0, 0, 0, 0);
+        input.set(ControlCenterRowComponent.WIFI, false, 24, 0, 0, 0, 0);
+        input.set(ControlCenterRowComponent.CELLULAR, false, 24, 0, 0, 0, 0);
+        ControlCenterRowLayout layout = new ControlCenterRowLayout();
+        require(layout.solve(input), "Fallback fixture must solve a valid battery-only row; style=" + style);
+        ControlCenterRowSnapshot snapshot = new ControlCenterRowSnapshot();
+        require(snapshot.copyFrom(layout, 1) && panel.controlCenterRow.currentSnapshot().copyFrom(snapshot),
+                "Fallback fixture must publish the solved row through its real coordinator; style=" + style);
+        ControlCenterRowSnapshot row = panel.controlCenterRow.currentSnapshot();
+        require(row.valid() && !row.visible(ControlCenterRowComponent.WIFI)
+                        && !row.visible(ControlCenterRowComponent.CELLULAR),
+                "Fallback fixture must have solved hidden Wi-Fi and cellular slots; style=" + style);
+        require(f.module.state.showWifi() && panel.parts.isEmpty() && !panel.coversSignals(),
+                "Live Wi-Fi and missing native parts must exercise the component fallback; style=" + style);
+        Method prepare = SessionPaintFrame.class.getDeclaredMethod("prepareContentHandoff", IconSession.class);
+        prepare.setAccessible(true);
+        Method draw = IconSessionPainter.class.getDeclaredMethod(
+                "drawSimple", IconSession.class, Canvas.class, int.class);
+        draw.setAccessible(true);
+        verifyContentHandoff(f, prepare, draw, 80, 343,
+                "solved hidden slots still have ordinary Wi-Fi and signal fallback painters; style=" + style);
+    }
+
+    private static void fallbackTechnologyRequiresDrawableText(DualStyle style) throws Throwable {
+        // Wi-Fi, data, DUO progress, cached text, live technology, ordinary/DUO handoff and paint masks.
+        float[][] samples = {
+                {0, 1, 0, 0, 1, 144, 407, 144, 407},
+                {0, 1, 1, 0, 1, 144, 407, 16, 279},
+                {0, 0, .5f, 1, 1, 16, 279, 16, 279},
+                {1, 1, .5f, 0, 1, 80, 343, 80, 343},
+                {1, 1, .5f, 1, 1, 80, 343, 208, 471},
+                {1, 1, 1, 1, 1, 80, 343, 80, 343},
+                {1, 0, .5f, 1, 1, 80, 343, 80, 343},
+                {0, 1, 0, 0, 0, 16, 279, 16, 279}
+        };
+        Method prepare = SessionPaintFrame.class.getDeclaredMethod(
+                "prepareContentHandoff", IconSession.class);
+        prepare.setAccessible(true);
+        Method draw = IconSessionPainter.class.getDeclaredMethod(
+                "drawSimple", IconSession.class, Canvas.class, int.class);
+        draw.setAccessible(true);
+        for (int source : new int[] {0, 1}) {
+            for (int host : new int[] {5, 6}) {
+                for (float[] sample : samples) {
+                    Fixture f = new Fixture(style, false, 2);
+                    f.owner.from = source;
+                    f.module.statusHost = f.owner;
+                    f.module.transfer = f.transfer;
+                    f.module.control = f.module.morph = .5f;
+                    f.module.state.wifiEnabled = f.module.state.wifiConnected = sample[0] != 0;
+                    f.module.state.dataEnabled = sample[1] != 0;
+                    f.module.state.mobileTechnology = sample[4] != 0 ? "5G" : "";
+                    f.module.duoWifiProgress = sample[2];
+                    f.frame.minimum = 48;
+                    f.frame.ringTransferOwner = source == 0;
+                    IconSession panel = new IconSession();
+                    panel.module = f.module;
+                    panel.from = host;
+                    panel.draw = panel.merge = true;
+                    panel.painter.duoTechnologyAvailable = sample[3] != 0;
+                    if (host == 5) f.module.host5 = panel; else f.module.host6 = panel;
+                    int expected = style == DualStyle.DUO ? 7 : 5;
+                    int expectedPaint = (int) sample[expected + 1] - (source == 1 ? 256 : 0);
+                    verifyContentHandoff(f, prepare, draw, (int) sample[expected], expectedPaint,
+                            "drawable technology style=" + style + " source=" + source + " panel=" + host
+                                    + " wifi=" + sample[0] + " data=" + sample[1]
+                                    + " progress=" + sample[2] + " cached=" + sample[3]
+                                    + " technology=" + sample[4]);
+                }
+            }
+        }
     }
 
     private static void nativeSingleDuoWifiUsesTheLiveEndpointOpacity() throws Throwable {
