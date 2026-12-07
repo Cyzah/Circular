@@ -272,6 +272,78 @@ class NativeClosingMotionTest {
     }
 
     @Test
+    fun nativeTextMovesToItsEndpointAndCrossfadesWithoutAClosingOrOpeningJump() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+
+        val start = NativeTextTransition.frame(source, target, 0f, targetVisible = true)
+        val middle = NativeTextTransition.frame(source, target, 0.5f, targetVisible = true)
+        val end = NativeTextTransition.frame(source, target, 1f, targetVisible = true)
+        val reverse = NativeTextTransition.frame(source, target, 0.25f, targetVisible = true)
+
+        assertEquals(source, start.bounds)
+        assertEquals(1f, start.nativeAlpha, 0f)
+        assertEquals(0f, start.endpointAlpha, 0f)
+        assertEquals(NativeClosingMotion.Bounds(105f, 28.5f, 132f, 44.5f), middle.bounds)
+        assertEquals(0.5f, middle.nativeAlpha, EPSILON)
+        assertEquals(0.5f, middle.endpointAlpha, EPSILON)
+        assertEquals(target, end.bounds)
+        assertEquals(0f, end.nativeAlpha, 0f)
+        assertEquals(1f, end.endpointAlpha, 0f)
+        assertEquals(reverse, NativeTextTransition.frame(source, target, 0.25f, targetVisible = true))
+    }
+
+    @Test
+    fun technologyWithoutATrinityEndpointStaysVisibleAtItsSignalRelativeTarget() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val signalRelativeTarget = NativeClosingMotion.Bounds(42f, 34f, 62f, 48f)
+
+        val end = NativeTextTransition.frame(source, signalRelativeTarget, 1f, targetVisible = false)
+        val middle = NativeTextTransition.frame(source, signalRelativeTarget, 0.5f, targetVisible = false)
+
+        assertEquals(signalRelativeTarget, end.bounds)
+        assertEquals(1f, end.nativeAlpha, 0f)
+        assertEquals(0f, end.endpointAlpha, 0f)
+        assertEquals(106f, middle.bounds.left, EPSILON)
+        assertEquals(1f, middle.nativeAlpha, 0f)
+        assertEquals(0f, middle.endpointAlpha, 0f)
+    }
+
+    @Test
+    fun hiddenNativeTextStillHandsOffToTheVisibleMergedReadout() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+
+        for ((progress, opacity) in listOf(0f to 0f, 0.5f to 0.35f, 1f to 0.7f, 0.5f to 0.35f)) {
+            val frame = NativeTextTransition.frame(
+                source, target, progress, targetVisible = true,
+                sourceOpacity = 0f, endpointOpacity = 0.7f
+            )
+            assertEquals(0f, frame.nativeAlpha, 0f)
+            assertEquals(opacity, frame.endpointAlpha, EPSILON)
+        }
+    }
+
+    @Test
+    fun nativeTextAndMergedTextKeepTheirOwnHostOpacity() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+        val frame = NativeTextTransition.frame(
+            source, target, 0.5f, targetVisible = true,
+            sourceOpacity = 0.4f, endpointOpacity = 0.8f
+        )
+        assertEquals(0.2f, frame.nativeAlpha, EPSILON)
+        assertEquals(0.4f, frame.endpointAlpha, EPSILON)
+
+        val nativeOnly = NativeTextTransition.frame(
+            source, target, 1f, targetVisible = false,
+            sourceOpacity = 0.4f, endpointOpacity = 0.8f
+        )
+        assertEquals(0.4f, nativeOnly.nativeAlpha, EPSILON)
+        assertEquals(0f, nativeOnly.endpointAlpha, 0f)
+    }
+
+    @Test
     fun boundsRejectNonFiniteAndNonPositiveRectangles() {
         assertInvalidBounds(Float.NaN, 0f, 10f, 10f)
         assertInvalidBounds(0f, 0f, Float.POSITIVE_INFINITY, 10f)

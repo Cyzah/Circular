@@ -34,7 +34,6 @@ import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.core.network.SingleSubscriptionSignalState
 import java.lang.reflect.Method
 import java.util.HashMap
-import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.abs
@@ -42,16 +41,6 @@ import kotlin.math.abs
 /** FAKE-only replacement pass. FINAL is only observed by SystemUI itself. */
 class NativeControlCenterTransition {
     private enum class Kind { BATTERY, WIFI, MOBILE }
-
-    private data class OpticalSample(
-        val width: Int,
-        val height: Int,
-        val level: Int,
-        val stateHash: Int,
-        val tintHash: Int,
-        val alpha: Int,
-        val bounds: RectF
-    )
 
     private data class Source(
         val view: View,
@@ -84,6 +73,7 @@ class NativeControlCenterTransition {
     private val signalTarget = StackedSignals.Target()
     private val nativeSignalRenderer = StackedSignals()
     private val sources = ArrayList<Source>(4)
+    private val textTransition = NativeControlCenterTextTransition()
     private val sourceViews = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>())
     private val nativeSlots = ArrayList<View>()
     private val neighbourTranslations = java.util.IdentityHashMap<View, NativeRowMotionPolicy.Translation>()
@@ -93,7 +83,7 @@ class NativeControlCenterTransition {
         override fun visibility(node: View) = node.visibility
         override fun setVisibility(node: View, visibility: Int) { node.visibility = visibility }
     })
-    private val opticalCache = WeakHashMap<Drawable, OpticalSample>()
+    private val opticalSampler = NativeDrawableOpticalSampler()
     private val hostMatrix = Matrix()
     private val viewMatrix = Matrix()
     private val imageRect = RectF()
@@ -105,6 +95,7 @@ class NativeControlCenterTransition {
     private var owner: IconSession? = null
     private var finalSession: IconSession? = null
     private var unit = 0f
+    private var textReferenceUnit = 0f
     private var tint = 0
     private var coloured = false
     private var ready = false
@@ -125,6 +116,8 @@ class NativeControlCenterTransition {
     private var capturedFinalBatteryHeight = 0
     private var capturedChildCount = 0
     private var capturedShowWifi = false
+    private var capturedDataEnabled = false
+    private var capturedCentreTechnology = ""
     private var capturedDualSim = false
     private var capturedSubscriptions: List<Int> = emptyList()
     private var capturedSettingsSignature = 0
@@ -294,6 +287,11 @@ class NativeControlCenterTransition {
         for (source in sources) {
             if (!updateNativeSource(source, session)) return unavailable("source-refresh-${source.kind}")
         }
+        if (!textTransition.refresh(
+                session.host, { view, host -> sourceAlpha(view, host) },
+                { view, ink -> mapTextInkToHost(view, session.host, ink) }
+            )
+        ) return unavailable("text-source-refresh")
         if (!updateTargets(session, finalTarget)) return unavailable(lastPrepareFailure)
         return renderBitmap()
     }
@@ -311,6 +309,7 @@ class NativeControlCenterTransition {
         finalSession = finalTarget
         sourceViews.clear()
         nativeSlots.clear()
+        textTransition.release()
         configurePainters(session, finalTarget.battery)
 
         val batteryInkBounds = nativeBatteryInkBounds(session, session.battery)
@@ -334,6 +333,14 @@ class NativeControlCenterTransition {
                     val signalSource = signal?.let { imageSource(it, session.host, Kind.MOBILE, subId) }
                     if (signalSource != null && subscriptions.contains(subId)) {
                         mobileSources[subId] = signalSource
+                        val technology = findImage(root) {
+                            it.drawable?.javaClass?.name == MOBILE_TECHNOLOGY_DRAWABLE
+                        }
+                        technology?.let {
+                            if (captureTextSource(it, NativeTransitionTextKind.TECHNOLOGY, subId, session)) {
+                                sourceViews.add(it)
+                            }
+                        }
                     }
                 }
                 ModuleMain.WIFI -> {
@@ -363,6 +370,13 @@ class NativeControlCenterTransition {
             )
         )
         sourceViews.add(session.battery)
+        if (session.module.sessionSettings().showPercent() && session.module.state.battery >= 0) {
+            val nativeReadout = session.module.batteryText?.get(session.battery) as? TextView
+            nativeReadout?.let {
+                // The battery parent already hides this child; keep OEM text visibility untouched.
+                captureTextSource(it, NativeTransitionTextKind.BATTERY_NUMBER, -1, session)
+            }
+        }
         val capturedSlots = captureNativeSlots(session) ?: return unavailable("native-slot-snapshot")
         nativeSlots.addAll(capturedSlots)
         sourceViews.addAll(nativeSlots)
@@ -375,6 +389,8 @@ class NativeControlCenterTransition {
         capturedFinalBatteryHeight = finalTarget.battery.height
         capturedChildCount = session.icons.childCount
         capturedShowWifi = session.module.state.showWifi()
+        capturedDataEnabled = session.module.state.dataEnabled
+        capturedCentreTechnology = session.module.state.centreTechnology()
         capturedDualSim = dual
         capturedSubscriptions = subscriptions
         capturedSettingsSignature = settingsSignature(session)
@@ -521,6 +537,26 @@ class NativeControlCenterTransition {
         return true
     }
 
+    private fun captureTextSource(
+        view: View,
+        kind: NativeTransitionTextKind,
+        subscriptionId: Int,
+        session: IconSession
+    ): Boolean {
+        val alpha = sourceAlpha(view, session.host)
+        return textTransition.capture(view, kind, subscriptionId, session.host, alpha) { nativeView, ink ->
+            mapTextInkToHost(nativeView, session.host, ink)
+        }
+    }
+
+    private fun mapTextInkToHost(
+        view: View,
+        host: ViewGroup,
+        localInk: RectF
+    ): NativeClosingMotion.Bounds? {
+        val hostInk = mapFromView(view, host, localInk, mappedRect) ?: return null
+        return bounds(hostInk)
+    }
     fun draw(canvas: Canvas): Boolean {
         drawCalls++
         lastDrawResult = false
@@ -577,6 +613,8 @@ class NativeControlCenterTransition {
             || matrixToHost(finalTarget.battery, session.host) == null
             || session.icons.childCount != capturedChildCount
             || session.module.state.showWifi() != capturedShowWifi
+            || session.module.state.dataEnabled != capturedDataEnabled
+            || session.module.state.centreTechnology() != capturedCentreTechnology
             || session.module.state.dualSim() != capturedDualSim
             || subscriptions(session) != capturedSubscriptions
             || settingsSignature(session) != capturedSettingsSignature
@@ -666,6 +704,10 @@ class NativeControlCenterTransition {
         val targetIcon = bounds(mappedRect) ?: return targetUnavailable("battery-bounds-invalid")
         val settings = session.module.sessionSettings()
         componentPainter.setContentPixelUnit(session.module.contentPixelUnit(settings))
+        textReferenceUnit = if (endpointFrame.projected)
+            componentPainter.contentPixelUnit()
+        else
+            endpointFrame.unitY
         signalTargetRenderer.prepareNativeSignalTarget(
             componentPainter,
             session.module.state,
@@ -722,7 +764,18 @@ class NativeControlCenterTransition {
                 }
             }
         }
-        return true
+        val textSignalTargets = sources.asSequence()
+            .filter { it.kind == Kind.MOBILE }
+            .mapNotNull { source ->
+                source.target?.let { NativeSignalTextTarget(source.subscriptionId, source.bounds, it) }
+            }.toList()
+        val savedReferenceUnit = componentPainter.contentPixelUnit()
+        return try {
+            componentPainter.setContentPixelUnit(textReferenceUnit)
+            textTransition.updateTargets(
+                session.module.state, componentPainter, endpointToHost, textSignalTargets
+            )
+        } finally { componentPainter.setContentPixelUnit(savedReferenceUnit) }
     }
 
     private fun updateBatteryRingTarget(
@@ -853,7 +906,8 @@ class NativeControlCenterTransition {
     private fun renderFrame(canvas: Canvas) {
         val session = owner ?: return
         val p = progress
-        sources.firstOrNull { it.kind == Kind.BATTERY }?.let {
+        val batterySource = sources.firstOrNull { it.kind == Kind.BATTERY }
+        batterySource?.let {
             drawBatteryRing(canvas, session, it.nativeAlpha)
         }
 
@@ -906,6 +960,10 @@ class NativeControlCenterTransition {
                 canvas.restoreToCount(save)
             }
         }
+        textTransition.draw(
+            canvas, progress, endpointToHost, componentPainter, session.module.state,
+            tint, coloured, textReferenceUnit, batterySource?.nativeAlpha ?: 0f
+        )
     }
 
     private fun drawBatteryRing(canvas: Canvas, session: IconSession, alpha: Float) {
@@ -983,7 +1041,9 @@ class NativeControlCenterTransition {
             componentPainter,
             state,
             batteryShapeGeometry,
-            settings.batteryNumberPlacement(),
+            if (textTransition.hasBatteryNumberTarget())
+                com.cyzah.circular.domain.settings.BatteryNumberPlacement.HIDDEN
+            else settings.batteryNumberPlacement(),
             state.battery,
             batteryTint,
             tint,
@@ -1025,7 +1085,7 @@ class NativeControlCenterTransition {
         if (drawable.alpha <= 0 || nativeVisibility.visibility(image) != View.VISIBLE || image.alpha <= 0f) return null
         val nativeAlpha = sourceAlpha(image, host) * (drawable.alpha / 255f)
         if (!nativeAlpha.isFinite() || nativeAlpha <= 0f) return null
-        val optical = opticalBounds(image, drawable) ?: return null
+        val optical = opticalSampler.bounds(image, drawable) ?: return null
         optical.offset(drawable.bounds.left.toFloat(), drawable.bounds.top.toFloat())
         val matrix = image.imageMatrix
         matrix.mapRect(optical)
@@ -1038,62 +1098,6 @@ class NativeControlCenterTransition {
             drawableLevel = drawable.level, drawableStateHash = drawable.state.contentHashCode(),
             nativeAlpha = nativeAlpha, subscriptionId = subId
         )
-    }
-
-    private fun opticalBounds(image: ImageView, drawable: Drawable): RectF? {
-        val state = drawable.constantState ?: return null
-        val width = drawable.bounds.width()
-        val height = drawable.bounds.height()
-        if (width <= 0 || height <= 0 || width > 512 || height > 512) return null
-        val stateHash = drawable.state.contentHashCode()
-        val tintHash = image.imageTintList?.hashCode() ?: 0
-        opticalCache[drawable]?.let { sample ->
-            if (sample.width == width && sample.height == height && sample.level == drawable.level
-                && sample.stateHash == stateHash && sample.tintHash == tintHash
-                && sample.alpha == drawable.alpha
-            ) return RectF(sample.bounds)
-        }
-        val scale = min(4, max(1, 512 / max(width, height)))
-        val bitmap = try {
-            Bitmap.createBitmap(width * scale, height * scale, Bitmap.Config.ARGB_8888)
-        } catch (_: Throwable) { return null }
-        try {
-            val clone = state.newDrawable(image.resources).mutate()
-            clone.bounds = android.graphics.Rect(0, 0, bitmap.width, bitmap.height)
-            clone.state = drawable.state
-            clone.level = drawable.level
-            clone.alpha = drawable.alpha
-            clone.colorFilter = drawable.colorFilter
-            clone.setTintList(image.imageTintList)
-            val sampleCanvas = Canvas(bitmap)
-            clone.draw(sampleCanvas)
-            val pixel = IntArray(bitmap.width)
-            var left = bitmap.width
-            var top = bitmap.height
-            var right = -1
-            var bottom = -1
-            for (y in 0 until bitmap.height) {
-                bitmap.getPixels(pixel, 0, bitmap.width, 0, y, bitmap.width, 1)
-                for (x in pixel.indices) {
-                    if ((pixel[x] ushr 24) > 8) {
-                        left = min(left, x); top = min(top, y)
-                        right = max(right, x); bottom = max(bottom, y)
-                    }
-                }
-            }
-            if (right < left || bottom < top) return null
-            val bounds = RectF(
-                left / scale.toFloat(), top / scale.toFloat(),
-                (right + 1) / scale.toFloat(), (bottom + 1) / scale.toFloat()
-            )
-            if (opticalCache.size >= 16) opticalCache.clear()
-            opticalCache[drawable] = OpticalSample(
-                width, height, drawable.level, stateHash, tintHash, drawable.alpha, RectF(bounds)
-            )
-            return bounds
-        } catch (_: Throwable) {
-            return null
-        } finally { bitmap.recycle() }
     }
 
     /** Own the full FAKE native slots so OEM label and badge children are hidden together. */
@@ -1444,6 +1448,7 @@ class NativeControlCenterTransition {
         nativeVisibility.release()
         sourceViews.clear()
         nativeSlots.clear()
+        textTransition.release()
         owner = null
         finalSession = null
         sources.clear()
@@ -1459,5 +1464,6 @@ class NativeControlCenterTransition {
 
     companion object {
         private const val MOBILE_SIGNAL = "mobile_signal"
+        private const val MOBILE_TECHNOLOGY_DRAWABLE = "com.miui.systemui.statusbar.views.MobileTypeDrawable"
     }
 }

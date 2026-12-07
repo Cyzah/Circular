@@ -1,8 +1,13 @@
 package com.cyzah.circular.core.graphics;
 
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import com.cyzah.circular.core.graphics.geometry.RingGeometry;
 import com.cyzah.circular.core.network.IconState;
 import com.cyzah.circular.domain.settings.ContentOffsets;
+import com.cyzah.circular.domain.settings.DualStyle;
 import java.lang.reflect.Field;
 import sun.misc.Unsafe;
 
@@ -17,9 +22,10 @@ public final class IconPainterComponentBoundsTest {
         singleDuoCrossBoundsUseInterpolatedDotWeight();
         dualSubscriptionsReturnIndependentModuleCardBounds();
         wifiBoundsFollowTheConfiguredGlyphAndPainterAnchor();
+        technologyEndpointsMatchTheRealStaticRenderer();
         mapsIconBoundsIntoViewCoordinates();
         rejectsInvalidViewMappingInputs();
-        System.out.println("IconPainter component bounds checks passed (8)");
+        System.out.println("IconPainter component bounds checks passed (9)");
     }
 
     private static void singleSubscriptionUsesCircularFourDotInkBounds() throws Exception {
@@ -161,6 +167,119 @@ public final class IconPainterComponentBoundsTest {
                 "Wi-Fi bounds must retain drawable proportions at the configured anchor");
         state.wifiConnected = false;
         check(!painter.wifiBounds(state, bounds), "a disconnected glyph has no visible Wi-Fi bounds");
+    }
+
+    private static void technologyEndpointsMatchTheRealStaticRenderer() throws Exception {
+        for (DualStyle style : DualStyle.values()) {
+            for (boolean dual : new boolean[] {false, true}) {
+                for (boolean swapped : new boolean[] {false, true}) {
+                    for (float unit : new float[] {.5f, 1.25f}) {
+                        IconPainter painter = technologyPainter(style);
+                        painter.setSwapContents(swapped);
+                        painter.setContentOffsets(new ContentOffsets(9, -7, -5, 11, 13, -9));
+                        painter.setContentPixelUnit(unit);
+                        IconState state = new IconState();
+                        state.simPresent = state.mobileKnown = state.inService = state.wifiKnown = true;
+                        state.secondarySimPresent = state.secondaryKnown = state.secondaryInService = dual;
+                        state.mobileSlot = 0;
+                        state.secondarySlot = 1;
+                        state.mobileTechnology = "5GA";
+                        TechnologyEndpointGeometry endpoint = new TechnologyEndpointGeometry();
+                        String label = style + " dual=" + dual + " swapped=" + swapped + " unit=" + unit;
+                        check(TechnologyEndpointGeometryKt.technologyEndpoint(painter, state, "5GA", endpoint),
+                                label + " must expose a technology endpoint before the first draw");
+
+                        boolean capsule = style == DualStyle.CAPSULE;
+                        boolean duo = style == DualStyle.DUO;
+                        boolean compact = dual && !capsule;
+                        int halfX = duo ? 13 : !capsule && swapped ? 9 : -5;
+                        int halfY = duo ? -9 : !capsule && swapped ? -7 : 11;
+                        // These anchors use the fixture's ascent=-.8*size, descent=.2*size.
+                        // With no battery digits the capsule is 202.8 wide, at scale .5,
+                        // with origin (10.6, 34); its unscaled technology size is 41.6.
+                        float size = capsule ? 20.8f : duo ? 34f : swapped ? 23.4f : 36f;
+                        float baseline = capsule ? 66.24f : duo ? 112f : swapped ? 27.5f
+                                : (dual ? style == DualStyle.GROUPED ? 58f : 55f : 57f) + 10.8f;
+                        close((capsule ? 61.3f : 60f) + halfX * .5f / unit, endpoint.centreX,
+                                label + " X must apply its slot's half-physical-pixel offset once");
+                        close(baseline + halfY * .5f / unit, endpoint.baseline,
+                                label + " baseline must include the correct slot offset");
+                        close(size, endpoint.textSize, label + " must retain the static renderer's fitted size");
+                        check(endpoint.compact == compact, label + " must retain the static compact-5GA mode");
+
+                        // 5GA advances are .5+.4+.3 times size when compact, and 1+.375 otherwise.
+                        float width = size * (compact ? 1.2f : 1.375f);
+                        float left = endpoint.centreX - width / 2f;
+                        float rightInk = left + (compact ? .9f * size + (int) (.3f * size)
+                                : size + (int) (.375f * size));
+                        rect(endpoint.bounds, left - 1f, endpoint.baseline - (int) size - 1f,
+                                rightInk + 1f, endpoint.baseline + 1f,
+                                label + " must expose the submitted glyph ink including its one-unit pad");
+
+                        Canvas actual = new Canvas();
+                        int mask = (capsule || duo ? 1 : 2)
+                                | IconPainter.MASK_HIDE_BATTERY_RING | IconPainter.MASK_HIDE_BATTERY
+                                | IconPainter.MASK_HIDE_WIFI | IconPainter.MASK_HIDE_SIGNALS;
+                        painter.drawPartMasked(actual, 0, 0, 120 * unit, state, -1, false, mask, 1);
+                        Canvas projected = new Canvas();
+                        painter.drawTechnology(projected, "5GA", left, endpoint.baseline, endpoint.textSize,
+                                1, -1, endpoint.compact);
+                        int pieces = compact ? 3 : 2;
+                        check(actual.textPlacements.size() == pieces && projected.textPlacements.size() == pieces,
+                                label + " must submit the same base and suffix pieces");
+                        for (int piece = 0; piece < pieces; piece++) {
+                            float[] source = actual.textPlacements.get(piece);
+                            float[] target = projected.textPlacements.get(piece);
+                            // Canvas records local submissions; explicitly project the capsule frame.
+                            float sourceX = capsule ? 10.6f + (source[0] + actual.lastTranslateX) * .5f
+                                    : duo ? source[0] : source[0] + actual.lastTranslateX;
+                            float sourceY = capsule ? 34f + (source[1] + actual.lastTranslateY) * .5f
+                                    : duo ? source[1] : source[1] + actual.lastTranslateY;
+                            close(sourceX, target[0], label + " piece=" + piece + " static/projected X");
+                            close(sourceY, target[1], label + " piece=" + piece + " static/projected baseline");
+                            close(source[2] * (capsule ? .5f : 1f), target[2],
+                                    label + " piece=" + piece + " static/projected advance");
+                            close(source[3], target[3], label + " piece=" + piece + " text alignment");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static IconPainter technologyPainter(DualStyle style) throws Exception {
+        IconPainter painter = painter();
+        set(painter, "p", new Paint());
+        set(painter, "networkPaint", new Paint());
+        set(painter, "suffixPaint", new Paint());
+        set(painter, "textPaint", new StatusNumberPaint());
+        set(painter, "textMetrics", new Paint.FontMetrics());
+        set(painter, "networkTextBounds", new Rect());
+        set(painter, "numberBounds", new Rect());
+        set(painter, "batteryReadoutInk", new Rect());
+        set(painter, "technologyRenderer", new TechnologyRenderer());
+        set(painter, "capsuleRenderer", new CapsuleStyleRenderer());
+        set(painter, "duoRenderer", new DuoStyleRenderer(painter, new DuoSignalRenderer()));
+        set(painter, "ring", new RectF(10, 8, 110, 108));
+        set(painter, "contentOpeningReference", new RingGeometry());
+        set(painter, "batteryRingGeometry", new RingGeometry());
+        set(painter, "contentCutoutBounds", new float[16]);
+        set(painter, "originalContentBounds", new float[16]);
+        RingContentOutline topContent = allocate(RingContentOutline.class);
+        set(topContent, "parts", new java.util.ArrayList<>());
+        set(topContent, "cachedCount", -1);
+        set(painter, "topContent", topContent);
+        for (String name : new String[] {"openingContentBounds", "topOpeningBounds",
+                "bottomOpeningBounds", "centerOpeningBounds"}) {
+            set(painter, name, new RectF());
+        }
+        painter.technologyPercent = painter.technologyWeightPercent = painter.percentScale = 100;
+        painter.capsuleAspect = .845f;
+        painter.setShowPercent(false);
+        painter.setGroupedDots(style == DualStyle.GROUPED);
+        painter.setCapsuleDual(style == DualStyle.CAPSULE);
+        painter.setDuoDual(style == DualStyle.DUO);
+        return painter;
     }
 
     private static void mapsIconBoundsIntoViewCoordinates() {
