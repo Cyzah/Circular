@@ -1,6 +1,7 @@
 package com.cyzah.circular.core.graphics
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.BatteryReadoutHandoff
 import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
@@ -28,6 +29,7 @@ class ClosingBatteryReadout {
     private var endpoint: IconPainter? = null
     private var host: IconPainter? = null
     private var renderer: BatteryShapeRenderer? = null
+    private var targetTransform: Matrix? = null
     private var valid = false
 
     fun prepare(
@@ -35,6 +37,26 @@ class ClosingBatteryReadout {
         state: IconState?, contentBattery: Int, placement: BatteryNumberPlacement?,
         ringX: Float, ringY: Float, ringUnit: Float,
         fullBattery: RectF?, expansion: Float
+    ): Boolean = prepareInternal(
+        endpoint, host, renderer, state, contentBattery, placement,
+        ringX, ringY, ringUnit, fullBattery, expansion, null
+    )
+
+    /** Measure the painted CC number even when the OEM TextView has no visible ink. */
+    fun prepareProjected(
+        endpoint: IconPainter, host: IconPainter, renderer: BatteryShapeRenderer,
+        state: IconState, contentBattery: Int, placement: BatteryNumberPlacement,
+        fullBattery: RectF, expansion: Float, endpointToHost: Matrix
+    ): Boolean = prepareInternal(
+        endpoint, host, renderer, state, contentBattery, placement,
+        0f, 0f, 1f, fullBattery, expansion, endpointToHost
+    )
+
+    private fun prepareInternal(
+        endpoint: IconPainter?, host: IconPainter?, renderer: BatteryShapeRenderer?,
+        state: IconState?, contentBattery: Int, placement: BatteryNumberPlacement?,
+        ringX: Float, ringY: Float, ringUnit: Float,
+        fullBattery: RectF?, expansion: Float, targetTransform: Matrix?
     ): Boolean {
         reset()
         if (endpoint == null || host == null || renderer == null || state == null || placement == null || fullBattery == null || fullBattery.isEmpty()
@@ -45,6 +67,7 @@ class ClosingBatteryReadout {
         this.endpoint = endpoint
         this.host = host
         this.renderer = renderer
+        this.targetTransform = targetTransform
         this.placement = placement
         this.contentBattery = contentBattery
         this.ringX = ringX
@@ -65,6 +88,9 @@ class ClosingBatteryReadout {
         endpoint.batteryReadoutBounds(state, targetReadout)
         if (targetDigits.isEmpty()) targetDigits.set(targetReadout)
         project(targetDigits, ringX, ringY, ringUnit)
+        project(targetReadout, ringX, ringY, ringUnit)
+        if (!targetDigits.isEmpty()) targetTransform?.mapRect(targetDigits)
+        if (!targetReadout.isEmpty()) targetTransform?.mapRect(targetReadout)
         val source = !sourceDigits.isEmpty()
         val target = !targetDigits.isEmpty()
         handoff.update(expansion, source, target)
@@ -89,6 +115,7 @@ class ClosingBatteryReadout {
 
     fun reset() {
         valid = false
+        targetTransform = null
     }
 
     fun valid(): Boolean {
@@ -99,8 +126,25 @@ class ClosingBatteryReadout {
         return valid && placement == BatteryNumberPlacement.INSIDE
     }
 
-    fun drawSource(canvas: Canvas, tint: Int) {
-        if (!valid || handoff.sourceAlpha <= 0) return
+    /** Include the full moving readout, particularly the charging glyph beside its digits. */
+    fun bounds(out: RectF) {
+        out.setEmpty()
+        if (!valid) return
+        out.set(sourceDigits)
+        out.union(targetDigits)
+        if (!targetReadout.isEmpty()) {
+            out.union(targetReadout)
+            out.union(
+                targetMotion.mapX(targetReadout.left), targetMotion.mapY(targetReadout.top),
+                targetMotion.mapX(targetReadout.right), targetMotion.mapY(targetReadout.bottom)
+            )
+        }
+    }
+
+    fun drawSource(canvas: Canvas, tint: Int) = drawSource(canvas, tint, 1f, cutout())
+
+    fun drawSource(canvas: Canvas, tint: Int, opacity: Float, erase: Boolean) {
+        if (!valid || handoff.sourceAlpha <= 0 || opacity <= 0f) return
         val save = canvas.save()
         try {
             transform(canvas, sourceMotion)
@@ -108,23 +152,27 @@ class ClosingBatteryReadout {
             canvas.scale(batteryScale, batteryScale)
             renderer!!.drawReadoutGlyph(
                 canvas, host!!, contentBattery, placement,
-                tint, handoff.sourceAlpha, cutout()
+                tint, handoff.sourceAlpha * opacity, erase
             )
         } finally {
             canvas.restoreToCount(save)
         }
     }
 
-    fun drawTarget(canvas: Canvas, state: IconState?, tint: Int, coloured: Boolean) {
-        if (!valid || handoff.targetAlpha <= 0) return
+    fun drawTarget(canvas: Canvas, state: IconState?, tint: Int, coloured: Boolean) =
+        drawTarget(canvas, state, tint, coloured, 1f)
+
+    fun drawTarget(canvas: Canvas, state: IconState?, tint: Int, coloured: Boolean, opacity: Float) {
+        if (!valid || handoff.targetAlpha <= 0 || opacity <= 0f) return
         val save = canvas.save()
         try {
             transform(canvas, targetMotion)
+            targetTransform?.let(canvas::concat)
             endpoint!!.drawPartMaskedAtReferenceUnit(
                 canvas, ringX, ringY, ringUnit * 120.0f, state!!, tint, coloured,
                 (1 or IconPainter.Companion.MASK_HIDE_CENTRE or IconPainter.Companion.MASK_HIDE_SIGNALS
                         or IconPainter.Companion.MASK_HIDE_WIFI or IconPainter.Companion.MASK_HIDE_TECHNOLOGY
-                        or IconPainter.Companion.MASK_HIDE_BATTERY_RING), handoff.targetAlpha, targetContentUnit
+                        or IconPainter.Companion.MASK_HIDE_BATTERY_RING), handoff.targetAlpha * opacity, targetContentUnit
             )
         } finally {
             canvas.restoreToCount(save)

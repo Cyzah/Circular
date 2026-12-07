@@ -1,13 +1,17 @@
 package com.cyzah.circular.hook.runtime;
 
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.view.View;
 import com.cyzah.circular.core.graphics.IconPainter;
+import com.cyzah.circular.core.graphics.BatteryShapeRenderer;
 import com.cyzah.circular.core.graphics.BatteryTransferRingRenderer;
 import com.cyzah.circular.core.graphics.WifiGlyphRenderer;
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState;
 import com.cyzah.circular.core.graphics.animation.BatteryTransferTimeline;
+import com.cyzah.circular.core.graphics.animation.NativeClosingMotion;
+import com.cyzah.circular.domain.settings.BatteryNumberPlacement;
 import com.cyzah.circular.domain.settings.ContentOffsets;
 import com.cyzah.circular.domain.settings.DualStyle;
 import com.cyzah.circular.domain.settings.SettingsSchema;
@@ -49,8 +53,83 @@ public final class ClosedEndpointDrawTest {
             fallbackTechnologyRequiresDrawableText(style);
         }
         nativeSingleDuoWifiUsesTheLiveEndpointOpacity();
+        hiddenNativeBatteryNumberStillAnimatesWithoutATextView();
         System.out.println("PASS " + checks + " actual closed-endpoint/native-transition checks: four styles, both hosts, "
-                + "normal/waiting/transfer masks, visible content handoff, partial content ownership, user offsets, projected/local pixels, live native tint, opening ring exit and Canvas cleanup");
+                + "normal/waiting/transfer masks, visible content handoff, partial content ownership, user offsets, projected/local pixels, live native tint, opening ring exit, percentage without native text and Canvas cleanup");
+    }
+
+    private static void hiddenNativeBatteryNumberStillAnimatesWithoutATextView() throws Throwable {
+        NativeControlCenterTextTransition text = new NativeControlCenterTextTransition();
+        IconPainter painter = new IconPainter();
+        painter.setShowPercent(true);
+        painter.setMotion(0);
+        com.cyzah.circular.core.network.IconState state = new com.cyzah.circular.core.network.IconState();
+        state.battery = 88;
+        Matrix endpointToHost = new Matrix();
+        endpointToHost.preTranslate(260, 30);
+        endpointToHost.preScale(.5f, .75f);
+        BatteryShapeRenderer renderer = allocate(BatteryShapeRenderer.class);
+        NativeClosingMotion.Bounds battery = new NativeClosingMotion.Bounds(20, 20, 218.44f, 114.2f);
+        float middleAlpha = -1;
+        try {
+            // No capture call and no Android TextView: HIDDEN has no native glyph to capture.
+            for (float progress : new float[] {0, .5f, 1, .5f, 0}) {
+                updateNativeTextTargets(text, state, painter, endpointToHost, renderer, battery,
+                        1f - progress, .4f);
+                require(text.hasBatteryNumberTarget(),
+                        "Merged battery percentage must remain an animation target without a native TextView");
+                NativeClosingMotion.Bounds viewport = text.drawingViewport(100, 20, null);
+                require(viewport.getRight() >= 296 && viewport.getBottom() >= 57,
+                        "Native text viewport must contain the translated, nonuniformly scaled number endpoint");
+                int before = painter.calls;
+                Canvas canvas = new Canvas();
+                text.draw(canvas, progress, endpointToHost, painter, state, TINT, false,
+                        .4f, 1f - progress);
+                require(canvas.getSaveCount() == 1, "Battery number handoff must restore the Canvas");
+                if (progress == 0) {
+                    require(painter.calls == before, "Hidden expanded battery must have no invented native number");
+                    continue;
+                }
+                require(painter.calls == before + 1, "Merged number must draw once during the native handoff");
+                require(painter.mask == (1 | IconPainter.MASK_HIDE_BATTERY_RING | IconPainter.MASK_HIDE_CENTRE
+                        | IconPainter.MASK_HIDE_SIGNALS | IconPainter.MASK_HIDE_WIFI | IconPainter.MASK_HIDE_TECHNOLOGY),
+                        "Number handoff must draw only battery content");
+                close(.375f, painter.reference, "Number handoff must preserve the host pixel reference");
+                if (progress == 1) close(.4f, painter.alpha, "Closed number must preserve host opacity");
+                else {
+                    require(painter.alpha > 0 && painter.alpha < .4f, "Hidden number must fade continuously");
+                    if (middleAlpha < 0) middleAlpha = painter.alpha;
+                    else close(middleAlpha, painter.alpha, "Reversed gesture must retrace the number opacity");
+                }
+                checks++;
+            }
+            for (float control : new float[] {0, .125f, .25f}) {
+                updateNativeTextTargets(text, state, painter, endpointToHost, renderer, battery, 0, .4f);
+                int before = painter.calls;
+                text.draw(new Canvas(), 1f - control, endpointToHost, painter, state, TINT, false,
+                        .4f, control);
+                require(painter.calls == before + 1,
+                        "The first opening quarter must retain the complete merged percentage");
+                close(.4f, painter.alpha, "Opening plateau must preserve the complete number and host opacity");
+                checks++;
+            }
+            painter.setShowPercent(false);
+            updateNativeTextTargets(text, state, painter, endpointToHost, renderer, battery, 0, .4f);
+            require(!text.hasBatteryNumberTarget(), "Disabling percentage must release the number target");
+            int before = painter.calls;
+            text.draw(new Canvas(), 1, endpointToHost, painter, state, TINT, false,
+                    .4f, 0);
+            require(painter.calls == before, "Disabled percentage must not retain the previous moving number");
+        } finally { text.release(); }
+    }
+
+    private static void updateNativeTextTargets(NativeControlCenterTextTransition text,
+            com.cyzah.circular.core.network.IconState state, IconPainter painter, Matrix endpointToHost,
+            BatteryShapeRenderer renderer, NativeClosingMotion.Bounds battery, float expansion, float opacity)
+            throws Throwable {
+        require(text.updateTargets(state, painter, endpointToHost, java.util.Collections.emptyList(),
+                renderer, battery, BatteryNumberPlacement.HIDDEN, expansion, opacity),
+                "Native battery number target preparation failed");
     }
 
     private static void transferContentRemainsVisibleWithoutAnotherOwner(DualStyle style) throws Throwable {

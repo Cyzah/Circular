@@ -20,6 +20,11 @@ object NativeBatteryShapeMotion {
     @JvmStatic
     fun openingRingProgress(expansion: Float): Float = Motion.clamp(expansion / OPENING_RING_END)
 
+    /** Keep the readout at its merged endpoint until the shell starts expanding. */
+    @JvmStatic
+    fun openingBatteryProgress(expansion: Float): Float =
+        Motion.clamp((expansion - OPENING_RING_END) / (1f - OPENING_RING_END))
+
     /** Erase the visible contour CCW, then carry its last cap around the lower gap. */
     @JvmStatic
     fun updateOpeningRing(ring: RingGeometry, progress: Float, frame: OpeningRingFrame): Boolean {
@@ -76,7 +81,7 @@ object NativeBatteryShapeMotion {
         target: NativeClosingMotion.Bounds, expansion: Float, lineWidth: Float, pointDiameter: Float
     ): Boolean {
         if (!expansion.isFinite()) return false
-        val batteryProgress = Motion.clamp((expansion - OPENING_RING_END) / (1f - OPENING_RING_END))
+        val batteryProgress = openingBatteryProgress(expansion)
         return update(geometry, source, target, 1f - batteryProgress, lineWidth, pointDiameter)
     }
 

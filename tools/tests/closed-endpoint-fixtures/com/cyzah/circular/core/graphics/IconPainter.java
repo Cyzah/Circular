@@ -18,6 +18,7 @@ public final class IconPainter {
     public int calls, mask, tint, motionCalls;
     public float x, y, size, alpha, reference;
     public boolean coloured;
+    public boolean showPercent;
     public IconState state;
     public RuntimeException drawFailure;
     public WifiGlyphRenderer wifiGlyphs;
@@ -38,7 +39,12 @@ public final class IconPainter {
     public void setFixedBottomOpening(boolean enabled, int angle) { }
     public void setNetworkWeights(int wifi, int technology) { }
     public void setLowBatteryThreshold(int value) { }
-    public void setShowPercent(boolean value) { }
+    public void setShowPercent(boolean value) { showPercent = value; }
+    public void batteryDigitsBounds(IconState state, RectF out) {
+        out.setEmpty();
+        if (showPercent && state != null && state.battery >= 0) out.set(48, 12, 72, 36);
+    }
+    public void batteryReadoutBounds(IconState state, RectF out) { batteryDigitsBounds(state, out); }
     public void setShowChargeGlyph(boolean value) { }
     public void setBatteryText(int value) { }
     public void setBatteryWeightPercent(int value) { }

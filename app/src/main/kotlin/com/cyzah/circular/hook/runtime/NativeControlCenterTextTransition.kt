@@ -12,15 +12,19 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.cyzah.circular.core.graphics.IconPainter
+import com.cyzah.circular.core.graphics.BatteryShapeRenderer
+import com.cyzah.circular.core.graphics.ClosingBatteryReadout
 import com.cyzah.circular.core.graphics.TechnologyEndpointGeometry
 import com.cyzah.circular.core.graphics.technologyEndpoint
 import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
 import com.cyzah.circular.core.graphics.animation.NativeTextTransition
 import com.cyzah.circular.core.graphics.geometry.NativeIconPixelBounds
+import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
 import com.cyzah.circular.core.network.IconState
+import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import kotlin.math.roundToInt
 
-internal enum class NativeTransitionTextKind { BATTERY_NUMBER, TECHNOLOGY }
+internal enum class NativeTransitionTextKind { TECHNOLOGY }
 
 internal data class NativeSignalTextTarget(
     val subscriptionId: Int,
@@ -54,7 +58,9 @@ internal class NativeControlCenterTextTransition {
     private val targetTransform = Matrix()
     private val targetRect = RectF()
     private val frameRect = RectF()
-    private val endpointLocalBounds = RectF()
+    private val batteryReadout = ClosingBatteryReadout()
+    private val batteryBounds = RectF()
+    private var batteryOpacity = 0f
 
     fun capture(
         view: View,
@@ -150,26 +156,27 @@ internal class NativeControlCenterTextTransition {
         state: IconState,
         painter: IconPainter,
         endpointToHost: Matrix,
-        signalTargets: List<NativeSignalTextTarget>
+        signalTargets: List<NativeSignalTextTarget>,
+        batteryRenderer: BatteryShapeRenderer,
+        batterySource: NativeClosingMotion.Bounds,
+        placement: BatteryNumberPlacement,
+        expansion: Float,
+        batteryOpacity: Float
     ): Boolean {
+        batteryReadout.reset()
+        this.batteryOpacity = batteryOpacity
+        if (painter.showPercent && state.battery >= 0) {
+            batteryBounds.set(batterySource.left, batterySource.top, batterySource.right, batterySource.bottom)
+            if (!batteryReadout.prepareProjected(
+                    painter, painter, batteryRenderer, state, state.battery, placement,
+                    batteryBounds, expansion, endpointToHost
+                )
+            ) return false
+        }
         for (source in sources) {
             source.endpointVisible = false
             source.endpointText = null
             when (source.kind) {
-                NativeTransitionTextKind.BATTERY_NUMBER -> {
-                    if (!painter.showPercent || state.battery < 0) {
-                        source.target = source.bounds
-                        continue
-                    }
-                    painter.batteryDigitsBounds(state, endpointLocalBounds)
-                    if (endpointLocalBounds.isEmpty) {
-                        source.target = source.bounds
-                        continue
-                    }
-                    endpointToHost.mapRect(targetRect, endpointLocalBounds)
-                    source.target = finiteBounds(targetRect) ?: return false
-                    source.endpointVisible = true
-                }
                 NativeTransitionTextKind.TECHNOLOGY -> {
                     val label = if (source.subscriptionId == state.subId) state.centreTechnology() else ""
                     if (label.isNotEmpty() && painter.technologyEndpoint(state, label, source.endpoint)) {
@@ -187,8 +194,37 @@ internal class NativeControlCenterTextTransition {
         return true
     }
 
-    fun hasBatteryNumberTarget(): Boolean = sources.any {
-        it.kind == NativeTransitionTextKind.BATTERY_NUMBER && it.endpointVisible
+    fun hasBatteryNumberTarget(): Boolean = batteryReadout.valid()
+
+    fun batteryDrawingViewport(viewport: NativeClosingMotion.Bounds): NativeClosingMotion.Bounds {
+        batteryReadout.bounds(batteryBounds)
+        if (batteryBounds.isEmpty) return viewport
+        val readout = finiteBounds(batteryBounds) ?: return viewport
+        return NativeTextTransition.drawingViewport(viewport, readout, readout)
+    }
+
+    /** Isolate inside cutouts from neighbouring icons and retain painted ink while opening. */
+    fun drawBattery(
+        canvas: Canvas, painter: IconPainter, renderer: BatteryShapeRenderer, state: IconState,
+        geometry: BatteryShapeGeometry, placement: BatteryNumberPlacement,
+        batteryTint: Int, tint: Int, alpha: Float, opening: Boolean
+    ) {
+        val cutout = batteryReadout.cutout()
+        val cutoutShare = if (opening) geometry.batteryContentAlpha else 1f
+        val layer = if (cutout) canvas.saveLayer(null, null) else -1
+        try {
+            renderer.draw(
+                canvas, painter, state, geometry,
+                if (batteryReadout.valid()) BatteryNumberPlacement.HIDDEN else placement,
+                state.battery, batteryTint, tint, alpha
+            )
+            // Erase the battery layer independently of its native host opacity.
+            batteryReadout.drawSource(canvas, tint, if (cutout) cutoutShare else batteryOpacity, cutout)
+        } finally {
+            if (layer >= 0) canvas.restoreToCount(layer)
+        }
+        if (cutout && opening) batteryReadout.drawSource(canvas, tint,
+            batteryOpacity * (1f - cutoutShare), false)
     }
 
     fun drawingViewport(
@@ -199,7 +235,7 @@ internal class NativeControlCenterTextTransition {
         for (source in sources) {
             viewport = NativeTextTransition.drawingViewport(viewport, source.bounds, source.target)
         }
-        return viewport
+        return batteryDrawingViewport(viewport)
     }
 
     fun draw(
@@ -210,7 +246,6 @@ internal class NativeControlCenterTextTransition {
         state: IconState,
         tint: Int,
         coloured: Boolean,
-        referenceUnit: Float,
         endpointOpacity: Float,
         controlExpansion: Float
     ) {
@@ -218,8 +253,7 @@ internal class NativeControlCenterTextTransition {
             val frame = NativeTextTransition.frame(
                 source.bounds, source.target, progress, source.endpointVisible,
                 source.nativeAlpha, endpointOpacity,
-                retainWithoutEndpoint = source.kind != NativeTransitionTextKind.TECHNOLOGY
-                        || (source.subscriptionId >= 0 && source.subscriptionId == state.subId),
+                retainWithoutEndpoint = source.subscriptionId >= 0 && source.subscriptionId == state.subId,
                 controlExpansion = controlExpansion
             )
             frameRect.set(frame.bounds.left, frame.bounds.top, frame.bounds.right, frame.bounds.bottom)
@@ -237,15 +271,6 @@ internal class NativeControlCenterTextTransition {
                 canvas.concat(targetTransform)
                 canvas.concat(endpointToHost)
                 when (source.kind) {
-                    NativeTransitionTextKind.BATTERY_NUMBER -> {
-                        val mask = (1 or IconPainter.MASK_HIDE_BATTERY_RING
-                                or IconPainter.MASK_HIDE_CENTRE or IconPainter.MASK_HIDE_SIGNALS
-                                or IconPainter.MASK_HIDE_WIFI or IconPainter.MASK_HIDE_TECHNOLOGY)
-                        painter.drawPartMaskedAtReferenceUnit(
-                            canvas, 0f, 0f, 120f, state, tint, coloured, mask,
-                            frame.endpointAlpha, referenceUnit
-                        )
-                    }
                     NativeTransitionTextKind.TECHNOLOGY -> {
                         val label = source.endpointText ?: continue
                         val endpoint = source.endpoint
@@ -258,11 +283,13 @@ internal class NativeControlCenterTextTransition {
                 }
             } finally { canvas.restoreToCount(save) }
         }
+        batteryReadout.drawTarget(canvas, state, tint, coloured, batteryOpacity)
     }
 
     fun release() {
         for (source in sources) if (!source.bitmap.isRecycled) source.bitmap.recycle()
         sources.clear()
+        batteryReadout.reset()
     }
 
     private fun signalRelativeTarget(

@@ -372,13 +372,6 @@ class NativeControlCenterTransition {
             )
         )
         sourceViews.add(session.battery)
-        if (session.module.sessionSettings().showPercent() && session.module.state.battery >= 0) {
-            val nativeReadout = session.module.batteryText?.get(session.battery) as? TextView
-            nativeReadout?.let {
-                // The battery parent already hides this child; keep OEM text visibility untouched.
-                captureTextSource(it, NativeTransitionTextKind.BATTERY_NUMBER, -1, session)
-            }
-        }
         val capturedSlots = captureNativeSlots(session) ?: return unavailable("native-slot-snapshot")
         nativeSlots.addAll(capturedSlots)
         sourceViews.addAll(nativeSlots)
@@ -777,8 +770,12 @@ class NativeControlCenterTransition {
         val savedReferenceUnit = componentPainter.contentPixelUnit()
         return try {
             componentPainter.setContentPixelUnit(textReferenceUnit)
+            val battery = sources.first { it.kind == Kind.BATTERY }
+            val expansion = if (openingTransition)
+                NativeBatteryShapeMotion.openingBatteryProgress(1f - progress) else 1f - progress
             textTransition.updateTargets(
-                session.module.state, componentPainter, endpointToHost, textSignalTargets
+                session.module.state, componentPainter, endpointToHost, textSignalTargets,
+                batteryShapeRenderer, battery.bounds, settings.batteryNumberPlacement(), expansion, battery.nativeAlpha
             )
         } finally { componentPainter.setContentPixelUnit(savedReferenceUnit) }
     }
@@ -937,7 +934,8 @@ class NativeControlCenterTransition {
                 NativeClosingMotion.signalComponentViewport(source.bounds, viewportTarget)
             else
                 NativeClosingMotion.componentViewport(source.bounds, viewportTarget, p)
-            val clip = rect(clipBounds)
+            val clip = rect(if (source.kind == Kind.BATTERY)
+                textTransition.batteryDrawingViewport(clipBounds) else clipBounds)
             val save = canvas.save()
             try {
                 canvas.clipRect(clip)
@@ -973,7 +971,7 @@ class NativeControlCenterTransition {
         }
         textTransition.draw(
             canvas, progress, endpointToHost, componentPainter, session.module.state,
-            tint, coloured, textReferenceUnit, batterySource?.nativeAlpha ?: 0f,
+            tint, coloured, batterySource?.nativeAlpha ?: 0f,
             controlExpansion = lastFrameControl
         )
     }
@@ -1048,18 +1046,9 @@ class NativeControlCenterTransition {
             settings.saverColor(),
             settings.performanceColor()
         )
-        batteryShapeRenderer.draw(
-            canvas,
-            componentPainter,
-            state,
-            batteryShapeGeometry,
-            if (textTransition.hasBatteryNumberTarget())
-                com.cyzah.circular.domain.settings.BatteryNumberPlacement.HIDDEN
-            else settings.batteryNumberPlacement(),
-            state.battery,
-            batteryTint,
-            tint,
-            alpha
+        textTransition.drawBattery(
+            canvas, componentPainter, batteryShapeRenderer, state, batteryShapeGeometry,
+            settings.batteryNumberPlacement(), batteryTint, tint, alpha, openingTransition
         )
         return true
     }

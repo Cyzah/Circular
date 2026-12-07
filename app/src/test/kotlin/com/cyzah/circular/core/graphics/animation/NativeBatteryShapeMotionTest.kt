@@ -13,6 +13,7 @@ class NativeBatteryShapeMotionTest {
         val target = NativeClosingMotion.Bounds(99.55127f, 81.25f, 107.05127f, 88.75f)
         val shape = BatteryShapeGeometry()
         for (expansion in listOf(0f, .1f, .24999f, .25f)) {
+            Assert.assertEquals(0f, NativeBatteryShapeMotion.openingBatteryProgress(expansion), EPSILON)
             Assert.assertTrue(NativeBatteryShapeMotion.updateOpening(
                 shape, source, target, expansion, 7.5f, 7.5f))
             Assert.assertEquals(BatteryShapeGeometry.Stage.POINT, shape.stage)
@@ -23,11 +24,13 @@ class NativeBatteryShapeMotionTest {
         }
         Assert.assertTrue(NativeBatteryShapeMotion.updateOpening(
             shape, source, target, .625f, 7.5f, 7.5f))
+        Assert.assertEquals(.5f, NativeBatteryShapeMotion.openingBatteryProgress(.625f), EPSILON)
         val middleWidth = shape.width
         Assert.assertTrue(middleWidth > 7.5f && middleWidth < 28f)
         Assert.assertTrue(NativeBatteryShapeMotion.updateOpening(
             shape, source, target, 1f, 7.5f, 7.5f))
         Assert.assertEquals(BatteryShapeGeometry.Stage.COMPLETE, shape.stage)
+        Assert.assertEquals(1f, NativeBatteryShapeMotion.openingBatteryProgress(1f), EPSILON)
         Assert.assertEquals(28f, shape.width, EPSILON)
         Assert.assertEquals(16f, shape.height, EPSILON)
         Assert.assertTrue(NativeBatteryShapeMotion.updateOpening(

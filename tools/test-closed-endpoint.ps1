@@ -33,6 +33,8 @@ try {
         Select-Object -ExpandProperty FullName)
     $tests += Join-Path $PSScriptRoot 'tests/com/cyzah/circular/hook/runtime/ClosedEndpointDrawTest.java'
     $tests += Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/RectF.java'
+    $tests += Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Paint.java'
+    $tests += Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Rect.java'
     $ErrorActionPreference = 'Continue'
     & javac --release 17 -encoding UTF-8 -cp "$classpath" -d $fixtures @tests
     $code = $LASTEXITCODE

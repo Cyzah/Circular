@@ -93,7 +93,7 @@ private fun FixedBottomOpeningControls(state: SettingsState) {
                         singleLine = true,
                         trailingIcon = {
                             Text(
-                                "默认 ${formatAngleTenths(defaultAngle)}°",
+                                "推荐60°  ",
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
                                 maxLines = 1,
