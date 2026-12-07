@@ -191,6 +191,17 @@ internal class NativeControlCenterTextTransition {
         it.kind == NativeTransitionTextKind.BATTERY_NUMBER && it.endpointVisible
     }
 
+    fun drawingViewport(
+        width: Int, height: Int, retained: NativeClosingMotion.Bounds?
+    ): NativeClosingMotion.Bounds {
+        var viewport = NativeClosingMotion.Bounds(0f, 0f, width.toFloat(), height.toFloat())
+        if (retained != null) viewport = NativeClosingMotion.signalComponentViewport(viewport, retained)
+        for (source in sources) {
+            viewport = NativeTextTransition.drawingViewport(viewport, source.bounds, source.target)
+        }
+        return viewport
+    }
+
     fun draw(
         canvas: Canvas,
         progress: Float,
@@ -200,12 +211,16 @@ internal class NativeControlCenterTextTransition {
         tint: Int,
         coloured: Boolean,
         referenceUnit: Float,
-        endpointOpacity: Float
+        endpointOpacity: Float,
+        controlExpansion: Float
     ) {
         for (source in sources) {
             val frame = NativeTextTransition.frame(
                 source.bounds, source.target, progress, source.endpointVisible,
-                source.nativeAlpha, endpointOpacity
+                source.nativeAlpha, endpointOpacity,
+                retainWithoutEndpoint = source.kind != NativeTransitionTextKind.TECHNOLOGY
+                        || (source.subscriptionId >= 0 && source.subscriptionId == state.subId),
+                controlExpansion = controlExpansion
             )
             frameRect.set(frame.bounds.left, frame.bounds.top, frame.bounds.right, frame.bounds.bottom)
             bitmapPaint.alpha = (255f * frame.nativeAlpha).roundToInt().coerceIn(0, 255)

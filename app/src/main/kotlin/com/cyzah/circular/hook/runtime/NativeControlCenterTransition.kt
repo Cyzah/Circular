@@ -22,6 +22,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
 import com.cyzah.circular.core.graphics.animation.BatteryTransferProjection
 import com.cyzah.circular.core.graphics.animation.NativeClosingMotion
+import com.cyzah.circular.core.graphics.animation.NativeTextTransition
 import com.cyzah.circular.core.graphics.animation.NativeBatteryShapeMotion
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.NativeRowMotionPolicy
@@ -92,6 +93,7 @@ class NativeControlCenterTransition {
     private val capsuleViewport = FloatArray(4)
     private var frameBitmap: Bitmap? = null
     private var frameCanvas: Canvas? = null
+    private var frameViewport: NativeClosingMotion.Bounds? = null
     private var owner: IconSession? = null
     private var finalSession: IconSession? = null
     private var unit = 0f
@@ -415,13 +417,15 @@ class NativeControlCenterTransition {
     }
 
     fun acquireNativeSources(): Boolean {
-        if (!ready || owner?.from != 5 || sources.isEmpty()) return false
+        val session = owner ?: return false
+        if (!ready || session.from != 5 || sources.isEmpty()) return false
         if (!nativeVisibility.acquire(sourceViews.toList())) return unavailable("native-visibility-rejected")
         try {
             if (!alignNeighbours()) return unavailable("native-neighbour-geometry")
         } catch (_: RuntimeException) {
             return unavailable("native-neighbour-detached")
         }
+        session.module.drawingClips.update(session)
         return true
     }
 
@@ -562,8 +566,9 @@ class NativeControlCenterTransition {
         lastDrawResult = false
         if (!ready) return false
         val bitmap = frameBitmap ?: return false
+        val viewport = frameViewport ?: return false
         val drawn = try {
-            canvas.drawBitmap(bitmap, 0f, 0f, null)
+            canvas.drawBitmap(bitmap, viewport.left, viewport.top, null)
             true
         } catch (_: Throwable) {
             false
@@ -886,15 +891,21 @@ class NativeControlCenterTransition {
         val height = session.host.height
         if (width <= 0 || height <= 0) return unavailable()
         return try {
-            if (frameBitmap?.width != width || frameBitmap?.height != height) {
+            val viewport = componentDrawingViewport(textTransition.drawingViewport(width, height, frameViewport),
+                sources.flatMap { listOfNotNull(it.bounds, it.target, it.viewportTarget) })
+            val bitmapWidth = (viewport.right - viewport.left).toInt()
+            val bitmapHeight = (viewport.bottom - viewport.top).toInt()
+            if (frameBitmap?.width != bitmapWidth || frameBitmap?.height != bitmapHeight) {
                 frameBitmap?.recycle()
-                frameBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                frameBitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
                 frameCanvas = Canvas(checkNotNull(frameBitmap))
             }
+            frameViewport = viewport
             val offscreen = checkNotNull(frameCanvas)
             val save = offscreen.save()
             try {
                 offscreen.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                offscreen.translate(-viewport.left, -viewport.top)
                 renderFrame(offscreen)
             } finally {
                 offscreen.restoreToCount(save)
@@ -962,7 +973,8 @@ class NativeControlCenterTransition {
         }
         textTransition.draw(
             canvas, progress, endpointToHost, componentPainter, session.module.state,
-            tint, coloured, textReferenceUnit, batterySource?.nativeAlpha ?: 0f
+            tint, coloured, textReferenceUnit, batterySource?.nativeAlpha ?: 0f,
+            controlExpansion = lastFrameControl
         )
     }
 
@@ -1445,6 +1457,7 @@ class NativeControlCenterTransition {
         }
         neighbourTranslations.clear()
         neighbourViews.clear()
+        owner?.let { it.module.drawingClips.release(it) }
         nativeVisibility.release()
         sourceViews.clear()
         nativeSlots.clear()
@@ -1452,6 +1465,7 @@ class NativeControlCenterTransition {
         owner = null
         finalSession = null
         sources.clear()
+        frameViewport = null
         ready = false
         capturePending = false
         openingTransition = false
@@ -1463,6 +1477,12 @@ class NativeControlCenterTransition {
     }
 
     companion object {
+        @JvmStatic internal fun componentDrawingViewport(
+            viewport: NativeClosingMotion.Bounds, componentBounds: List<NativeClosingMotion.Bounds>
+        ): NativeClosingMotion.Bounds = componentBounds.fold(viewport) { area, ink ->
+            NativeTextTransition.drawingViewport(area, ink, ink)
+        }
+
         private const val MOBILE_SIGNAL = "mobile_signal"
         private const val MOBILE_TECHNOLOGY_DRAWABLE = "com.miui.systemui.statusbar.views.MobileTypeDrawable"
     }

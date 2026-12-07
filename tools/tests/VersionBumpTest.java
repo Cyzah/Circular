@@ -27,6 +27,11 @@ public final class VersionBumpTest {
             assertEquals(5, Integer.parseInt(next.getProperty("patch")), "patch advances");
             assertEquals(69, Integer.parseInt(next.getProperty("versionCode")), "code advances from 68");
             if (next.containsKey("build")) throw new AssertionError("display build was added");
+            VersionBump.main(new String[] {fixture.toString()});
+            Properties following = read(fixture);
+            assertEquals(6, Integer.parseInt(following.getProperty("patch")), "next patch advances");
+            assertEquals(70, Integer.parseInt(following.getProperty("versionCode")), "next code advances from 69");
+            if (following.containsKey("build")) throw new AssertionError("display build was added on next bump");
         } finally {
             Files.deleteIfExists(fixture);
         }

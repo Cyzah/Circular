@@ -30,10 +30,11 @@ class SessionDrawingClips {
         val expansion = owner.module.control
         val moving = expansion > BatteryTransferConfig.HANDOFF_MAX
                 && expansion < 0.999f
-        if (owner.closed || !owner.draw || !owner.merge || owner.ambient
+        val nativeTransition = owner.from == 5 && owner.nativeClosingOverlay.active()
+        if (owner.closed || !allowsDrawing(owner.draw, owner.merge, nativeTransition) || owner.ambient
             || (owner.from != 0 && owner.from != 5 && owner.from != 6)
-            || owner.module.mode != 2 || !owner.module.stackedOn() || !owner.module.transferHostAttached(0) || !owner.module.transferScreenInteractive() || owner.module.transferKeyguardVisible() || owner.module.transferPrivacyBlocked()
-            || (!moving && !state.needsFrame() && !state.ringTransferVisible() && !state.handoffHoldVisible(
+            || owner.module.mode != 2 || (!owner.module.stackedOn() && !nativeTransition) || !owner.module.transferHostAttached(0) || !owner.module.transferScreenInteractive() || owner.module.transferKeyguardVisible() || owner.module.transferPrivacyBlocked()
+            || (!nativeTransition && !moving && !state.needsFrame() && !state.ringTransferVisible() && !state.handoffHoldVisible(
                 owner.module.control, 0.0f,
                 owner.module.morphValue()
             ))
@@ -67,6 +68,9 @@ class SessionDrawingClips {
     }
 
     companion object {
+        @JvmStatic internal fun allowsDrawing(draw: Boolean, merge: Boolean, nativeTransition: Boolean): Boolean =
+            nativeTransition || (draw && merge)
+
         private fun commonAncestor(first: View, second: View): View? {
             var current = first.getParent()
             while (current is View) {

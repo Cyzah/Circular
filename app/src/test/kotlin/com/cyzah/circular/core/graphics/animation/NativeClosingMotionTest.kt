@@ -294,19 +294,101 @@ class NativeClosingMotionTest {
     }
 
     @Test
-    fun technologyWithoutATrinityEndpointStaysVisibleAtItsSignalRelativeTarget() {
+    fun nonDataTechnologyFadesOutByHalfwayThroughClosing() {
         val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
         val signalRelativeTarget = NativeClosingMotion.Bounds(42f, 34f, 62f, 48f)
 
-        val end = NativeTextTransition.frame(source, signalRelativeTarget, 1f, targetVisible = false)
-        val middle = NativeTextTransition.frame(source, signalRelativeTarget, 0.5f, targetVisible = false)
+        for ((progress, opacity) in listOf(
+            0f to 1f, 0.25f to 0.5f, 0.5f to 0f, 0.75f to 0f, 1f to 0f
+        )) {
+            val frame = NativeTextTransition.frame(source, signalRelativeTarget, progress, targetVisible = false)
+            assertEquals("Non-data technology at closing progress $progress", opacity, frame.nativeAlpha, EPSILON)
+            assertEquals(0f, frame.endpointAlpha, 0f)
+        }
 
-        assertEquals(signalRelativeTarget, end.bounds)
-        assertEquals(1f, end.nativeAlpha, 0f)
-        assertEquals(0f, end.endpointAlpha, 0f)
+        val middle = NativeTextTransition.frame(source, signalRelativeTarget, 0.5f, targetVisible = false)
         assertEquals(106f, middle.bounds.left, EPSILON)
-        assertEquals(1f, middle.nativeAlpha, 0f)
-        assertEquals(0f, middle.endpointAlpha, 0f)
+        assertEquals(signalRelativeTarget, NativeTextTransition.frame(source, signalRelativeTarget, 1f, false).bounds)
+    }
+
+    @Test
+    fun dataReadoutRemainsVisibleWithAndWithoutAMergedTextEndpoint() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+
+        for (targetVisible in listOf(false, true)) {
+            for (expansion in listOf(1f, 0.75f, 0.5f, 0.25f, 0f)) {
+                val frame = NativeTextTransition.frame(
+                    source, target, 1f - expansion, targetVisible,
+                    sourceOpacity = 0.4f, endpointOpacity = 0.4f,
+                    retainWithoutEndpoint = true, controlExpansion = expansion
+                )
+                assertEquals(0.4f, frame.nativeAlpha + frame.endpointAlpha, EPSILON)
+                if (!targetVisible) assertEquals(0.4f, frame.nativeAlpha, EPSILON)
+            }
+        }
+    }
+
+    @Test
+    fun nonDataTechnologyUsesActualGestureWhenGeometryIsRecaptured() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+
+        for (geometryProgress in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            for (expansion in listOf(0.5f, 0.25f, 0f)) {
+                val frame = NativeTextTransition.frame(
+                    source, target, geometryProgress, targetVisible = false,
+                    controlExpansion = expansion
+                )
+                assertEquals(0f, frame.nativeAlpha, 0f)
+                assertEquals(0f, frame.endpointAlpha, 0f)
+            }
+            val reversing = NativeTextTransition.frame(
+                source, target, geometryProgress, targetVisible = false,
+                sourceOpacity = 0.4f, controlExpansion = 0.75f
+            )
+            assertEquals(0.2f, reversing.nativeAlpha, EPSILON)
+        }
+    }
+
+    @Test
+    fun nonDataTechnologyFadeIsContinuousAndReversibleAcrossHalfway() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+        var previous = 1f
+        val recorded = FloatArray(1001)
+        for (sample in recorded.indices) {
+            val expansion = 1f - sample / 1000f
+            val frame = NativeTextTransition.frame(
+                source, target, 1f - expansion, targetVisible = false, controlExpansion = expansion
+            )
+            assertTrue(frame.nativeAlpha in 0f..previous)
+            assertTrue(previous - frame.nativeAlpha < 0.004f)
+            if (sample >= 500) assertEquals(0f, frame.nativeAlpha, 0f)
+            assertEquals(0f, frame.endpointAlpha, 0f)
+            recorded[sample] = frame.nativeAlpha
+            previous = frame.nativeAlpha
+        }
+        for (sample in recorded.indices.reversed()) {
+            val expansion = 1f - sample / 1000f
+            val frame = NativeTextTransition.frame(
+                source, target, 1f - expansion, targetVisible = false, controlExpansion = expansion
+            )
+            assertEquals(recorded[sample], frame.nativeAlpha, 0f)
+        }
+    }
+
+    @Test
+    fun invalidGestureExpansionCannotMakeNonDataTechnologyVisible() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)
+        for (expansion in listOf(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, -1f)) {
+            val frame = NativeTextTransition.frame(
+                source, target, 0f, targetVisible = false, controlExpansion = expansion
+            )
+            assertEquals(0f, frame.nativeAlpha, 0f)
+            assertEquals(0f, frame.endpointAlpha, 0f)
+        }
     }
 
     @Test
@@ -336,11 +418,80 @@ class NativeClosingMotionTest {
         assertEquals(0.4f, frame.endpointAlpha, EPSILON)
 
         val nativeOnly = NativeTextTransition.frame(
-            source, target, 1f, targetVisible = false,
+            source, target, 0.25f, targetVisible = false,
             sourceOpacity = 0.4f, endpointOpacity = 0.8f
         )
-        assertEquals(0.4f, nativeOnly.nativeAlpha, EPSILON)
+        assertEquals(0.2f, nativeOnly.nativeAlpha, EPSILON)
         assertEquals(0f, nativeOnly.endpointAlpha, 0f)
+    }
+
+    @Test
+    fun textViewportContainsTheWholePathWithoutMovingTheRealHandoffEndpoints() {
+        val host = NativeClosingMotion.Bounds(0f, 0f, 200f, 32f)
+        val cases = listOf(
+            NativeClosingMotion.Bounds(170f, 3f, 190f, 17f) to
+                    NativeClosingMotion.Bounds(40f, -18f, 74f, -2f),
+            NativeClosingMotion.Bounds(170f, -12f, 190f, 8f) to
+                    NativeClosingMotion.Bounds(40f, 42f, 74f, 58f)
+        )
+        for ((source, target) in cases) {
+            val viewport = NativeTextTransition.drawingViewport(host, source, target)
+            assertEquals(source, NativeTextTransition.frame(source, target, 0f, true).bounds)
+            assertEquals(target, NativeTextTransition.frame(source, target, 1f, true).bounds)
+            for (targetVisible in listOf(false, true)) {
+                for (sample in 0..100) {
+                    val progress = sample / 100f
+                    val frame = NativeTextTransition.frame(source, target, progress, targetVisible)
+                    assertTrue("Text left the drawing viewport at $progress: ${frame.bounds}",
+                        frame.bounds.top >= viewport.top && frame.bounds.bottom <= viewport.bottom
+                                && frame.bounds.left >= viewport.left && frame.bounds.right <= viewport.right)
+                    // Rendering into the shifted bitmap and placing it back must preserve the host coordinates.
+                    assertEquals(frame.bounds.top, (frame.bounds.top - viewport.top) + viewport.top, EPSILON)
+                    assertEquals(frame.bounds.left, (frame.bounds.left - viewport.left) + viewport.left, EPSILON)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun textViewportKeepsItsFullEnvelopeWhenTheGestureReverses() {
+        val host = NativeClosingMotion.Bounds(0f, 0f, 200f, 32f)
+        val source = NativeClosingMotion.Bounds(170f, -12f, 190f, 8f)
+        val target = NativeClosingMotion.Bounds(40f, 42f, 74f, 58f)
+        val viewport = NativeTextTransition.drawingViewport(host, source, target)
+        val recorded = ArrayList<NativeTextTransition.Frame>()
+        for (sample in 0..1000) {
+            val frame = NativeTextTransition.frame(source, target, sample / 1000f, targetVisible = true)
+            assertTrue(frame.bounds.top >= viewport.top && frame.bounds.bottom <= viewport.bottom)
+            recorded.add(frame)
+        }
+        for (sample in 1000 downTo 0) {
+            assertEquals(recorded[sample], NativeTextTransition.frame(source, target, sample / 1000f, true))
+            assertEquals(viewport, NativeTextTransition.drawingViewport(viewport, source, target))
+        }
+    }
+
+    @Test
+    fun tallTextExpandsTheBitmapWithoutShrinkingItsInk() {
+        val host = NativeClosingMotion.Bounds(0f, 0f, 200f, 32f)
+        val ink = NativeClosingMotion.Bounds(20f, -10f, 60f, 70f)
+        val viewport = NativeTextTransition.drawingViewport(host, ink, ink)
+        assertEquals(-11f, viewport.top, EPSILON)
+        assertEquals(71f, viewport.bottom, EPSILON)
+        assertEquals(ink, NativeTextTransition.frame(ink, ink, 0.5f, true).bounds)
+    }
+
+    @Test
+    fun textViewportUsesWholePixelsAndKeepsFilterPaddingAroundTheInk() {
+        val host = NativeClosingMotion.Bounds(0f, 0f, 200f, 32f)
+        val source = NativeClosingMotion.Bounds(-2.25f, -0.05f, 20f, 15f)
+        val target = NativeClosingMotion.Bounds(190f, 23f, 205.25f, 32.05f)
+        assertEquals(
+            NativeClosingMotion.Bounds(-4f, -2f, 207f, 34f),
+            NativeTextTransition.drawingViewport(host, source, target)
+        )
+        val inside = NativeClosingMotion.Bounds(170f, 3f, 190f, 17f)
+        assertEquals(host, NativeTextTransition.drawingViewport(host, inside, inside))
     }
 
     @Test
