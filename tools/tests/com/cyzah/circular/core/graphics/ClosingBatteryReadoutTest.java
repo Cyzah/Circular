@@ -131,7 +131,8 @@ public final class ClosingBatteryReadoutTest {
             fixture.prepare(BatteryNumberPlacement.INSIDE, 1);
             require(fixture.closing.cutout(), "Inside readout must own a cutout layer");
             Canvas canvas = new Canvas(actual);
-            int layer = canvas.saveLayer(null, null);
+            // Match the bounded cutout layer used by the runtime and preview.
+            int layer = canvas.saveLayer(fixture.fullBattery, null);
             fixture.renderer.draw(canvas, fixture.host, fixture.state,
                     fixture.geometry, BatteryNumberPlacement.HIDDEN, Color.WHITE, Color.WHITE, 1);
             fixture.closing.drawSource(canvas, Color.WHITE);
@@ -242,12 +243,24 @@ public final class ClosingBatteryReadoutTest {
 
     private static void samePixels(Bitmap expected, Bitmap actual, String description) {
         int differences = 0;
+        Rect bounds = new Rect();
+        String first = "";
         for (int y = 0; y < HEIGHT; y++) {
             for (int x = 0; x < WIDTH; x++) {
-                if (expected.getPixel(x, y) != actual.getPixel(x, y)) differences++;
+                int expectedPixel = expected.getPixel(x, y);
+                int actualPixel = actual.getPixel(x, y);
+                if (expectedPixel != actualPixel) {
+                    if (differences == 0) {
+                        first = x + "," + y + " expected=0x" + Integer.toHexString(expectedPixel)
+                                + " actual=0x" + Integer.toHexString(actualPixel);
+                    }
+                    differences++;
+                    bounds.union(x, y, x + 1, y + 1);
+                }
             }
         }
-        require(differences == 0, description + ": differing pixels=" + differences);
+        require(differences == 0, description + ": differing pixels=" + differences
+                + " bounds=" + bounds + " first=" + first);
     }
 
     private static void require(boolean condition, String message) {

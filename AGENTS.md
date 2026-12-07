@@ -95,7 +95,8 @@ if ($LASTEXITCODE -ne 0) { throw '维护性检查失败。' }
 ## 版本与交付
 
 - version.properties 是唯一版本来源。版本格式为 major.minor.patch，不增加独立 Build 编号。
-- 只有用户明确开始新的正式发布轮次时，才调用一次 tools/bump-version.ps1。Debug、验证、重试和同轮重编译均不 bump。
+- major.minor.patch 版本号由用户本人修改。只有用户明确开始新的正式发布轮次且要求使用递增工具时，才调用一次 tools/bump-version.ps1。
+- tools/build.ps1 在生产源码、资源或构建配置变化后的首次成功 Debug APK 构建中自动将 versionCode 加 1；两变体共用记录，同源码重建、失败重试、单测、Lint 和 dry-run 不重复递增。成功指纹与中断恢复记录位于 .local/gradle-project/debug-version.json，不能当作源码清理或手工修改。
 - patch、minor 按 26 进位，versionCode 必须为正数且每次正式交付递增。
 - 签名后的原始 APK 和归档副本都要校验；校验对照当前 version.properties，因此不能提前开启下一轮版本递增。
 - 经授权归档时，在 delivery/<版本>/ 存放对应变体的 APK、SHA256SUMS.txt 和 RELEASE.md。正式版本永久保留。发布说明只写实际结果，不记录口令、密钥内容或本机绝对路径。

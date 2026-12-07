@@ -8,6 +8,20 @@ import org.junit.Test
 
 class NativeNeighbourMotionTest {
     @Test
+    fun compactingTheExternalBatteryReadoutMovesNeighboursWithTheSignalRow() {
+        val rawNeighbour = 140f
+        val rawSignal = 159f
+        val shift = NativeBatteryIconSource.compactOffset(0f, 174f, 0f, 91f, false)
+        val originalGap = rawSignal - rawNeighbour
+        val expanded = NativeNeighbourMotion.boundary(
+            rawNeighbour + shift, 400f, 1f, rawSignal + shift - originalGap)
+        Assert.assertEquals(223f, expanded, .001f)
+        Assert.assertEquals(originalGap, rawSignal + shift - expanded, .001f)
+        Assert.assertEquals(400f, NativeNeighbourMotion.boundary(
+            rawNeighbour + shift, 400f, 0f, 400f), .001f)
+    }
+
+    @Test
     fun fakeNeighboursCloseTheDualSimGapWithoutAccumulatingOnReversal() {
         val lease = NativeRowMotionPolicy.Translation()
         var translation = 105f

@@ -33,6 +33,7 @@ import com.cyzah.circular.core.graphics.geometry.NativeIconPixelBounds
 import com.cyzah.circular.core.graphics.geometry.WifiEndpointGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.core.network.SingleSubscriptionSignalState
+import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import java.lang.reflect.Method
 import java.util.HashMap
 import kotlin.math.max
@@ -131,6 +132,9 @@ class NativeControlCenterTransition {
     private var drawnFrames = 0
     private var lastPrepareFailure = "none"
     private var batteryInkSampleFailure = "not-sampled"
+    private var batteryAccessoryOffset = 0f
+    private var sourceOffsetX = 0f
+    private var sourceOffsetY = 0f
     private var lastPrepareResult = false
     private var lastDrawResult = false
 
@@ -286,8 +290,16 @@ class NativeControlCenterTransition {
             1f - NativeClosingMotion.openingProgress(captureStartControl, control)
         else
             NativeClosingMotion.progress(captureStartControl, control)
+        pointBuffer[0] = batteryAccessoryOffset
+        pointBuffer[1] = 0f
+        val sourceMatrix = matrixToHost(session.battery, session.host) ?: return unavailable("source-offset-matrix")
+        sourceMatrix.mapVectors(pointBuffer)
+        sourceOffsetX = pointBuffer[0]
+        sourceOffsetY = pointBuffer[1]
+        if (!sourceOffsetX.isFinite() || !sourceOffsetY.isFinite()) return unavailable("source-offset-invalid")
         for (source in sources) {
             if (!updateNativeSource(source, session)) return unavailable("source-refresh-${source.kind}")
+            source.bounds = NativeBatteryIconSource.translated(source.bounds, sourceOffsetX, sourceOffsetY)
         }
         if (!textTransition.refresh(
                 session.host, { view, host -> sourceAlpha(view, host) },
@@ -479,8 +491,9 @@ class NativeControlCenterTransition {
             }
         }
         val remaining = 1f - Motion.ease(progress)
-        val nativeGap = max(0f, sourceEdge - nativeEdge)
-        val desired = NativeNeighbourMotion.boundary(nativeEdge, closedEdge, remaining,
+        val compactShift = sourceOffsetX * direction
+        val nativeGap = max(0f, sourceEdge - compactShift - nativeEdge)
+        val desired = NativeNeighbourMotion.boundary(nativeEdge + compactShift, closedEdge, remaining,
             frameEdge - nativeGap * remaining)
         val correction = (desired - nativeEdge) * direction / scale
         if (!correction.isFinite()) return false
@@ -552,6 +565,7 @@ class NativeControlCenterTransition {
         localInk: RectF
     ): NativeClosingMotion.Bounds? {
         val hostInk = mapFromView(view, host, localInk, mappedRect) ?: return null
+        hostInk.offset(sourceOffsetX, sourceOffsetY)
         return bounds(hostInk)
     }
     fun draw(canvas: Canvas): Boolean {
@@ -1158,42 +1172,25 @@ class NativeControlCenterTransition {
     }
 
     private fun nativeBatteryInkBounds(session: IconSession, battery: View): RectF? {
-        val combined = RectF()
-        val host = battery as? ViewGroup
-        if (!collectNativeContentBounds(session, battery, host, combined, 0)) {
-            batteryInkSampleFailure = "empty-native-content-${nativeBatteryHierarchy(battery)}"
+        val icon = NativeBatteryIconSource.find(battery)
+        if (icon == null) {
+            batteryInkSampleFailure = "battery-icon-unavailable-${nativeBatteryHierarchy(battery)}"
             return null
         }
-        batteryInkSampleFailure = "none"
-        return combined
-    }
-
-    private fun collectNativeContentBounds(
-        session: IconSession,
-        view: View,
-        host: ViewGroup?,
-        out: RectF,
-        depth: Int
-    ): Boolean {
-        if (depth > 16 || view.visibility != View.VISIBLE || !view.alpha.isFinite() || view.alpha <= 0f) {
-            return false
+        val host = battery as? ViewGroup ?: return null
+        val localInk = nativeContentInkBounds(session, icon) ?: return null
+        val iconFrame = mapFromView(icon, host,
+            RectF(0f, 0f, icon.width.toFloat(), icon.height.toFloat()), RectF()) ?: return null
+        batteryAccessoryOffset = NativeBatteryIconSource.compactOffset(
+            battery.paddingLeft.toFloat(), (battery.width - battery.paddingRight).toFloat(),
+            iconFrame.left, iconFrame.right, battery.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+            session.module.sessionSettings().batteryNumberPlacement() == BatteryNumberPlacement.OUTSIDE
+        )
+        // Capture only the icon's onDraw, but retain the meter's coordinate system:
+        // prepareFrame and later source updates project these bounds from battery.
+        return mapFromView(icon, host, localInk, RectF()).also {
+            batteryInkSampleFailure = if (it == null) "battery-icon-map" else "none"
         }
-        var found = false
-        val localInk = nativeContentInkBounds(session, view)
-        if (localInk != null) {
-            val inHost = if (host == null || view === host) localInk
-                else mapFromView(view, host, localInk, mappedRect)
-            if (inHost != null) {
-                if (out.isEmpty) out.set(inHost) else out.union(inHost)
-                found = true
-            }
-        }
-        if (view is ViewGroup) for (index in 0 until view.childCount) {
-            if (collectNativeContentBounds(session, view.getChildAt(index), host, out, depth + 1)) {
-                found = true
-            }
-        }
-        return found
     }
 
     private fun nativeBatteryHierarchy(root: View): String {
@@ -1462,6 +1459,9 @@ class NativeControlCenterTransition {
         closingCandidateControl = Float.NaN
         progress = 0f
         capturedSubscriptions = emptyList()
+        batteryAccessoryOffset = 0f
+        sourceOffsetX = 0f
+        sourceOffsetY = 0f
         if (refreshTransfer) previousOwner?.module?.refreshBatteryTransferMotion()
     }
 

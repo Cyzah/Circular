@@ -12,6 +12,8 @@ import com.cyzah.circular.core.graphics.IconPainter;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 
 /** Real overlay samples checked numerically; no screenshots or image files. */
 public final class SignalEndpointRenderingTest {
@@ -37,17 +39,21 @@ public final class SignalEndpointRenderingTest {
         fixture.state.secondarySimPresent = false;
         Bitmap image = fixture.render(0, 0.3f, 150, false);
         try {
+            if (fixture.drawnElementCount != 4) {
+                throw new AssertionError("Single SIM must draw four signal elements");
+            }
             float scale = 1.8f;
             for (int dot = 0; dot < 4; dot++) {
                 float diameter = 2 * 4.9f * scale * 0.3f;
+                RectF drawn = fixture.drawnElements[dot];
                 close(20 + IconGeometry.singleDotX(dot, scale) * 0.3f,
-                        fixture.target.x[dot], "Single SIM dot x " + dot);
+                        drawn.centerX(), "Single SIM dot x " + dot);
                 close(20 + IconGeometry.singleDotY(dot, scale) * 0.3f,
-                        fixture.target.y[dot], "Single SIM dot y " + dot);
-                close(diameter, fixture.target.width[dot], "Single SIM dot width " + dot);
-                close(diameter, fixture.target.height[dot], "Single SIM dot height " + dot);
+                        drawn.centerY(), "Single SIM dot y " + dot);
+                close(diameter, drawn.width(), "Single SIM dot width " + dot);
+                close(diameter, drawn.height(), "Single SIM dot height " + dot);
             }
-            if (!(fixture.target.x[3] > fixture.target.x[2])) {
+            if (!(fixture.drawnElements[3].centerX() > fixture.drawnElements[2].centerX())) {
                 throw new AssertionError("Fourth single-SIM dot collapsed into the third dot");
             }
         } finally {
@@ -156,6 +162,8 @@ public final class SignalEndpointRenderingTest {
         final IconPainter host = painter(DualStyle.LAYERED, 100, 95);
         final IconState state = new IconState();
         final DualStyle style;
+        final RectF[] drawnElements = new RectF[StackedSignals.ELEMENTS];
+        int drawnElementCount;
 
         Fixture(DualStyle style, int weight, int textScale) {
             this.style = style;
@@ -178,7 +186,18 @@ public final class SignalEndpointRenderingTest {
                     style, BatteryNumberPlacement.INSIDE);
             overlay.setTechnologyEndpointUnit(unit);
             overlay.setLabelsEnabled(labels);
-            overlay.draw(new Canvas(image), host, endpoint, signals, target, state,
+            drawnElementCount = 0;
+            Canvas canvas = new Canvas(image) {
+                @Override public void drawRoundRect(RectF rect, float rx, float ry, Paint paint) {
+                    // Observe the real draw: zero optional target dimensions denote circles.
+                    if (drawnElementCount < drawnElements.length) {
+                        drawnElements[drawnElementCount] = new RectF(rect);
+                    }
+                    drawnElementCount++;
+                    super.drawRoundRect(rect, rx, ry, paint);
+                }
+            };
+            overlay.draw(canvas, host, endpoint, signals, target, state,
                     labels ? "5GA" : null, labels ? "5GA" : null);
             return image;
         }
