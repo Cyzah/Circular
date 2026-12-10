@@ -38,12 +38,15 @@ internal fun SettingsApp(
 ) {
     val savedPages = rememberSaveableStateHolder()
     var subpage by rememberSaveable { mutableStateOf<SettingsSubpage?>(null) }
+    var confirmingRestart by rememberSaveable { mutableStateOf(false) }
     val destination = subpage?.destination ?: state.page
     val closeSubpage = { state.flushSettings(); subpage = null }
     BackHandler(enabled = subpage != null, onBack = closeSubpage)
     CircularShell(title = subpage?.title ?: "Circular", selectedPage = state.page, lastTab = lastTab,
         onPageSelected = { closeSubpage(); state.page = it },
         darkTheme = state.darkTheme, onToggleTheme = state::toggleTheme,
+        restartBusy = state.restartBusy,
+        onRestartSystemUi = { if (!state.restartBusy) confirmingRestart = true },
         themeSettings = state.themeSettings,
         onNavigateBack = if (subpage != null) closeSubpage else null,
         overlay = { padding ->
@@ -117,6 +120,14 @@ internal fun SettingsApp(
                 }
             }
         }
+        RestartSystemUiDialog(
+            show = confirmingRestart,
+            onDismiss = { confirmingRestart = false },
+            onConfirm = {
+                confirmingRestart = false
+                state.restartSystemUi()
+            },
+        )
         state.info?.let { (title, message) -> MessageDialog(title, message) { state.info = null } }
         if (state.showNotice) {
             var neverAgain by rememberSaveable { mutableStateOf(false) }

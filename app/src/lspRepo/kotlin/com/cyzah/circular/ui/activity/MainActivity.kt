@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import com.cyzah.circular.domain.settings.AppNotice
 import com.cyzah.circular.ui.components.CircularIcons
 import com.cyzah.circular.ui.screen.AboutSection
-import com.cyzah.circular.ui.screen.RestartSystemUiAction
 import com.cyzah.circular.ui.screen.Section
 import com.cyzah.circular.ui.screen.SettingsApp
 import com.cyzah.circular.ui.screen.SettingsRowInsets
@@ -32,7 +31,6 @@ class MainActivity : SettingsActivity<SettingsState>() {
                     insideMargin = SettingsRowInsets,
                 )
             }
-            Section("系统界面") { RestartSystemUiAction(settings) }
         }
     }
 }

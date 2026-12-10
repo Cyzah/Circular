@@ -45,13 +45,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cyzah.circular.ui.theme.CircularTheme
 import com.cyzah.circular.ui.theme.AppThemeSettings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -89,6 +93,8 @@ fun CircularShell(
     onPageSelected: (Int) -> Unit,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    restartBusy: Boolean,
+    onRestartSystemUi: () -> Unit,
     themeSettings: AppThemeSettings,
     onNavigateBack: (() -> Unit)? = null,
     overlay: @Composable (PaddingValues) -> Unit = {},
@@ -147,9 +153,15 @@ fun CircularShell(
                                 backdrop = contentBackdrop,
                                 style = GlassDefaults.style(darkTheme),
                                 navigationIcon = {
-                                    onNavigateBack?.let { back ->
-                                        GlassIconButton(onClick = back) {
+                                    if (onNavigateBack != null) {
+                                        GlassIconButton(onClick = onNavigateBack) {
                                             BackIcon()
+                                        }
+                                    } else {
+                                        GlassIconButton(onClick = onRestartSystemUi, modifier = Modifier.semantics {
+                                            if (restartBusy) disabled()
+                                        }) {
+                                            RestartIcon(restartBusy)
                                         }
                                     }
                                 },
@@ -165,10 +177,16 @@ fun CircularShell(
                                 modifier = headerModifier,
                                 expandable = false,
                                 navigationIcon = {
-                                    onNavigateBack?.let { back ->
-                                        IconButton(onClick = back, minWidth = GlassTopAppBarDefaults.ButtonSize,
+                                    if (onNavigateBack != null) {
+                                        IconButton(onClick = onNavigateBack, minWidth = GlassTopAppBarDefaults.ButtonSize,
                                             minHeight = GlassTopAppBarDefaults.ButtonSize) {
                                             BackIcon()
+                                        }
+                                    } else {
+                                        IconButton(onClick = onRestartSystemUi, enabled = !restartBusy,
+                                            minWidth = GlassTopAppBarDefaults.ButtonSize,
+                                            minHeight = GlassTopAppBarDefaults.ButtonSize) {
+                                            RestartIcon(restartBusy)
                                         }
                                     }
                                 },
@@ -214,6 +232,18 @@ fun CircularShell(
 private fun BackIcon() {
     Icon(NativeGlassIcons.Back, contentDescription = "返回",
         modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+}
+
+@Composable
+private fun RestartIcon(busy: Boolean) {
+    Box(Modifier.size(24.dp).semantics {
+        contentDescription = if (busy) "正在重启系统界面…" else "重启系统界面"
+        if (busy) liveRegion = LiveRegionMode.Polite
+    }, contentAlignment = Alignment.Center) {
+        if (busy) InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, size = 20.dp)
+        else Icon(CircularIcons.Restart, contentDescription = null,
+            modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+    }
 }
 
 @Composable

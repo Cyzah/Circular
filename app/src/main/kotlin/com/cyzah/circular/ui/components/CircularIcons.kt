@@ -17,6 +17,12 @@ internal object CircularIcons {
     val ChevronDown = icon("ChevronDown") {
         moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f)
     }
+    val Restart = icon("Restart") {
+        moveTo(20f, 10f)
+        curveTo(19.1f, 6.5f, 15.9f, 4f, 12f, 4f)
+        arcTo(8f, 8f, 0f, true, false, 19.5f, 15f)
+        moveTo(20f, 4f); lineTo(20f, 10f); lineTo(14f, 10f)
+    }
     val Preview = icon("Preview") {
         moveTo(2f, 12f)
         curveTo(7f, 4f, 17f, 4f, 22f, 12f)

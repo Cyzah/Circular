@@ -31,7 +31,7 @@ $remote = "/sdcard/circular-ui-$runId.xml"
 $script:dumpNumber = 0
 $deviceVerified = $false
 $lastTab = if ($isGithub) { '工具' } else { '关于' }
-$lastPageMarker = if ($isGithub) { '诊断与重载' } else { '关于 Circular' }
+$lastPageMarker = if ($isGithub) { '诊断信息' } else { '关于 Circular' }
 $labels = @('预览', '外观', '显示', $lastTab)
 $pageMarkers = @{ '预览' = '启用Circular'; '外观' = '双卡样式'; '显示' = '下拉显示' }
 $pageMarkers[$lastTab] = $lastPageMarker
@@ -251,11 +251,33 @@ try {
             $ui = Get-Ui
         }
         Assert-Ui ((Get-SemanticText $ui).Contains($marker)) "page content: $marker"
+
+        $restartButton = Get-SemanticNode $ui '重启系统界面' -Actionable
+        Assert-Ui ($null -ne $restartButton) "restart button is available: $label"
+        $restartBounds = Get-Bounds $restartButton.bounds
+        $themeButton = Get-SemanticNode $ui '切换浅色主题' -Actionable
+        if ($null -eq $themeButton) { $themeButton = Get-SemanticNode $ui '切换深色主题' -Actionable }
+        Assert-Ui ($null -ne $themeButton) "theme button is available: $label"
+        $themeBounds = Get-Bounds $themeButton.bounds
+        Assert-Ui ($restartBounds[2] -le $themeBounds[0] -and
+            $restartBounds[1] -lt $themeBounds[3] -and $restartBounds[3] -gt $themeBounds[1]) "restart button is at the left of the top bar: $label"
+        $restartButtonBounds = $restartButton.bounds
+        Invoke-Tap $restartButton
+        Start-Sleep -Milliseconds 350
+        $confirmation = Get-Ui
+        Assert-Ui ($null -ne (Get-SemanticNode $confirmation '重启系统界面') -and
+            $null -ne (Get-SemanticNode $confirmation '是否确认重启系统桌面，请确保已授权ROOT权限') -and
+            $null -ne (Get-SemanticNode $confirmation '确认' -Actionable)) "restart requires explicit confirmation: $label"
+        Invoke-Tap (Get-SemanticNode $confirmation '取消' -Actionable)
+        Start-Sleep -Milliseconds 350
+        $ui = Get-Ui
+        Assert-Ui ($null -eq (Get-SemanticNode $ui '确认' -Actionable) -and
+            $null -ne (Get-SemanticNode $ui '重启系统界面' -Actionable)) "cancelling returns to the available restart button: $label"
     }
 
-    $targets = @('关于 Circular', '开发与维护', '使用须知', '参考与开源说明', '重启系统界面')
+    $targets = @('关于 Circular', '开发与维护', '使用须知', '参考与开源说明')
     if ($isGithub) {
-        $targets += @('诊断与重载', '复制诊断信息', '机型适配包', '导出 SystemUI 适配包', '导出说明')
+        $targets += @('诊断信息', '复制诊断信息', '机型适配包', '导出 SystemUI 适配包', '导出说明')
     }
     $seen = @{}
     $scrollVerified = $false
@@ -268,6 +290,8 @@ try {
     }
     for ($attempt = 0; $attempt -lt 12; $attempt++) {
         Assert-LastPageActions $ui
+        $restartButton = Get-SemanticNode $ui '重启系统界面' -Actionable
+        Assert-Ui ($null -ne $restartButton -and $restartButton.bounds -eq $restartButtonBounds) 'restart button stays fixed while scrolling'
         $text = Get-SemanticText $ui
         foreach ($target in $targets) { if ($text.Contains($target)) { $seen[$target] = $true } }
         $hasScroll = $null -ne (Get-ScrollNode $ui)
@@ -291,15 +315,6 @@ try {
     foreach ($target in $targets) { Assert-Ui ($seen.ContainsKey($target)) "$Edition page text: $target" }
     Assert-Ui (!$scrollRequired -or $scrollVerified) 'last page supports its reported scrolling action'
 
-    Invoke-Tap (Find-LastPageAction '重启系统界面')
-    Start-Sleep -Milliseconds 350
-    $confirmation = Get-Ui
-    Assert-Ui ($null -ne (Get-SemanticNode $confirmation '授权并重启' -Actionable)) 'restart opens an explicit authorization confirmation'
-    Invoke-Tap (Get-SemanticNode $confirmation '取消' -Actionable)
-    Start-Sleep -Milliseconds 350
-    $ui = Get-Ui
-    Assert-Ui ($null -eq (Get-SemanticNode $ui '授权并重启' -Actionable)) 'cancelling closes the restart confirmation'
-
     $dialogActions = if ($isGithub) { @('导出说明', '使用须知') } else { @('使用须知') }
     foreach ($dialogAction in $dialogActions) {
         Invoke-Tap (Find-LastPageAction $dialogAction)
@@ -315,6 +330,8 @@ try {
     Start-Sleep -Milliseconds 350
     $credits = Get-Ui
     Assert-Ui ($null -ne (Get-SemanticNode $credits '项目沿革与致谢')) 'credits opens its own settings page'
+    Assert-Ui ($null -ne (Get-SemanticNode $credits '返回' -Actionable) -and
+        $null -eq (Get-SemanticNode $credits '重启系统界面')) 'subpage uses the back button in place of restart'
     Invoke-Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') | Out-Null
     Start-Sleep -Milliseconds 350
     $returnedUi = Get-Ui

@@ -30,7 +30,7 @@ internal fun ToolsScreen(
 @Composable
 private fun DiagnosticsSection(state: GithubSettingsState) {
     val refreshing = state.pendingReport != null
-    Section("诊断与重载") {
+    Section("诊断信息") {
         SettingsActionRow(
             title = if (refreshing) "正在刷新诊断…" else "复制诊断信息",
             summary = if (refreshing) "等待 SystemUI 回报，最多 8 秒后复制可用信息。"
@@ -38,7 +38,6 @@ private fun DiagnosticsSection(state: GithubSettingsState) {
             busy = refreshing,
             onClick = state::requestDiagnostic,
         )
-        RestartSystemUiAction(state)
     }
 }
 
