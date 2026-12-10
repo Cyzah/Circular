@@ -33,6 +33,7 @@ import com.cyzah.circular.framework.device.ScopeRestarter
 import com.cyzah.circular.ui.preview.*
 import com.cyzah.circular.ui.theme.AppThemeMode
 import com.cyzah.circular.ui.theme.AppThemeSettings
+import java.util.concurrent.TimeoutException
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
@@ -216,15 +217,15 @@ open class SettingsState(context: Context, restored: Bundle?) {
         if (disposed || statusFontImporting) return
         importingStatusFont = true
         Thread({
-            val imported = try {
+            val failure = try {
                 StatusFontFiles.importFont(app, uri)
-                true
-            } catch (_: Exception) {
-                false
+                null
+            } catch (error: Exception) {
+                error
             }
             app.mainExecutor.execute {
                 importingStatusFont = false
-                if (imported) {
+                if (failure == null) {
                     if (disposed) {
                         app.contentResolver.notifyChange(ConfigProvider.URI, null)
                     } else {
@@ -232,7 +233,11 @@ open class SettingsState(context: Context, restored: Bundle?) {
                         notifySettings()
                     }
                 } else if (!disposed) {
-                    info = "字体导入失败" to "请选择可读取的 TTF 或 OTF 字体文件后重试。"
+                    info = "字体导入失败" to if (failure.cause is TimeoutException) {
+                        "文件提供器响应超时，请重试或先将字体保存到本机。"
+                    } else {
+                        "请选择可读取的 TTF 或 OTF 字体文件后重试。"
+                    }
                 }
             }
         }, "circular-font-import").start()

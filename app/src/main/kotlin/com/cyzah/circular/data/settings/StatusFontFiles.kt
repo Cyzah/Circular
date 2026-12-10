@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.cyzah.circular.domain.settings.SettingsSchema
@@ -12,6 +13,7 @@ import com.cyzah.circular.domain.settings.StatusFontSelection
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 
@@ -21,50 +23,70 @@ object StatusFontFiles {
     private const val TOKEN_PREFERENCE = "status_font_token"
     private const val CUSTOM_PREFIX = "custom:"
     private const val MAX_FILE_BYTES = 64L * 1024 * 1024
+    private const val IMPORT_TIMEOUT_MS = 30_000L
+    private val publicationLock = Any()
 
     internal fun maxImportBytes(): Long = MAX_FILE_BYTES
 
-    @Synchronized
     @Throws(IOException::class)
     fun importFont(context: Context, uri: Uri) {
+        val signal = CancellationSignal()
+        FontImportTask.run(IMPORT_TIMEOUT_MS, signal::cancel) { cancellation ->
+            importFont(context, uri, signal, cancellation)
+        }
+    }
+
+    private fun importFont(context: Context, uri: Uri, signal: CancellationSignal, cancellation: FontImportCancellation) {
+        cancellation.checkActive()
         val directory = directory(context)
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("Cannot create status font directory")
         }
         val token = UUID.randomUUID().toString().replace("-", "")
         val destination = fontFile(directory, token)
-        val preferences = ConfigProvider.prefs(context)
-        val previousSource = preferences.getString(SettingsSchema.STATUS_FONT_SOURCE, null)
-        val previousName = preferences.getString(NAME_PREFERENCE, null)
-        val previousToken = preferences.getString(TOKEN_PREFERENCE, null)
         if (!destination.createNewFile()) throw IOException("Cannot create status font file")
 
         var saved = false
         try {
-            copyFont(context, uri, destination)
+            FileOutputStream(destination).use { output ->
+                cancellation.trackTemporary(destination)
+                copyFont(context, uri, output, signal, cancellation)
+            }
+            cancellation.checkActive()
             val signature = DataInputStream(destination.inputStream().buffered()).use { it.readInt() }
             if (signature != 0x00010000 && signature != 0x4F54544F && signature != 0x74727565) {
                 throw IOException("Expected a TTF or OTF font")
             }
             typeface(Font.Builder(destination).build())
-            saved = preferences.edit()
-                .putString(SettingsSchema.STATUS_FONT_SOURCE, CUSTOM_PREFIX + token)
-                .putString(NAME_PREFERENCE, displayName(context, uri))
-                .putString(TOKEN_PREFERENCE, token)
-                .commit()
-            if (!saved) {
-                preferences.edit()
-                    .putString(SettingsSchema.STATUS_FONT_SOURCE, previousSource)
-                    .putString(NAME_PREFERENCE, previousName)
-                    .putString(TOKEN_PREFERENCE, previousToken)
-                    .commit()
-                throw IOException("Cannot save status font selection")
+            cancellation.checkActive()
+            val name = displayName(context, uri, signal)
+            cancellation.publish {
+                // Only local publication is serialized; no provider call holds this lock.
+                synchronized(publicationLock) {
+                    val preferences = ConfigProvider.prefs(context)
+                    val previousSource = preferences.getString(SettingsSchema.STATUS_FONT_SOURCE, null)
+                    val previousName = preferences.getString(NAME_PREFERENCE, null)
+                    val previousToken = preferences.getString(TOKEN_PREFERENCE, null)
+                    saved = preferences.edit()
+                        .putString(SettingsSchema.STATUS_FONT_SOURCE, CUSTOM_PREFIX + token)
+                        .putString(NAME_PREFERENCE, name)
+                        .putString(TOKEN_PREFERENCE, token)
+                        .commit()
+                    if (!saved) {
+                        preferences.edit()
+                            .putString(SettingsSchema.STATUS_FONT_SOURCE, previousSource)
+                            .putString(NAME_PREFERENCE, previousName)
+                            .putString(TOKEN_PREFERENCE, previousToken)
+                            .commit()
+                        throw IOException("Cannot save status font selection")
+                    }
+                    if (previousToken != null && StatusFontSelection.isValidToken(previousToken)) {
+                        fontFile(directory, previousToken).delete()
+                    }
+                }
             }
         } finally {
             if (!saved) destination.delete()
-        }
-        if (previousToken != null && StatusFontSelection.isValidToken(previousToken)) {
-            fontFile(directory, previousToken).delete()
         }
     }
 
@@ -100,28 +122,40 @@ object StatusFontFiles {
         return ParcelFileDescriptor.open(fontFile(directory(context), token), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    private fun copyFont(context: Context, uri: Uri, destination: File) {
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot read status font")
-        input.use { source ->
-            destination.outputStream().use { output ->
+    private fun copyFont(
+        context: Context, uri: Uri, output: FileOutputStream,
+        signal: CancellationSignal, cancellation: FontImportCancellation
+    ) {
+        cancellation.checkActive()
+        val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r", signal)
+            ?: throw IOException("Cannot read status font")
+        descriptor.use {
+            it.createInputStream().use { source ->
+                if (!cancellation.attach(source)) cancellation.checkActive()
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var total = 0L
-                while (true) {
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > MAX_FILE_BYTES) throw IOException("Status font exceeds 32 MiB")
-                    output.write(buffer, 0, count)
+                try {
+                    while (true) {
+                        cancellation.checkActive()
+                        val count = source.read(buffer)
+                        cancellation.checkActive()
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_FILE_BYTES) throw IOException("Status font exceeds 64 MiB")
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                } finally {
+                    cancellation.detach(source)
                 }
-                output.fd.sync()
             }
         }
     }
 
-    private fun displayName(context: Context, uri: Uri): String {
+    private fun displayName(context: Context, uri: Uri, signal: CancellationSignal): String {
         val name = try {
             val columns = arrayOf(OpenableColumns.DISPLAY_NAME)
-            context.contentResolver.query(uri, columns, null, null, null)?.use {
+            context.contentResolver.query(uri, columns, null, null, null, signal)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
             }
         } catch (_: RuntimeException) {
