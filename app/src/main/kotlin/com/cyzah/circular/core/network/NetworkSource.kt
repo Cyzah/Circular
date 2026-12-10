@@ -722,6 +722,16 @@ class NetworkSource
         this.state.secondaryRawLevel = level
     }
 
+    override fun refreshSecondarySignal() {
+        val connection = this.secondaryBinding.connection() ?: return
+        try {
+            this.state.secondaryRawLevel = this.miuiAwareLevel(connection.phone.getSignalStrength())
+            this.applySecondaryLevel()
+        } catch (error: Throwable) {
+            this.failures.record("telephony", "secondary-signal-refresh", error)
+        }
+    }
+
     override fun applySecondaryService(serviceState: ServiceState?) {
         applySecondary(serviceState)
     }

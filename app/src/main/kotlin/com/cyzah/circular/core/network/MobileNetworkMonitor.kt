@@ -29,6 +29,8 @@ class MobileNetworkMonitor(private val host: Host) {
 
         fun secondaryRawLevel(level: Int)
 
+        fun refreshSecondarySignal()
+
         fun applySecondaryLevel()
 
         fun applySecondaryService(serviceState: ServiceState?)
@@ -100,6 +102,7 @@ class MobileNetworkMonitor(private val host: Host) {
                 return
             }
             owner.host.applySecondaryService(serviceState)
+            owner.host.refreshSecondarySignal()
             owner.host.changed()
         }
     }
