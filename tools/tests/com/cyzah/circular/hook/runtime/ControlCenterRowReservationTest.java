@@ -7,6 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import com.cyzah.circular.hook.platform.SystemUiHookBootstrap;
 import com.cyzah.circular.core.network.IconState;
+import com.cyzah.circular.core.graphics.animation.MotionHandoff;
+import com.cyzah.circular.core.graphics.animation.NativeRowMotionPolicy;
 import com.cyzah.circular.domain.settings.SettingsSnapshot;
 import com.cyzah.circular.domain.settings.SettingsValues;
 import java.lang.reflect.Field;
@@ -23,7 +25,9 @@ public final class ControlCenterRowReservationTest {
                 "unavailable primary retains endpoints", "pending closing frame records direction",
                 "native fallback reserves battery width", "native charging width changes remeasure",
                 "native fallback keeps closed width", "custom row keeps its component width",
-                "native fallback leaves control-center row geometry to SystemUI"};
+                "native fallback leaves control-center row geometry to SystemUI",
+                "unresponsive width stops requesting frames", "committed width renews correction budget",
+                "held opening leaves packed native properties unchanged"};
         int failures = 0;
         for (int index = 0; index < names.length; index++) {
             try {
@@ -39,6 +43,9 @@ public final class ControlCenterRowReservationTest {
                     case 8 -> nativeFallbackKeepsClosedWidth();
                     case 9 -> customRowKeepsItsComponentWidth();
                     case 10 -> nativeFallbackLeavesRowGeometryToSystemUI();
+                    case 11 -> unresponsiveWidthStopsRequestingFrames();
+                    case 12 -> committedWidthRenewsCorrectionBudget();
+                    case 13 -> heldOpeningLeavesPackedNativePropertiesUnchanged();
                     default -> throw new AssertionError(index);
                 }
                 System.out.println("PASS " + names[index]);
@@ -131,6 +138,65 @@ public final class ControlCenterRowReservationTest {
         f.module.control = .57f;
         equal(154f, f.measureBattery(80, .57f, false), "native fallback keeps SystemUI's measured width");
     }
+    private static void unresponsiveWidthStopsRequestingFrames() throws Exception {
+        Fixture f = new Fixture();
+        f.module.control = 1f;
+        f.target.draw = f.target.merge = true;
+        f.targetBattery.width = 100;
+        for (int frame = 0; frame < 12; frame++) {
+            f.commitLayout();
+            f.preDraw();
+        }
+        equal(2, f.targetBattery.layouts, "unchanged rejected width has a bounded retry budget");
+        equal(2, f.targetBattery.invalidations, "idle pre-draw must stop generating frames");
+    }
+    private static void committedWidthRenewsCorrectionBudget() throws Exception {
+        Fixture f = new Fixture();
+        f.module.control = 1f;
+        f.target.draw = f.target.merge = true;
+        f.targetBattery.width = 100;
+        for (int frame = 0; frame < 3; frame++) { f.commitLayout(); f.preDraw(); }
+        f.targetBattery.width = 150;
+        f.commitLayout(); f.preDraw();
+        equal(2, f.targetBattery.layouts, "committed geometry needs no correction");
+        f.targetBattery.width = 100;
+        for (int frame = 0; frame < 3; frame++) { f.commitLayout(); f.preDraw(); }
+        equal(4, f.targetBattery.layouts, "a later width mismatch may retry after convergence");
+    }
+    private static void heldOpeningLeavesPackedNativePropertiesUnchanged() throws Exception {
+        Fixture f = new Fixture();
+        f.module.control = .5f; f.target.draw = f.target.merge = f.source.merge = true;
+        f.target.expandedNeighbourBoundary = f.target.expandedRowBoundary = Float.NaN;
+        set(f.module, "ignoredSlots", ViewGroup.class.getField("ignoredSlots"));
+        set(f.module, "spacingField", ViewGroup.class.getField("spacing"));
+        set(f.module, "displaySlot", View.class.getMethod("getSlot"));
+        set(f.module, "displayVisible", View.class.getMethod("isIconVisible"));
+        set(f.module, "displayBlocked", View.class.getMethod("isIconBlocked"));
+        View statusBattery = new View(null);
+        ViewGroup statusHost = new ViewGroup(null);
+        configure(statusBattery, 840, 160, 48, f.targetBattery.resources, f.targetBattery.root);
+        IconSession status = allocate(IconSession.class); f.session(status, 0, statusBattery, statusHost);
+        View copied = new View(null), expanded = new View(null), collapsed = new View(null);
+        configure(copied, 500, 24, 24, f.targetBattery.resources, f.targetBattery.root);
+        configure(expanded, 650, 24, 24, f.targetBattery.resources, f.targetBattery.root);
+        configure(collapsed, 800, 24, 24, f.targetBattery.resources, f.targetBattery.root);
+        f.targetHost.children.add(copied); f.sourceHost.children.add(expanded); statusHost.children.add(collapsed);
+        Field endpointsField = NativeRowMotion.class.getDeclaredField("endpoints"); endpointsField.setAccessible(true);
+        NativeRowMotionPolicy.Endpoints endpoints = (NativeRowMotionPolicy.Endpoints) endpointsField.get(f.target.nativeRowMotion);
+        endpoints.closed(824, 0); endpoints.expanded(674, 1, false);
+        f.preDraw();
+        if (copied.getTranslationX() == 0) throw new AssertionError("Fixture must exercise real native packing");
+        int writes = copied.propertyChanges + expanded.propertyChanges;
+        for (int frame = 0; frame < 12; frame++) { f.commitLayout(); f.preDraw(); }
+        equal(writes, copied.propertyChanges + expanded.propertyChanges, "held opening must not restore and reapply the same properties");
+        // The upper expansion range intentionally holds X; reverse into the moving stage.
+        f.module.control = .1f; f.commitLayout(); f.preDraw();
+        if (copied.propertyChanges + expanded.propertyChanges <= writes) throw new AssertionError("Gesture reversal must still move native icons");
+        f.target.expandedNeighbourBoundary = 600; f.target.expandedRowBoundary = 750;
+        f.module.control = 1; f.commitLayout(); f.preDraw();
+        equal(0, copied.getTranslationX(), "expanded endpoint restores native copied-row translation");
+        equal(0, expanded.getTranslationX(), "expanded endpoint restores native primary-row translation");
+    }
     private static final class Fixture {
         final ModuleMain module = allocate(ModuleMain.class);
         final IconSession target = allocate(IconSession.class), source = allocate(IconSession.class);
@@ -170,6 +236,8 @@ public final class ControlCenterRowReservationTest {
         private void session(IconSession session, int from, View battery, ViewGroup host) throws Exception {
             set(session, "module", module); set(session, "battery", battery);
             set(session, "host", host); set(session, "from", from);
+            set(session, "icons", host); set(session, "handoff", new MotionHandoff());
+            set(session, "controlCenterRow", new ControlCenterRowCoordinator(output -> false));
             set(session, "transitionRowOrigin", new int[2]); set(session, "nativeRowMotion", new NativeRowMotion());
             set(session, "expandedNeighbourCapture", new ExpandedNeighbourCapture());
             set(session, "widthPreDrawGuard", new WidthPreDrawGuard());
@@ -178,6 +246,9 @@ public final class ControlCenterRowReservationTest {
         }
         void preDraw() {
             if (!ControlCenterRowReservation.readyAfterAlignment(target)) throw new AssertionError("Pre-draw cancelled");
+        }
+        void commitLayout() {
+            targetBattery.layoutRequested = targetHost.layoutRequested = false;
         }
         void oldEndpoints() {
             equal(OLD_NEIGHBOUR, target.expandedNeighbourBoundary, "uncommitted copied-row endpoint");

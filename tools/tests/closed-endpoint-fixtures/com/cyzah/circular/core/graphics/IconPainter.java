@@ -78,5 +78,6 @@ public final class IconPainter {
         this.alpha = alpha; this.reference = reference;
         if (motion != 0.0f) throw new AssertionError("Endpoint inherited nonzero animation motion");
         if (drawFailure != null) throw drawFailure;
+        canvas.markReadout(tint, alpha);
     }
 }

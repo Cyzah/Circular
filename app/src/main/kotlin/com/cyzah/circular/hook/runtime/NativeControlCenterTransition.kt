@@ -94,6 +94,10 @@ class NativeControlCenterTransition {
     private val capsuleViewport = FloatArray(4)
     private var frameBitmap: Bitmap? = null
     private var frameCanvas: Canvas? = null
+    private var stagingBitmap: Bitmap? = null
+    private var stagingCanvas: Canvas? = null
+    private val framePixels = NativeFramePixels()
+    private var frameInvalidationPending = false
     private var frameViewport: NativeClosingMotion.Bounds? = null
     private var owner: IconSession? = null
     private var finalSession: IconSession? = null
@@ -415,10 +419,14 @@ class NativeControlCenterTransition {
 
     /** Prepare before RenderNode reuse; only the captured FAKE leaves and battery are hidden. */
     fun beforeDraw(session: IconSession) {
-        if (prepare(session)) {
-            if (!acquireNativeSources()) return
-            if (session.module.control > 0.0001f) session.host.invalidate()
-        }
+        if (prepare(session) && acquireNativeSources()) invalidateFrame(session)
+    }
+
+    private fun invalidateFrame(session: IconSession) {
+        if (!frameInvalidationPending) return
+        // A culled host must not request the same output on every traversal.
+        frameInvalidationPending = false
+        session.host.invalidate()
     }
 
     fun acquireNativeSources(): Boolean {
@@ -581,7 +589,10 @@ class NativeControlCenterTransition {
             false
         }
         lastDrawResult = drawn
-        if (drawn) drawnFrames++
+        if (drawn) {
+            drawnFrames++
+            frameInvalidationPending = false
+        }
         return drawn
     }
 
@@ -906,13 +917,12 @@ class NativeControlCenterTransition {
                 sources.flatMap { listOfNotNull(it.bounds, it.target, it.viewportTarget) })
             val bitmapWidth = (viewport.right - viewport.left).toInt()
             val bitmapHeight = (viewport.bottom - viewport.top).toInt()
-            if (frameBitmap?.width != bitmapWidth || frameBitmap?.height != bitmapHeight) {
-                frameBitmap?.recycle()
-                frameBitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
-                frameCanvas = Canvas(checkNotNull(frameBitmap))
+            if (stagingBitmap?.width != bitmapWidth || stagingBitmap?.height != bitmapHeight) {
+                stagingBitmap?.recycle()
+                stagingBitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
+                stagingCanvas = Canvas(checkNotNull(stagingBitmap))
             }
-            frameViewport = viewport
-            val offscreen = checkNotNull(frameCanvas)
+            val offscreen = checkNotNull(stagingCanvas)
             val save = offscreen.save()
             try {
                 offscreen.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -920,6 +930,17 @@ class NativeControlCenterTransition {
                 renderFrame(offscreen)
             } finally {
                 offscreen.restoreToCount(save)
+            }
+            // Native transforms, text and timed ring state can all change the actual pixels.
+            if (frameViewport != viewport || !framePixels.same(frameBitmap, checkNotNull(stagingBitmap))) {
+                val previousBitmap = frameBitmap
+                val previousCanvas = frameCanvas
+                frameBitmap = stagingBitmap
+                frameCanvas = stagingCanvas
+                stagingBitmap = previousBitmap
+                stagingCanvas = previousCanvas
+                frameViewport = viewport
+                frameInvalidationPending = true
             }
             true
         } catch (_: Throwable) { unavailable() }
@@ -1452,6 +1473,7 @@ class NativeControlCenterTransition {
         finalSession = null
         sources.clear()
         frameViewport = null
+        frameInvalidationPending = false
         ready = false
         capturePending = false
         openingTransition = false

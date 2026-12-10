@@ -4,7 +4,7 @@ package android.view;
 public class View {
     public static final int VISIBLE = 0, INVISIBLE = 4;
     public static final int LAYOUT_DIRECTION_RTL = 1;
-    public int width = 160, height = 48, direction;
+    public int width = 160, height = 48, direction, invalidations;
     public int windowVisibility = VISIBLE;
     public boolean attached = true, shown = true;
     public float alpha = 1;
@@ -16,4 +16,5 @@ public class View {
     public boolean isShown() { return shown; }
     public int getWindowVisibility() { return windowVisibility; }
     public float getAlpha() { return alpha; }
+    public void invalidate() { invalidations++; }
 }

@@ -1,6 +1,7 @@
 package com.cyzah.circular.hook.runtime;
 
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.view.View;
@@ -32,6 +33,11 @@ public final class ClosedEndpointDrawTest {
     private static int checks;
 
     public static void main(String[] args) throws Throwable {
+        softwareFrameComparisonIncludesEveryRow();
+        unchangedNativeFrameKeepsItsPublishedPixels();
+        changedNativeFrameRequestsOneTraversal();
+        nativeViewportChangesRequestOneTraversal();
+        failedNativeDrawDoesNotStartARetryLoop();
         for (DualStyle style : DualStyle.values()) {
             for (int host : new int[] {5, 6}) {
                 for (int phase = 0; phase < 3; phase++) {
@@ -56,6 +62,115 @@ public final class ClosedEndpointDrawTest {
         hiddenNativeBatteryNumberStillAnimatesWithoutATextView();
         System.out.println("PASS " + checks + " actual closed-endpoint/native-transition checks: four styles, both hosts, "
                 + "normal/waiting/transfer masks, visible content handoff, partial content ownership, user offsets, projected/local pixels, live native tint, opening ring exit, percentage without native text and Canvas cleanup");
+    }
+
+    private static void softwareFrameComparisonIncludesEveryRow() {
+        NativeFramePixels comparison = new NativeFramePixels();
+        Bitmap first = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
+        Bitmap second = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
+        require(comparison.same(first, second), "Equal software pixels must share a frame");
+        second.setPixel(2, 1, 0xff123456);
+        require(!comparison.same(first, second), "The last pixel in the last row must trigger an update");
+        first.setPixel(2, 1, 0xff123456);
+        require(comparison.same(first, second), "Equal updated software pixels must settle again");
+        require(!comparison.same(null, second), "The first image always needs publication");
+        require(!comparison.same(first, Bitmap.createBitmap(4, 2, Bitmap.Config.ARGB_8888)),
+                "Different dimensions must trigger an update");
+        checks++;
+    }
+
+    private static void unchangedNativeFrameKeepsItsPublishedPixels() throws Throwable {
+        NativeFrameFixture f = new NativeFrameFixture();
+        f.render();
+        Bitmap published = f.bitmap();
+        int generation = published.getGenerationId();
+        for (int frame = 0; frame < 12; frame++) f.render();
+        require(f.bitmap() == published && published.getGenerationId() == generation,
+                "Identical native frames must not rewrite the published bitmap");
+        f.request();
+        require(f.session.host.invalidations == 1, "A new native image must request one draw");
+        for (int frame = 0; frame < 12; frame++) { f.render(); f.request(); }
+        require(f.session.host.invalidations == 1, "A culled native host must not request frames forever");
+        checks++;
+    }
+
+    private static void changedNativeFrameRequestsOneTraversal() throws Throwable {
+        NativeFrameFixture f = new NativeFrameFixture();
+        f.render(); f.request();
+        require(f.transition.draw(new Canvas()), "The initial native image must draw");
+        int firstPixel = f.bitmap().getPixel(0, 0);
+        set(f.transition, "tint", 0xff654321);
+        f.render();
+        require(f.bitmap().getPixel(0, 0) != firstPixel, "A tint change must publish new pixels");
+        // Return to the original pixels before draw; a reused buffer still needs recording.
+        set(f.transition, "tint", TINT);
+        f.render(); f.request();
+        require(f.bitmap().getPixel(0, 0) == firstPixel, "Reversal must restore the original pixels");
+        require(f.session.host.invalidations == 2, "A changed image must request another traversal");
+        require(f.transition.draw(new Canvas()), "A changed native image must draw");
+        f.render(); f.request();
+        require(f.session.host.invalidations == 2, "A drawn stable image must stay idle");
+        checks++;
+    }
+
+    private static void nativeViewportChangesRequestOneTraversal() throws Throwable {
+        NativeFrameFixture f = new NativeFrameFixture();
+        f.render(); f.request();
+        f.session.host.width += 10;
+        f.render(); f.request();
+        require(f.bitmap().getWidth() == 170, "A resized host must publish matching pixels");
+        require(f.session.host.invalidations == 2, "A resized host must request one update");
+        set(f.transition, "frameViewport", new NativeClosingMotion.Bounds(-5, 0, 170, 48));
+        f.render(); f.request();
+        Canvas destination = new Canvas();
+        require(f.transition.draw(destination), "An offset viewport must draw");
+        close(-5, destination.translateX, "An offset viewport must retain its drawing origin");
+        f.render(); f.request();
+        require(f.session.host.invalidations == 3, "An unchanged viewport must stop requesting frames");
+        checks++;
+    }
+
+    private static void failedNativeDrawDoesNotStartARetryLoop() throws Throwable {
+        NativeFrameFixture f = new NativeFrameFixture();
+        f.render(); f.request();
+        Canvas broken = new Canvas(); broken.drawFailure = new IllegalStateException("draw rejected");
+        require(!f.transition.draw(broken), "A failed native draw must report failure");
+        for (int frame = 0; frame < 12; frame++) { f.render(); f.request(); }
+        require(f.session.host.invalidations == 1, "A rejected draw must not drive unbounded redraws");
+        require(f.transition.draw(new Canvas()), "An external redraw must still recover");
+        checks++;
+    }
+
+    private static final class NativeFrameFixture {
+        final NativeControlCenterTransition transition = allocate(NativeControlCenterTransition.class);
+        final IconSession session = new IconSession();
+        final Method render = NativeControlCenterTransition.class.getDeclaredMethod("renderBitmap");
+        NativeFrameFixture() throws Throwable {
+            session.module = new ModuleMain(); session.module.state.battery = 88;
+            IconPainter painter = new IconPainter(); painter.setShowPercent(true); painter.setMotion(0);
+            NativeControlCenterTextTransition text = new NativeControlCenterTextTransition();
+            updateNativeTextTargets(text, session.module.state, painter, new Matrix(),
+                    allocate(BatteryShapeRenderer.class), new NativeClosingMotion.Bounds(20, 20, 100, 40), 0, 1);
+            set(transition, "owner", session); set(transition, "sources", new java.util.ArrayList<>());
+            set(transition, "textTransition", text); set(transition, "componentPainter", painter);
+            set(transition, "framePixels", new NativeFramePixels());
+            set(transition, "endpointToHost", new Matrix()); set(transition, "tint", TINT);
+            set(transition, "ready", true); render.setAccessible(true);
+        }
+        void render() throws Throwable {
+            try { require(Boolean.TRUE.equals(render.invoke(transition)), "Native frame must render"); }
+            catch (InvocationTargetException failure) { throw failure.getCause(); }
+        }
+        Bitmap bitmap() throws Exception {
+            Field field = transition.getClass().getDeclaredField("frameBitmap"); field.setAccessible(true);
+            return (Bitmap) field.get(transition);
+        }
+        void request() throws Throwable {
+            Method method = transition.getClass().getDeclaredMethod("invalidateFrame", IconSession.class);
+            method.setAccessible(true);
+            try { method.invoke(transition, session); }
+            catch (InvocationTargetException failure) { throw failure.getCause(); }
+        }
     }
 
     private static void hiddenNativeBatteryNumberStillAnimatesWithoutATextView() throws Throwable {

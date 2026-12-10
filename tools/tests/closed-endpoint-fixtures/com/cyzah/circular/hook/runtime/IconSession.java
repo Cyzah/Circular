@@ -9,6 +9,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferProjection;
 public final class IconSession {
     public ModuleMain module;
     public View battery = new View();
+    public android.view.ViewGroup host = new android.view.ViewGroup();
     public int from = 6, painterMask = 255;
     public float driftX = 2.5f, driftY = -1.5f, stackedAlpha = .75f;
     public boolean stackedDrawing = true, ambient, closed, draw, merge, stackedActive;

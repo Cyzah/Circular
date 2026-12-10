@@ -140,12 +140,12 @@ object ControlCenterRowReservation {
                 primary!!.controlCenterRow.measuredHostWidthPx()
             )
         } else {
-            session.nativeRowMotion.reset()
+            session.nativeRowMotion.releaseHostAlignment()
         }
         var required = measuredWidth(session)
         if (anchored && !session.neighbourBoundaryActive) {
             // Left-moving endpoint layouts retain their original native route.
-            session.nativeRowMotion.reset()
+            session.nativeRowMotion.releaseHostAlignment()
             required = measuredWidth(session)
             anchored = false
         }
@@ -169,8 +169,16 @@ object ControlCenterRowReservation {
         }
         // Bridge the current frame with a reversible native-icon translation.
         // Layout catches up without cancelling the whole window's draw pass.
-        if (!session.battery.isLayoutRequested()) session.requestLayout()
-        session.battery.invalidate()
+        // An OEM layout may reject this width. Do not let pre-draw keep the
+        // entire SystemUI window rendering forever when the geometry cannot settle.
+        if (!session.battery.isLayoutRequested() && session.widthPreDrawGuard.shouldDefer(
+                session.battery.getWidth(), resolved, session.module.morphValue(),
+                closedEndpoint || session.neighbourBoundaryActive
+            )
+        ) {
+            session.requestLayout()
+            session.battery.invalidate()
+        }
         return true
     }
 

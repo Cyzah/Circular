@@ -328,6 +328,11 @@ class NativeRowMotion {
 
     fun reset() {
         this.iconPacking.release()
+        releaseHostAlignment()
+    }
+
+    /** Keep stable child packing while an expanded host anchor is unavailable. */
+    fun releaseHostAlignment() {
         this.targetIcons.release()
         this.targetHost.release()
         this.sourceHost.release()

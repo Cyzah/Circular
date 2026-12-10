@@ -1,8 +1,10 @@
 package android.graphics;
-/** Leases are constructed but this committed-layout capture never transforms a point. */
+/** Translation-only screen coordinates for the real native-row alignment adapter. */
 public class Matrix {
+    private float x, y;
     public Matrix() { }
-    public void reset() { throw new AssertionError("Unexpected matrix operation during capture"); }
-    public void mapPoints(float[] points) { throw new AssertionError("Unexpected point transform"); }
-    public void mapVectors(float[] vectors) { throw new AssertionError("Unexpected vector transform"); }
+    public void reset() { x = y = 0; }
+    public void preTranslate(float dx, float dy) { x += dx; y += dy; }
+    public void mapPoints(float[] points) { points[0] += x; points[1] += y; }
+    public void mapVectors(float[] vectors) { }
 }
