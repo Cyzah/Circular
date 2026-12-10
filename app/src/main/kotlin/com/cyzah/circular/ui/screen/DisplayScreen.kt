@@ -28,7 +28,6 @@ internal fun DisplayScreen(state: SettingsState, onThemeSettings: () -> Unit) {
     Section("锁屏与息屏") {
         Toggle("锁屏显示", state.bool("lockscreen", true)) { state.setBoolean("lockscreen", it) }
         Toggle("全屏 AOD 显示", state.bool("aod", true), "使用单色，跟随系统电池图标的位置和显隐。") { state.setBoolean("aod", it) }
-        Note("三星、一加和 OPPO 支持状态栏、亮屏锁屏及已适配的下拉图标区域；AOD 暂时使用系统原生显示。小米保留已适配的展开与 AOD 功能。不含状态栏的独立息屏样式需要另行适配。")
     }
     Section("应用入口") {
         Toggle("隐藏桌面图标", state.launcherHidden, "隐藏后可从 LSPosed 的模块设置进入。", onChange = state::changeLauncherHidden)
