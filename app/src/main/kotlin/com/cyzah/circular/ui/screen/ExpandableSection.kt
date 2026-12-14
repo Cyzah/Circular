@@ -42,7 +42,7 @@ internal fun ExpandableSection(
     val surface = MiuixTheme.colorScheme.surface
     // Record only the heading beneath the button; sampling the page would include itself.
     val headerBackdrop = if (LocalCircularPageBackdrop.current != null) {
-        rememberLayerBackdrop { drawRect(surface); drawContent() }
+        rememberLayerBackdrop(backgroundColor = surface)
     } else null
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {

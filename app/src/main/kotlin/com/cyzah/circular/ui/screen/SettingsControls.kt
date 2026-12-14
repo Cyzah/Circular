@@ -7,6 +7,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -158,14 +161,24 @@ internal fun ColorDialog(title: String, initial: Int, default: Int, onDismiss: (
     var hue by rememberSaveable { mutableFloatStateOf(initialHsv[0]) }
     var saturation by rememberSaveable { mutableFloatStateOf(initialHsv[1]) }
     var brightness by rememberSaveable { mutableFloatStateOf(initialHsv[2]) }
-    var hex by rememberSaveable { mutableStateOf(StatusColors.hex(initial)) }
-    var invalid by rememberSaveable { mutableStateOf(false) }
+    val hex = rememberTextFieldState(StatusColors.hex(initial))
+    val invalid = StatusColors.parse(hex.text.toString()) == null
     fun color() = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, brightness))
-    fun updateHex() { hex = StatusColors.hex(color()); invalid = false }
+    fun updateHex() { hex.setTextAndPlaceCursorAtEnd(StatusColors.hex(color())) }
     fun setColor(value: Int) {
         val hsv = FloatArray(3).also { AndroidColor.colorToHSV(value, it) }
         hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
         updateHex()
+    }
+    LaunchedEffect(hex) {
+        snapshotFlow { hex.text.toString() }.collect { value ->
+            val parsed = StatusColors.parse(value)
+            // Color controls already hold precise HSV values; avoid rounding them through RGB.
+            if (parsed != null && value != StatusColors.hex(color())) {
+                val hsv = FloatArray(3).also { AndroidColor.colorToHSV(parsed, it) }
+                hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
+            }
+        }
     }
     WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,23 +208,15 @@ internal fun ColorDialog(title: String, initial: Int, default: Int, onDismiss: (
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { contentDescription = "色相" },
                 onValueChange = { hue = it; updateHex() })
             Box(Modifier.fillMaxWidth().height(30.dp).background(Color(color())))
-            TextField(value = hex, onValueChange = { value ->
-                hex = value
-                val parsed = StatusColors.parse(value)
-                invalid = parsed == null
-                if (parsed != null) {
-                    val hsv = FloatArray(3).also { AndroidColor.colorToHSV(parsed, it) }
-                    hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
-                }
-            }, label = "十六进制色号", singleLine = true)
+            TextField(state = hex, label = "十六进制色号", lineLimits = TextFieldLineLimits.SingleLine)
             if (invalid) Text("请输入 3 位或 6 位色号，例如 #1CB753")
             Action("默认颜色") { setColor(default) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(text = "取消", onClick = onDismiss, modifier = Modifier.weight(1f))
                 TextButton(text = "保存", enabled = !invalid, modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                        val parsed = StatusColors.parse(hex)
-                        if (parsed != null) { onSave(parsed); onDismiss() } else invalid = true
+                        val parsed = StatusColors.parse(hex.text.toString())
+                        if (parsed != null) { onSave(parsed); onDismiss() }
                     })
             }
         }

@@ -271,10 +271,7 @@ private fun ThemeIcon(darkTheme: Boolean) {
 private fun rememberBackdrop(enabled: Boolean): LayerBackdrop? {
     if (!enabled) return null
     val surface = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        drawRect(surface)
-        drawContent()
-    }
+    return rememberLayerBackdrop(backgroundColor = surface)
 }
 
 private fun Modifier.recordBackdrop(backdrop: LayerBackdrop?): Modifier =

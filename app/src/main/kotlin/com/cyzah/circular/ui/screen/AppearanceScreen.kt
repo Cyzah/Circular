@@ -1,8 +1,9 @@
 package com.cyzah.circular.ui.screen
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,7 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
             )
         }
     }
-    var technology by rememberSaveable { mutableStateOf(ConfigProvider.technologyText(state.prefs)) }
+    val technology = rememberTextFieldState(ConfigProvider.technologyText(state.prefs))
     Section("外观调整") {
         AppearanceSubpagePreference("图标比例", "图标尺寸、粗细与网络制式文字") {
             onSubpage(SettingsSubpage.ICON_SCALE)
@@ -64,11 +65,11 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
         Column(Modifier.fillMaxWidth().padding(start = SettingsContentPadding,
             end = SettingsContentPadding, bottom = SettingsContentPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextField(value = technology, onValueChange = { technology = it }, label = "例如 5G=5G+;LTE=4G",
+            TextField(state = technology, label = "例如 5G=5G+;LTE=4G",
                 modifier = Modifier.fillMaxWidth())
             TextButton(text = "保存网络制式文本", modifier = Modifier.fillMaxWidth(), onClick = {
-                state.setTechnologyText(technology)
-                technology = ConfigProvider.technologyText(state.prefs)
+                state.setTechnologyText(technology.text.toString())
+                technology.setTextAndPlaceCursorAtEnd(ConfigProvider.technologyText(state.prefs))
             })
         }
     }

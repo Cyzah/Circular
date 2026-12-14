@@ -6,13 +6,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,13 +64,33 @@ private fun FixedBottomOpeningControls(state: SettingsState) {
         state.int(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, defaultAngle)
     ) }
     val enabled = remember(revision) { state.bool(SettingsSchema.FIXED_BOTTOM_OPENING, false) }
-    var angleText by rememberSaveable(style) { mutableStateOf(formatAngleTenths(angle)) }
-    var angleFocused by remember(style) { mutableStateOf(false) }
-    val parsedAngle = openingAngleTenths(angleText)
-    val invalid = angleText.isNotEmpty() && parsedAngle == null
+    val angleText = key(style) { rememberTextFieldState(formatAngleTenths(angle)) }
+    var angleFocused by remember { mutableStateOf(false) }
+    val parsedAngle = openingAngleTenths(angleText.text.toString())
+    val invalid = angleText.text.isNotEmpty() && parsedAngle == null
 
-    LaunchedEffect(angle, enabled, angleFocused) {
-        if (!enabled || !angleFocused) angleText = formatAngleTenths(angle)
+    fun saveEditedAngle(value: String = angleText.text.toString()) {
+        if (!angleFocused || state.style() != style) return
+        openingAngleTenths(value)?.let { tenths ->
+            if (tenths != state.int(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, defaultAngle)) {
+                state.setInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, tenths)
+            }
+        }
+    }
+    LaunchedEffect(state, angleText, angle, enabled, angleFocused) {
+        if (state.style() == style && (!enabled || !angleFocused)) {
+            val current = RingGapPolicy.clampFixedBottomOpeningTenths(
+                state.int(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, defaultAngle))
+            val formatted = formatAngleTenths(current)
+            if (angleText.text.toString() != formatted) angleText.setTextAndPlaceCursorAtEnd(formatted)
+        }
+    }
+    LaunchedEffect(state, angleText) {
+        snapshotFlow { angleText.text.toString() }.collect { saveEditedAngle(it) }
+    }
+    // Flush before focus, visibility or composition changes can cancel the text observer.
+    DisposableEffect(state, angleText) {
+        onDispose { saveEditedAngle() }
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -73,7 +99,10 @@ private fun FixedBottomOpeningControls(state: SettingsState) {
                 title = "下部开口大小固定",
                 checked = enabled,
                 summary = "只应用于普通圆环样式",
-                onChange = { state.setBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, it) }
+                onChange = {
+                    saveEditedAngle()
+                    state.setBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, it)
+                }
             )
             AnimatedVisibility(visible = enabled) {
                 Column(
@@ -82,15 +111,9 @@ private fun FixedBottomOpeningControls(state: SettingsState) {
                             bottom = SettingsContentPadding)
                 ) {
                     TextField(
-                        value = angleText,
-                        onValueChange = { value ->
-                            angleText = value
-                            openingAngleTenths(value)?.let {
-                                state.setInt(SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS, it)
-                            }
-                        },
+                        state = angleText,
                         label = "自定义开口大小（°）",
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         trailingIcon = {
                             Text(
                                 "推荐60°  ",
@@ -101,6 +124,7 @@ private fun FixedBottomOpeningControls(state: SettingsState) {
                             )
                         },
                         modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                            if (angleFocused && !focus.isFocused) saveEditedAngle()
                             angleFocused = focus.isFocused
                         }
                     )
