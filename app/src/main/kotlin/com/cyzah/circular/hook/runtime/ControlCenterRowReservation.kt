@@ -7,6 +7,33 @@ import kotlin.math.min
 
 /** Reserves the same attached row that the painter projects into each host.  */
 object ControlCenterRowReservation {
+    /** Shared by measurement and expansion so subpixel motion cannot force a layout. */
+    @JvmStatic fun requestedWidth(session: IconSession): Int {
+        val module = session.module
+        val size = session.dp(module.size)
+        val controlCenter = session.from == 5 || session.from == 6
+        val componentSize = if (controlCenter) session.dp(module.controlCenterSettings().size()) else size
+        val unit = if (session.stockHeight > 0) min(size, session.stockHeight) else size
+        val closed = if (module.capsuleDual)
+            Math.round(unit * module.capsuleReserveUnits() / 120f) else size
+        val solved = measuredWidth(session)
+        if (solved > 0) return solved
+        if (!session.merge) return closed
+        val base = SessionPaintPolicy.measuredControlCenterHostBaseWidth(
+            closed, componentSize, session.stockWidth, session.progress,
+            controlCenter && !module.stackedOn() && !module.oemKeepMergedShade()
+        )
+        return SessionPaintPolicy.mergedControlCenterWidth(base, session.networkWidth, session.progress)
+    }
+
+    @JvmStatic fun expansionChangesWidth(session: IconSession): Boolean {
+        // This route retains native measurement; its overlay only changes drawing.
+        if (session.nativeClosingOverlayRoute()) return false
+        if (!session.hasBatteryWidthMeasureSpec) return true
+        val required = resolveWidth(session, requestedWidth(session), session.batteryWidthMeasureSpec)
+        return required > 0 && required != session.battery.measuredWidth
+    }
+
     @JvmStatic fun measuredWidth(session: IconSession): Int {
         session.neighbourBoundaryActive = false
         if (!session.module.stackedOn() || (session.from != 5 && session.from != 6)) {

@@ -26,6 +26,7 @@ try {
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Canvas.java'),
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Paint.java'),
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Path.java'),
+        (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/PathMeasure.java'),
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/Rect.java'),
         (Join-Path $PSScriptRoot 'tests/pixel-reference-fixtures/android/graphics/RectF.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/CircularRingArcRendererTest.java'),
@@ -35,12 +36,17 @@ try {
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/ContentPixelReferenceTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/LayeredContentGroupingTest.java'),
         (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/DuoSignalMotionTest.java'),
-        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/IconPainterComponentBoundsTest.java'))
+        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/IconPainterComponentBoundsTest.java'),
+        (Join-Path $PSScriptRoot 'tests/com/cyzah/circular/core/graphics/ContentClippedStrokeTest.java'))
     $ErrorActionPreference = 'Continue'
     & javac --release 17 -encoding UTF-8 -cp "$classpath" -d $fixtures @tests
     $code = $LASTEXITCODE
     if ($code -eq 0) {
         & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.CircularRingArcRendererTest
+        $code = $LASTEXITCODE
+    }
+    if ($code -eq 0) {
+        & java -cp "$fixtures;$classpath" com.cyzah.circular.core.graphics.ContentClippedStrokeTest
         $code = $LASTEXITCODE
     }
     if ($code -eq 0) {

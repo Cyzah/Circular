@@ -316,6 +316,21 @@ internal class ContentClippedStroke {
         val from = Motion.clamp(start)
         val to = Motion.clamp(end)
         if (to <= from || contours.total() <= 0f) return
+        // With no extended terminals, clipping the native round stroke is the
+        // same geometry as expanding and subtracting its fill on the CPU.
+        if (enabled && rightExtension.isEmpty() && leftExtension.isEmpty()
+            && !mask.isEmpty && canvas.isHardwareAccelerated
+            && paint.style == Paint.Style.STROKE && paint.strokeCap == Paint.Cap.ROUND
+        ) {
+            val save = canvas.save()
+            try {
+                canvas.clipOutPath(mask)
+                drawLegacy(canvas, source, measure, contours, paint, from, to)
+            } finally {
+                canvas.restoreToCount(save)
+            }
+            return
+        }
         val ready = if (enabled) try {
             build(source, measure, contours, paint, from, to)
         } catch (_: RuntimeException) {

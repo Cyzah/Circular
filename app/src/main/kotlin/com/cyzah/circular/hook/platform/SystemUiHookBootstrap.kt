@@ -772,40 +772,7 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
                         else
                             module.size
                     )
-                    // 胶囊是宽扁的：图标视图按胶囊的宽高比加宽，否则会被状态栏按 dp 正方形给的
-                    // 空间卡死、还会压到左边的网速图标。合并态（merge = 显示三合一）也要用这个宽基数，
-                    // 不然容器不会为胶囊让位。
-                    // 预留宽度的基准必须跟绘制时一致：painter 是按 fMin = min(尺寸, 宿主高度) 铺的，
-                    // 这里若按尺寸 dp 算，框会比胶囊宽一截 —— 胶囊右边贴齐了、左边就剩一条空档。
-                    val iCapUnit = if (session.stockHeight > 0) min(iDp, session.stockHeight) else iDp
-                    val iClosedBase = if (module.capsuleDual)
-                        Math.round(
-                            iCapUnit
-                                    * module.capsuleReserveUnits()
-                                    / 120.0f
-                        )
-                    else
-                        iDp
-                    val iMergedBase = SessionPaintPolicy.measuredControlCenterHostBaseWidth(
-                        iClosedBase,
-                        iControlDp,
-                        session.stockWidth,
-                        session.progress,
-                        (session.from == 5 || session.from == 6)
-                                && !module.stackedOn() && !module.oemKeepMergedShade()
-                    )
-                    val solvedRowWidth = ControlCenterRowReservation.measuredWidth(session)
-                    val iWidth = if (solvedRowWidth > 0)
-                        solvedRowWidth
-                    else
-                        if (session.merge)
-                            SessionPaintPolicy.mergedControlCenterWidth(
-                                iMergedBase,
-                                session.networkWidth,
-                                session.progress
-                            )
-                        else
-                            iClosedBase
+                    val iWidth = ControlCenterRowReservation.requestedWidth(session)
                     val iMax = max(
                         session.stockHeight,
                         max(iDp, iControlDp)
@@ -890,7 +857,12 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         if (fakeSession != null && fakeSession.from == 5
         ) {
             val overlay = fakeSession.nativeClosingOverlay
-            if (overlay.prepare(fakeSession) && overlay.acquireNativeSources()) {
+            // The pre-draw observer already prepared this traversal and acquired
+            // native visibility. Repeating it here rasterizes the same frame twice.
+            if (!fakeSession.nativeClosingOverlayRoute()) {
+                // Preserve prepare's endpoint-specific transfer handoff cleanup.
+                overlay.prepare(fakeSession)
+            } else if (overlay.active()) {
                 try {
                     val result = chain.proceed()
                     if (!overlay.draw(chain.getArg(0) as Canvas)) overlay.release()

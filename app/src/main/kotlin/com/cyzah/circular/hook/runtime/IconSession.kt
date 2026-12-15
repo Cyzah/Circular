@@ -691,7 +691,9 @@ class IconSession(
             this.progress = fExpansion
             this.handoff.progress(fExpansion)
             if (this.merge) {
-                requestLayout()
+                if (!this.battery.isLayoutRequested() && ControlCenterRowReservation.expansionChangesWidth(this)) {
+                    requestLayout()
+                }
                 this.battery.invalidate()
             }
         }

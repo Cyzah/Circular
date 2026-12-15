@@ -2,6 +2,7 @@ package android.graphics;
 
 /** Minimal host metrics for geometry tests; does not claim to rasterize fonts. */
 public class Paint {
+    public static int fillPathCalls;
     public static final int ANTI_ALIAS_FLAG = 1, SUBPIXEL_TEXT_FLAG = 128;
     public enum Style { FILL, STROKE, FILL_AND_STROKE }
     public enum Align { LEFT, CENTER, RIGHT }
@@ -20,6 +21,8 @@ public class Paint {
     private Join join = Join.MITER;
     public Paint() { }
     public Paint(int flags) { this.flags = flags; }
+    public void set(Paint source) { color = source.color; alpha = source.alpha; style = source.style; cap = source.cap; join = source.join; strokeWidth = source.strokeWidth; }
+    public boolean getFillPath(Path source, Path destination) { fillPathCalls++; destination.set(source); return !source.isEmpty(); }
     public void setColor(int color) { this.color = color; }
     public int getColor() { return color; }
     public void setAlpha(int alpha) { this.alpha = alpha; }

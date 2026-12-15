@@ -15,6 +15,7 @@ public class ModuleMain extends XposedModule {
     public com.cyzah.circular.core.network.IconState oemState() { return state; }
     public void oemPainter(com.cyzah.circular.core.graphics.IconPainter painter) { }
     public Map<View, IconSession> batteries = new IdentityHashMap<>();
+    public Map<View, IconSession> containers = new IdentityHashMap<>();
     public NativeStatusIconHold nativeStatusIconHold = new NativeStatusIconHold();
     public int contextCalls, hostChangeCalls, restores, anchorRefreshes;
     public Object controller;

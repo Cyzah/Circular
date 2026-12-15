@@ -15,6 +15,10 @@ public final class Canvas {
     public final java.util.List<Path> clipPaths = new java.util.ArrayList<>();
     public final java.util.List<String> events = new java.util.ArrayList<>();
     public int pathDrawCount;
+    public boolean hardwareAccelerated;
+    public boolean throwOnDrawPath;
+    public final java.util.List<Paint.Style> pathStyles = new java.util.ArrayList<>();
+    public boolean isHardwareAccelerated() { return hardwareAccelerated; }
     public boolean throwOnClipOutPath;
     public boolean throwOnDrawArc;
     public Paint lastArcPaint;
@@ -79,6 +83,8 @@ public final class Canvas {
     }
     public void drawPath(Path path, Paint paint) {
         events.add("drawPath");
+        if (throwOnDrawPath) throw new IllegalStateException("test path failure");
+        pathStyles.add(paint.getStyle());
         pathDrawCount++;
         float x = 0, y = 0;
         for (float[] point : path.points) { x += point[0]; y += point[1]; }

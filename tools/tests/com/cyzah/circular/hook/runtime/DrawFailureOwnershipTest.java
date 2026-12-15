@@ -1,6 +1,7 @@
 package com.cyzah.circular.hook.runtime;
 import android.graphics.Canvas;
 import android.view.View;
+import android.view.ViewGroup;
 import com.cyzah.circular.hook.platform.SystemUiHookBootstrap;
 import com.cyzah.circular.hook.platform.OemStatusAdapter;
 import io.github.libxposed.api.XposedInterface;
@@ -14,6 +15,8 @@ import java.util.Map;
 public final class DrawFailureOwnershipTest {
     public static void main(String[] args) throws Throwable {
         int failed = 0;
+        try { preparedNativeTransitionIsReused(); System.out.println("PASS native transition reuses pre-draw output"); }
+        catch (Throwable error) { failed++; System.out.println("FAIL native transition reuse: " + error); }
         try { rowShiftFollowsStackedOwnership(); System.out.println("PASS row alignment releases the native fallback"); }
         catch (Throwable error) { failed++; System.out.println("FAIL row alignment releases the native fallback: " + error); }
         for (boolean oem : new boolean[]{false, true}) for (int stage = 0; stage < 4; stage++) {
@@ -27,6 +30,43 @@ public final class DrawFailureOwnershipTest {
             catch (Throwable error) { failed++; System.out.println("FAIL cleanup-only-failure " + oem + ": " + error); }
         }
         if (failed != 0) throw new AssertionError(failed + " draw dispatch behavior checks failed");
+    }
+    private static void preparedNativeTransitionIsReused() throws Throwable {
+        ModuleMain module = OemHostAttachTest.allocate(ModuleMain.class);
+        module.batteries = new IdentityHashMap<>(); module.containers = new IdentityHashMap<>();
+        module.nativeStatusIconHold = new NativeStatusIconHold();
+        ViewGroup host = new ViewGroup();
+        IconSession session = new IconSession(); session.from = 5; session.nativeRoute = true;
+        module.containers.put(host, session);
+        NativeControlCenterTransition overlay = session.nativeClosingOverlay;
+        overlay.prepared = true;
+        int[] nativeCalls = {0}; Canvas canvas = new Canvas();
+        XposedInterface.Chain chain = (XposedInterface.Chain) Proxy.newProxyInstance(
+                XposedInterface.Chain.class.getClassLoader(), new Class<?>[]{XposedInterface.Chain.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "getThisObject" -> host;
+                    case "getArg" -> canvas;
+                    case "proceed" -> { nativeCalls[0]++; yield null; }
+                    default -> throw new AssertionError(method.getName());
+                });
+        SystemUiHookBootstrap hook = new SystemUiHookBootstrap(module);
+        invoke(hook, chain);
+        OemHostAttachTest.check(nativeCalls[0] == 1 && overlay.draws == 1,
+                "A prepared frame must compose once after the native neighbours");
+        OemHostAttachTest.check(overlay.preparations == 0 && overlay.acquisitions == 0,
+                "Dispatch must reuse pre-draw pixels and acquired visibility without preparing twice");
+        overlay.drawSucceeds = false; invoke(hook, chain);
+        OemHostAttachTest.check(overlay.releases == 1 && !overlay.prepared,
+                "Rejected output must release native ownership");
+        int draws = overlay.draws; invoke(hook, chain);
+        OemHostAttachTest.check(nativeCalls[0] == 3 && overlay.draws == draws,
+                "An unprepared transition must fall back to native drawing");
+        overlay.prepared = true; overlay.drawSucceeds = true; session.nativeRoute = false;
+        invoke(hook, chain);
+        OemHostAttachTest.check(nativeCalls[0] == 4 && overlay.draws == draws,
+                "Disabling the route must never draw a stale prepared image");
+        OemHostAttachTest.check(overlay.preparations == 1,
+                "The inactive route must retain prepare's fully-open battery handoff cleanup");
     }
     private static void rowShiftFollowsStackedOwnership() throws Throwable {
         // host, stacked enabled, cached frame alpha, expected outer Canvas shift.

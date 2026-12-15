@@ -27,7 +27,9 @@ public final class ControlCenterRowReservationTest {
                 "native fallback keeps closed width", "custom row keeps its component width",
                 "native fallback leaves control-center row geometry to SystemUI",
                 "unresponsive width stops requesting frames", "committed width renews correction budget",
-                "held opening leaves packed native properties unchanged"};
+                "held opening leaves packed native properties unchanged",
+                "fixed expansion width only redraws", "subpixel expansion width only redraws",
+                "changed expansion width still relayouts", "solved primary width only redraws"};
         int failures = 0;
         for (int index = 0; index < names.length; index++) {
             try {
@@ -46,6 +48,10 @@ public final class ControlCenterRowReservationTest {
                     case 11 -> unresponsiveWidthStopsRequestingFrames();
                     case 12 -> committedWidthRenewsCorrectionBudget();
                     case 13 -> heldOpeningLeavesPackedNativePropertiesUnchanged();
+                    case 14 -> fixedExpansionWidthOnlyRedraws();
+                    case 15 -> subpixelExpansionWidthOnlyRedraws();
+                    case 16 -> changedExpansionWidthStillRelayouts();
+                    case 17 -> solvedPrimaryWidthOnlyRedraws();
                     default -> throw new AssertionError(index);
                 }
                 System.out.println("PASS " + names[index]);
@@ -197,6 +203,46 @@ public final class ControlCenterRowReservationTest {
         equal(0, copied.getTranslationX(), "expanded endpoint restores native copied-row translation");
         equal(0, expanded.getTranslationX(), "expanded endpoint restores native primary-row translation");
     }
+    private static void fixedExpansionWidthOnlyRedraws() throws Exception {
+        Fixture f = new Fixture(); f.expansionSession(0, 0, 24);
+        for (float control : new float[] {.1f, .3f, .5f, .8f, 1f, .6f, .2f, 0f}) {
+            f.module.control = control; f.target.expansionChanged();
+        }
+        equal(0, f.targetBattery.layouts, "fixed-width morph must not remeasure the status row");
+        equal(0, f.targetHost.layouts, "fixed-width morph must leave the parent layout alone");
+        equal(8, f.targetBattery.invalidations, "each changed expansion must still repaint");
+        equal(0, f.target.progress, "reversal must reach the closed endpoint");
+    }
+    private static void subpixelExpansionWidthOnlyRedraws() throws Exception {
+        Fixture f = new Fixture(); f.expansionSession(0, 70, 24);
+        for (float control : new float[] {.001f, .002f, .003f, .004f}) {
+            f.module.control = control; f.target.expansionChanged();
+        }
+        equal(0, f.targetBattery.layouts, "motion within one measured pixel must not remeasure");
+        equal(4, f.targetBattery.invalidations, "subpixel animation must continue drawing");
+    }
+    private static void changedExpansionWidthStillRelayouts() throws Exception {
+        Fixture f = new Fixture(); f.expansionSession(0, 70, 24);
+        f.module.control = .5f; f.target.expansionChanged();
+        equal(1, f.targetBattery.layouts, "24px to 59px must request layout");
+        f.commitExpansionWidth(59);
+        f.module.control = .5001f; f.target.expansionChanged();
+        equal(1, f.targetBattery.layouts, "the committed 59px slot must be reused");
+        f.module.control = 1f; f.target.expansionChanged();
+        equal(2, f.targetBattery.layouts, "full expansion must reserve 94px");
+        f.commitExpansionWidth(94);
+        f.module.control = 0f; f.target.expansionChanged();
+        equal(3, f.targetBattery.layouts, "closing must return the slot to 24px");
+    }
+    private static void solvedPrimaryWidthOnlyRedraws() throws Exception {
+        Fixture f = new Fixture(); f.expansionSession(6, 70, 150);
+        set(f.target, "controlCenterRow", f.source.controlCenterRow);
+        for (float control : new float[] {.1f, .5f, .9f, 1f, .5f, 0f}) {
+            f.module.control = control; f.target.expansionChanged();
+        }
+        equal(0, f.targetBattery.layouts, "a measured primary row must not remeasure for every morph sample");
+        equal(6, f.targetBattery.invalidations, "the solved row must still follow the live gesture");
+    }
     private static final class Fixture {
         final ModuleMain module = allocate(ModuleMain.class);
         final IconSession target = allocate(IconSession.class), source = allocate(IconSession.class);
@@ -249,6 +295,16 @@ public final class ControlCenterRowReservationTest {
         }
         void commitLayout() {
             targetBattery.layoutRequested = targetHost.layoutRequested = false;
+        }
+        void expansionSession(int from, int networkWidth, int width) throws Exception {
+            set(target, "from", from);
+            module.size = 24; module.control = 0f;
+            target.draw = target.merge = true; target.progress = 0f;
+            target.networkWidth = networkWidth; target.stockWidth = 12; target.stockHeight = 48;
+            commitExpansionWidth(width);
+        }
+        void commitExpansionWidth(int width) {
+            targetBattery.width = width; targetBattery.setMeasuredDimension(width, 48); commitLayout();
         }
         void oldEndpoints() {
             equal(OLD_NEIGHBOUR, target.expandedNeighbourBoundary, "uncommitted copied-row endpoint");
