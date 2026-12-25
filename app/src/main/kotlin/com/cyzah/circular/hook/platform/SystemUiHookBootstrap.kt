@@ -158,7 +158,6 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
             "updateChargeAndText",
             *arrayOfNulls<Class<*>>(0)
         )
-        module.setFastChargeBadgeStatus("disabled")
 
         module.installed.add(
             module.hook(
@@ -854,8 +853,7 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         }
         val view = chain.getThisObject() as? ViewGroup
         val fakeSession = if (view == null) null else module.containers.get(view)
-        if (fakeSession != null && fakeSession.from == 5
-        ) {
+        if (fakeSession != null && fakeSession.nativeClosingOverlayEnabled()) {
             val overlay = fakeSession.nativeClosingOverlay
             // The pre-draw observer already prepared this traversal and acquired
             // native visibility. Repeating it here rasterizes the same frame twice.
@@ -1282,7 +1280,7 @@ class SystemUiHookBootstrap(private val module: ModuleMain) {
         if (z) {
             module.control = f
             for (session in module.batteries.values) {
-                if (session.from == 5) {
+                if (session.from == 5 && session.nativeClosingOverlayEnabled()) {
                     session.nativeClosingOverlay.observeControl(session, previousControl, f)
                     if (session.nativeClosingOverlay.active() || session.nativeClosingOverlayRoute()) {
                         session.host.invalidate()

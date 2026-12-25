@@ -26,16 +26,7 @@ object ControlCenterRowReservation {
         return SessionPaintPolicy.mergedControlCenterWidth(base, session.networkWidth, session.progress)
     }
 
-    @JvmStatic fun expansionChangesWidth(session: IconSession): Boolean {
-        // This route retains native measurement; its overlay only changes drawing.
-        if (session.nativeClosingOverlayRoute()) return false
-        if (!session.hasBatteryWidthMeasureSpec) return true
-        val required = resolveWidth(session, requestedWidth(session), session.batteryWidthMeasureSpec)
-        return required > 0 && required != session.battery.measuredWidth
-    }
-
     @JvmStatic fun measuredWidth(session: IconSession): Int {
-        session.neighbourBoundaryActive = false
         if (!session.module.stackedOn() || (session.from != 5 && session.from != 6)) {
             return 0
         }
@@ -81,44 +72,9 @@ object ControlCenterRowReservation {
         }
         val width = primary!!.controlCenterRow.measuredHostWidthPx()
         primary.battery.getLocationOnScreen(primary.transitionRowOrigin)
-        if (!statusAvailable) {
-            return ControlCenterRowHostPolicy.projectedHostWidth(
-                width, primary.transitionRowOrigin[0].toFloat(), primary.battery.getWidth().toFloat(),
-                session.transitionRowOrigin[0].toFloat(), session.battery.getWidth().toFloat()
-            )
-        }
-        val progress = session.module.morphValue()
-        if ((!BatteryTransferPolicy.openSettled(session.module.control, progress)
-                    || session.expandedNeighbourCapture.closing())
-            && java.lang.Float.isFinite(session.expandedNeighbourBoundary)
-            && session.battery.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL && width > 0 && session.battery.getWidth() > 0
-        ) {
-            val hostRight = (session.transitionRowOrigin[0] + session.battery.getWidth()).toFloat()
-            val sourceBoundary = (primary.transitionRowOrigin[0]
-                    + primary.battery.getWidth() - width).toFloat()
-            val closedBoundary = (status.transitionRowOrigin[0]
-                    + status.battery.getWidth() - closedWidth).toFloat()
-            val expandedBoundary = session.expandedNeighbourBoundary
-            if (expandedBoundary <= closedBoundary) {
-                session.neighbourBoundaryActive = true
-                return NativeNeighbourMotion.reservedWidth(
-                    hostRight, expandedBoundary,
-                    sourceBoundary, closedBoundary,
-                    NativeNeighbourMotion.remaining(
-                        progress,
-                        session.module.controlCenterSettings().batteryNumberPlacement()
-                    )
-                )
-            }
-        }
-        // Until an expanded frame commits, retain the original projection.
-        return ControlCenterRowHostPolicy.projectedTransitionWidth(
-            width, closedWidth,
-            primary.transitionRowOrigin[0].toFloat(), primary.battery.getWidth().toFloat(),
-            status.transitionRowOrigin[0].toFloat(), status.battery.getWidth().toFloat(),
-            session.transitionRowOrigin[0].toFloat(), session.battery.getWidth().toFloat(),
-            progress,
-            session.module.controlCenterSettings().batteryNumberPlacement()
+        return ControlCenterRowHostPolicy.projectedHostWidth(
+            width, primary.transitionRowOrigin[0].toFloat(), primary.battery.getWidth().toFloat(),
+            session.transitionRowOrigin[0].toFloat(), session.battery.getWidth().toFloat()
         )
     }
 
@@ -153,7 +109,7 @@ object ControlCenterRowReservation {
             0.0f, session.module.morphValue()
         )
         val primary = session.module.preferredAttachedControlCenterHost()
-        var anchored =
+        val anchored =
             primary != null && primary.from == 6 && !closedEndpoint && java.lang.Float.isFinite(session.expandedRowBoundary)
                     && java.lang.Float.isFinite(session.expandedNeighbourBoundary)
                     && session.battery.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL && (!BatteryTransferPolicy.openSettled(
@@ -169,25 +125,13 @@ object ControlCenterRowReservation {
         } else {
             session.nativeRowMotion.releaseHostAlignment()
         }
-        var required = measuredWidth(session)
-        if (anchored && !session.neighbourBoundaryActive) {
-            // Left-moving endpoint layouts retain their original native route.
-            session.nativeRowMotion.releaseHostAlignment()
-            required = measuredWidth(session)
-            anchored = false
-        }
-        val resolved = resolveWidth(session, required, session.batteryWidthMeasureSpec)
-        if (anchored && session.neighbourBoundaryActive && resolved > 0) {
-            session.battery.getLocationOnScreen(session.transitionRowOrigin)
-            val desiredBoundary = (session.transitionRowOrigin[0] + session.battery.getWidth() - resolved).toFloat()
-            session.nativeRowMotion.settleIcons(session, desiredBoundary)
-        }
+        val resolved = resolveWidth(session, measuredWidth(session), session.batteryWidthMeasureSpec)
         session.nativeRowMotion.alignIcons(
             session, primary, session.module.transferHost(0),
             session.module.morphValue()
         )
         if (!ControlCenterRowHostPolicy.needsWidthBeforeDraw(
-                session.battery.getWidth(), resolved, closedEndpoint, session.neighbourBoundaryActive
+                session.battery.getWidth(), resolved, closedEndpoint
             )
         ) {
             session.widthPreDrawGuard.reset()
@@ -200,7 +144,7 @@ object ControlCenterRowReservation {
         // entire SystemUI window rendering forever when the geometry cannot settle.
         if (!session.battery.isLayoutRequested() && session.widthPreDrawGuard.shouldDefer(
                 session.battery.getWidth(), resolved, session.module.morphValue(),
-                closedEndpoint || session.neighbourBoundaryActive
+                closedEndpoint
             )
         ) {
             session.requestLayout()
@@ -239,13 +183,6 @@ object ControlCenterRowReservation {
         // A wider committed slot is legitimate: record the neighbour's actual
         // position instead of waiting forever for an unnecessary shrink.
         session.battery.getLocationOnScreen(session.transitionRowOrigin)
-        if (!java.lang.Float.isFinite(session.expandedNeighbourBoundary)) {
-            session.module.log(
-                4, ModuleMain.Companion.TAG, ("neighbourAnchorCaptured control="
-                        + session.module.control + " morph=" + session.module.morphValue()
-                        + " screenLeft=" + session.transitionRowOrigin[0])
-            )
-        }
         session.expandedNeighbourBoundary = session.nativeRowMotion.rawTargetBatteryLeft(session)
         session.expandedRowBoundary = session.nativeRowMotion.rawSourceBoundary(primary, sourceWidth)
         session.expandedNeighbourSettings = session.module.controlCenterSettings()

@@ -9,7 +9,9 @@ public class IconSession {
     public int scenario, failures, hiddenSignalCount = 2;
     public Throwable lastFailure;
     public boolean nativeRoute;
+    public boolean overlayEnabled = true;
     public final NativeControlCenterTransition nativeClosingOverlay = new NativeControlCenterTransition();
+    public boolean nativeClosingOverlayEnabled() { return overlayEnabled; }
     public boolean nativeClosingOverlayRoute() { return nativeRoute; }
     public final DrawCallStack nativeDrawStack = new DrawCallStack(4);
     public final NativeDraw nativeDrawAdapter = new NativeDraw() {

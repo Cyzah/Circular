@@ -948,89 +948,6 @@ class SessionPaintPolicyTest {
         )
     }
     @Test
-    fun rowDiagnosticContainsEverySolvedRectAndGap() {
-        val input = ControlCenterRowInput()
-        input.reset()
-        input.setBounds(300.0f, 600.0f)
-        input.set(
-            ControlCenterRowComponent.BATTERY, true, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f
-        )
-        input.set(
-            ControlCenterRowComponent.WIFI, true, 40.0f, 0.0f, 0.0f, 0.0f, 6.0f
-        )
-        input.set(
-            ControlCenterRowComponent.CELLULAR, true, 80.0f, 0.0f, 0.0f, 0.0f, 4.0f
-        )
-        val layout = ControlCenterRowLayout()
-        Assert.assertTrue(layout.solve(input))
-        val row = ControlCenterRowSnapshot()
-        Assert.assertTrue(row.copyFrom(layout, 42L))
-        val diagnostic = SessionPaintPolicy.controlCenterRowDiagnostic(
-            6, DualStyle.DUO, row, "none"
-        )
-        Assert.assertTrue(diagnostic.contains("host=6"))
-        Assert.assertTrue(diagnostic.contains("style=DUO"))
-        Assert.assertTrue(diagnostic.contains("batteryRect=200.000..300.000"))
-        Assert.assertTrue(
-            diagnostic.contains(
-                "batteryRect=200.000..300.000,width=100.000"
-            )
-        )
-        Assert.assertTrue(diagnostic.contains("wifiRect=154.000..194.000"))
-        Assert.assertTrue(
-            diagnostic.contains(
-                "wifiRect=154.000..194.000,width=40.000"
-            )
-        )
-        Assert.assertTrue(diagnostic.contains("cellularRect=70.000..150.000"))
-        Assert.assertTrue(
-            diagnostic.contains(
-                "cellularRect=70.000..150.000,width=80.000"
-            )
-        )
-        Assert.assertTrue(diagnostic.contains("batteryWifiGap=6.000"))
-        Assert.assertTrue(diagnostic.contains("wifiCellularGap=4.000"))
-        Assert.assertTrue(diagnostic.contains("outerLeft=0.000"))
-        Assert.assertTrue(diagnostic.contains("outerRight=0.000"))
-        Assert.assertTrue(diagnostic.contains("rowWidth=230.000"))
-        Assert.assertTrue(diagnostic.contains("batteryRightAnchor=300.000"))
-        Assert.assertTrue(diagnostic.contains("generation=42"))
-        Assert.assertTrue(diagnostic.contains("fallbackReason=none"))
-    }
-    @Test
-    fun invalidControlCenterRowDiagnosticIsExplicit() {
-        val diagnostic = SessionPaintPolicy.controlCenterRowDiagnostic(
-            6, DualStyle.DUO, ControlCenterRowSnapshot(), "layout-invalid"
-        )
-        Assert.assertTrue(diagnostic.contains("batteryRect=invalid"))
-        Assert.assertTrue(diagnostic.contains("wifiRect=invalid"))
-        Assert.assertTrue(diagnostic.contains("cellularRect=invalid"))
-        Assert.assertTrue(diagnostic.contains("fallbackReason=layout-invalid"))
-    }
-    @Test
-    fun hostFiveEmitsOnlyItsFallbackDiagnostic() {
-        Assert.assertTrue(
-            SessionPaintPolicy.logsControlCenterRowDiagnostic(
-                6, false
-            )
-        )
-        Assert.assertTrue(
-            SessionPaintPolicy.logsControlCenterRowDiagnostic(
-                5, false
-            )
-        )
-        Assert.assertFalse(
-            SessionPaintPolicy.logsControlCenterRowDiagnostic(
-                5, true
-            )
-        )
-        Assert.assertFalse(
-            SessionPaintPolicy.logsControlCenterRowDiagnostic(
-                0, false
-            )
-        )
-    }
-    @Test
     fun nativeStatusHoldArmsBeforePanelExpansionWorkRuns() {
         Assert.assertTrue(SessionPaintPolicy.shouldHoldNativeIcons(0.03f, true, true))
         Assert.assertFalse(SessionPaintPolicy.shouldHoldNativeIcons(0.02f, true, true))
@@ -1286,40 +1203,6 @@ class SessionPaintPolicyTest {
                 DualStyle.LAYERED, false
             )
         )
-    }
-    @Test
-    fun rowFallbackReasonAndDiagnosticSignatureTrackStateChanges() {
-        Assert.assertEquals(
-            "primary-unavailable", SessionPaintPolicy.controlCenterRowFallbackReason(
-                5, true, false, true, false
-            )
-        )
-        Assert.assertEquals(
-            "target-unavailable", SessionPaintPolicy.controlCenterRowFallbackReason(
-                5, true, true, false, false
-            )
-        )
-        Assert.assertEquals(
-            "stacked-disabled", SessionPaintPolicy.controlCenterRowFallbackReason(
-                6, false, true, true, false
-            )
-        )
-        Assert.assertEquals(
-            "none", SessionPaintPolicy.controlCenterRowFallbackReason(
-                6, true, true, true, true
-            )
-        )
-        val first = SessionPaintPolicy.controlCenterRowDiagnosticSignature(
-            6, 42L, DualStyle.DUO, true, true, true, "none"
-        )
-        val same = SessionPaintPolicy.controlCenterRowDiagnosticSignature(
-            6, 42L, DualStyle.DUO, true, true, true, "none"
-        )
-        val changed = SessionPaintPolicy.controlCenterRowDiagnosticSignature(
-            6, 43L, DualStyle.DUO, true, true, true, "none"
-        )
-        Assert.assertEquals(first, same)
-        Assert.assertFalse(first == changed)
     }
     @Test
     fun verticalIconCentreStaysInsideItsClip() {

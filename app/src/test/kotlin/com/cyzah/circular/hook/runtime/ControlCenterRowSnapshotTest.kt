@@ -135,6 +135,27 @@ class ControlCenterRowSnapshotTest {
         )
     }
 
+    @Test
+    fun collapsedCaptureProjectsHostZeroSnapshotIntoHostSixCoordinates() {
+        val captured = ControlCenterRowSnapshot()
+        val target = ControlCenterRowSnapshot()
+        val capture = CollapsedControlCenterRowCapture()
+        val statusBarHost = Any()
+        Assert.assertTrue(captured.copyFrom(layout(100.0f, true), 41L))
+        Assert.assertTrue(capture.capture(captured, statusBarHost, 420))
+
+        Assert.assertTrue(capture.copyTo(330, statusBarHost, 41L, target))
+        Assert.assertEquals(captured.rowLeft() + 90.0f, target.rowLeft(), EPSILON)
+        Assert.assertEquals(captured.rowRight() + 90.0f, target.rowRight(), EPSILON)
+        Assert.assertEquals(captured.left(ControlCenterRowComponent.BATTERY) + 90.0f,
+            target.left(ControlCenterRowComponent.BATTERY), EPSILON)
+        Assert.assertFalse(capture.copyTo(330, Any(), 41L, target))
+        Assert.assertFalse(target.valid())
+        Assert.assertTrue(capture.capture(captured, statusBarHost, 420))
+        Assert.assertFalse(capture.copyTo(330, statusBarHost, 42L, target))
+        Assert.assertFalse(target.valid())
+    }
+
     companion object {
         private const val EPSILON = 0.001f
 

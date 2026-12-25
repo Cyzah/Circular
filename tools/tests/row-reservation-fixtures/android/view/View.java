@@ -25,6 +25,8 @@ public class View {
     public boolean isLayoutRequested() { return layoutRequested; }
     public void requestLayout() { layouts++; layoutRequested = true; }
     public void invalidate() { invalidations++; }
+    public boolean removeCallbacks(Runnable action) { return true; }
+    public void postOnAnimation(Runnable action) { }
     public Resources getResources() { return resources; }
     public View getRootView() { return root; }
     public void getLocationOnScreen(int[] location) { location[0] = screenX; location[1] = screenY; }

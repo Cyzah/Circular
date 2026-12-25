@@ -6,6 +6,7 @@ import android.graphics.Paint.Align
 import android.graphics.Paint.Join
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.DisplayPolicy
@@ -18,6 +19,32 @@ class TechnologyRenderer {
     private val morphSuffixPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val textMetrics = Paint.FontMetrics()
     private val glyphBounds = Rect()
+    private val measureCache = Array(4) { MeasureEntry() }
+    private val boundsCache = Array(4) { BoundsEntry() }
+    private var measureNext = 0
+    private var boundsNext = 0
+
+    private class MeasureEntry {
+        var value: String? = null
+        var size: Float = 0.0f
+        var typeface: Typeface? = null
+        var features: String? = null
+        var compact: Boolean = false
+        var width: Float = 0.0f
+    }
+
+    private class BoundsEntry {
+        var value: String? = null
+        var size: Float = 0.0f
+        var typeface: Typeface? = null
+        var features: String? = null
+        var compact: Boolean = false
+        var weight: Int = 0
+        var left: Float = 0.0f
+        var top: Float = 0.0f
+        var right: Float = 0.0f
+        var bottom: Float = 0.0f
+    }
 
     fun bounds(value: String?, textSize: Float, normalPaint: Paint, weightPercent: Int, out: RectF) {
         bounds(value, textSize, normalPaint, weightPercent, false, out)
@@ -30,6 +57,16 @@ class TechnologyRenderer {
         out.setEmpty()
         if (value == null || value.isEmpty() || !java.lang.Float.isFinite(textSize) || textSize <= 0.0f) {
             return
+        }
+        val typeface = normalPaint.getTypeface()
+        val features = normalPaint.getFontFeatureSettings()
+        for (entry in boundsCache) {
+            if (entry.value == value && entry.size == textSize && entry.typeface === typeface
+                && entry.features == features && entry.compact == compressFiveGa && entry.weight == weightPercent
+            ) {
+                out.set(entry.left, entry.top, entry.right, entry.bottom)
+                return
+            }
         }
         val base = IconGeometry.technologyBase(value)
         val suffix: String = suffixAfter(value, base)
@@ -46,8 +83,8 @@ class TechnologyRenderer {
             morphPaint.setTextScaleX(1.0f)
         }
         if (!suffix.isEmpty()) {
-            morphSuffixPaint.setTypeface(normalPaint.getTypeface())
-            morphSuffixPaint.setFontFeatureSettings(normalPaint.getFontFeatureSettings())
+            morphSuffixPaint.setTypeface(typeface)
+            morphSuffixPaint.setFontFeatureSettings(features)
             morphSuffixPaint.setTextSize(textSize * SUFFIX_SCALE)
             morphSuffixPaint.setTextScaleX(TechnologyText.Companion.suffixWidthScale(base, suffix, compressFiveGa))
             includeBounds(
@@ -56,6 +93,18 @@ class TechnologyRenderer {
             )
             morphSuffixPaint.setTextScaleX(1.0f)
         }
+        val entry = boundsCache[boundsNext]
+        boundsNext = (boundsNext + 1) and 3
+        entry.value = value
+        entry.size = textSize
+        entry.typeface = typeface
+        entry.features = features
+        entry.compact = compressFiveGa
+        entry.weight = weightPercent
+        entry.left = out.left
+        entry.top = out.top
+        entry.right = out.right
+        entry.bottom = out.bottom
     }
 
     private fun includeBounds(
@@ -192,6 +241,15 @@ class TechnologyRenderer {
         if (value == null || value.isEmpty()) {
             return 0.0f
         }
+        val typeface = normalPaint.getTypeface()
+        val features = normalPaint.getFontFeatureSettings()
+        for (entry in measureCache) {
+            if (entry.value == value && entry.size == textSize && entry.typeface === typeface
+                && entry.features == features && entry.compact == compressFiveGa
+            ) {
+                return entry.width
+            }
+        }
         val base = IconGeometry.technologyBase(value)
         val suffix: String = suffixAfter(value, base)
         val normalBase: String = normalBase(base, suffix, compressFiveGa)
@@ -203,15 +261,22 @@ class TechnologyRenderer {
             width += (morphPaint.measureText(condensedBase)
                     * TechnologyText.Companion.baseWidthScale(base, suffix, compressFiveGa))
         }
-        if (suffix.isEmpty()) {
-            return width
+        if (!suffix.isEmpty()) {
+            morphSuffixPaint.setTypeface(typeface)
+            morphSuffixPaint.setFontFeatureSettings(features)
+            morphSuffixPaint.setTextSize(textSize * SUFFIX_SCALE)
+            morphSuffixPaint.setTextScaleX(TechnologyText.Companion.suffixWidthScale(base, suffix, compressFiveGa))
+            width += morphSuffixPaint.measureText(suffix)
+            morphSuffixPaint.setTextScaleX(1.0f)
         }
-        morphSuffixPaint.setTypeface(normalPaint.getTypeface())
-        morphSuffixPaint.setFontFeatureSettings(normalPaint.getFontFeatureSettings())
-        morphSuffixPaint.setTextSize(textSize * SUFFIX_SCALE)
-        morphSuffixPaint.setTextScaleX(TechnologyText.Companion.suffixWidthScale(base, suffix, compressFiveGa))
-        width += morphSuffixPaint.measureText(suffix)
-        morphSuffixPaint.setTextScaleX(1.0f)
+        val entry = measureCache[measureNext]
+        measureNext = (measureNext + 1) and 3
+        entry.value = value
+        entry.size = textSize
+        entry.typeface = typeface
+        entry.features = features
+        entry.compact = compressFiveGa
+        entry.width = width
         return width
     }
 

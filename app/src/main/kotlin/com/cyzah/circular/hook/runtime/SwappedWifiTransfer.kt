@@ -18,7 +18,6 @@ class SwappedWifiTransfer {
     private val motion = SwappedWifiMotion()
     private val transferGlyphs = WifiGlyphRenderer()
     private var openingContent: RingContentOutline? = null
-    private var diagnosticBucket = -1
     private var lastCentreX = 0f
     private var lastScale = 0f
     private var lastHalfWidth = 0f
@@ -81,8 +80,7 @@ class SwappedWifiTransfer {
             glyphWidth,
             glyphHeight,
             progress,
-            targetReady,
-            "base"
+            targetReady
         )
     }
 
@@ -131,8 +129,7 @@ class SwappedWifiTransfer {
             glyphWidth,
             glyphHeight,
             progress,
-            targetReady,
-            "module"
+            targetReady
         )
     }
 
@@ -142,7 +139,6 @@ class SwappedWifiTransfer {
 
     fun reset() {
         this.motion.reset()
-        this.diagnosticBucket = -1
         this.lastCentreX = 0.0f
         this.lastScale = 0.0f
         this.lastHalfWidth = 0.0f
@@ -169,8 +165,7 @@ class SwappedWifiTransfer {
         glyphWidth: Float,
         glyphHeight: Float,
         progress: Float,
-        targetReady: Boolean,
-        sourceKind: String?
+        targetReady: Boolean
     ) {
         val rendered = this.motion.rendered()
         val scale: Float = renderedScale(
@@ -228,80 +223,6 @@ class SwappedWifiTransfer {
                 owner.painter.opacity = savedOpacity
             }
         }
-        logFrame(
-            owner,
-            sourceCentreX,
-            sourceCentreY,
-            sourceScale,
-            targetCentreX,
-            targetCentreY,
-            targetScale,
-            rendered.centreX,
-            centreY,
-            scale,
-            progress,
-            targetReady,
-            sourceKind
-        )
-    }
-
-    private fun logFrame(
-        owner: IconSession,
-        sourceX: Float,
-        sourceY: Float,
-        sourceScale: Float,
-        targetX: Float,
-        targetY: Float,
-        targetScale: Float,
-        renderedX: Float,
-        renderedY: Float,
-        renderedScale: Float,
-        progress: Float,
-        targetReady: Boolean,
-        sourceKind: String?
-    ) {
-        val bucket = min(
-            4,
-            max(
-                0,
-                floor(
-                    (Motion.clamp(progress) * 4.0f
-                            + 0.0001f).toDouble()
-                ).toInt()
-            )
-        )
-        if ((owner.from != 5 && owner.from != 6)
-            || this.diagnosticBucket == bucket
-        ) {
-            return
-        }
-        this.diagnosticBucket = bucket
-        owner.battery.getLocationOnScreen(
-            owner.batteryShapeFrameLocation
-        )
-        val screenOriginX = owner.batteryShapeFrameLocation[0]
-        val screenOriginY = owner.batteryShapeFrameLocation[1]
-        owner.module.log(
-            6,
-            ModuleMain.Companion.TAG,
-            ("swappedWifiFrame host=" + owner.from
-                    + " style="
-                    + owner.module.controlCenterSettings().dualStyle()
-                    + " sourceKind=" + sourceKind
-                    + " progress=" + progress
-                    + " targetReady=" + targetReady
-                    + " source=" + sourceX + "," + sourceY
-                    + "/" + sourceScale
-                    + " target=" + targetX + "," + targetY
-                    + "/" + targetScale
-                    + " rendered=" + renderedX + "," + renderedY
-                    + "/" + renderedScale
-                    + " screenOrigin=" + screenOriginX
-                    + "," + screenOriginY
-                    + " renderedScreen="
-                    + (screenOriginX + renderedX)
-                    + "," + (screenOriginY + renderedY))
-        )
     }
 
     companion object {

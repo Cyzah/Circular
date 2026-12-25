@@ -38,9 +38,6 @@ class NativeStatusIconHold(module: ModuleMain) {
     fun activate() {
         val now = SystemClock.uptimeMillis()
         val wasActive = this.holdUntil > now
-        if (!wasActive) {
-            this.module!!.log(4, ModuleMain.Companion.TAG, "nativeStatusIconHold=active")
-        }
         this.holdUntil = now + HOLD_MS
         this.main.removeCallbacks(this.releaseTask)
         this.main.postDelayed(this.releaseTask, HOLD_MS)
@@ -99,7 +96,6 @@ class NativeStatusIconHold(module: ModuleMain) {
             return
         }
         this.holdUntil = 0L
-        this.module.log(4, ModuleMain.Companion.TAG, "nativeStatusIconHold=released")
         refreshSessions(false)
     }
 

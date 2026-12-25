@@ -367,17 +367,6 @@ class ControlCenterRowCoordinatorTest {
     }
 
     @Test
-    fun diagnosticSignatureIsClaimedOnlyWhenItChanges() {
-        val measurement = FakeMeasurement()
-        val coordinator =
-            ControlCenterRowCoordinator(measurement)
-
-        Assert.assertTrue(coordinator.claimDiagnostic(9L))
-        Assert.assertFalse(coordinator.claimDiagnostic(9L))
-        Assert.assertTrue(coordinator.claimDiagnostic(10L))
-    }
-
-    @Test
     fun disconnectedWifiShrinksHostAndCellularTogether() {
         val measurement = FakeMeasurement()
         val coordinator = ControlCenterRowCoordinator(measurement)

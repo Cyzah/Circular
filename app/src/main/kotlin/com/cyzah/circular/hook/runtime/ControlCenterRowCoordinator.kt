@@ -1,6 +1,7 @@
 package com.cyzah.circular.hook.runtime
 
 import android.os.SystemClock
+import com.cyzah.circular.core.graphics.animation.Motion
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -70,6 +71,15 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
     private val transitionSource = ControlCenterRowSnapshot()
     private val transitionTarget = ControlCenterRowSnapshot()
     private var transitionHostWidth = 0
+    private val hostOrigin = IntArray(2)
+    private var snapshotHostOriginX = Int.MIN_VALUE
+    private var snapshotHostWidth = 0
+    // Expanded geometry follows the live host right; compact geometry stays on screen.
+    // A reversal starts between those anchors, so retain its interpolated weight.
+    private var sourceExpandedAnchor = 1.0f
+    private var targetExpandedAnchor = 0.0f
+    private var transitionProgress = 0.0f
+    private var settledExpandedAnchor = 0.0f
     private val reflowFrame: Runnable = object : Runnable {
         override fun run() {
             if (owner == null || owner!!.closed) {
@@ -93,7 +103,6 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
     private val stable = ControlCenterRowSnapshot()
     private val settled = ControlCenterRowSnapshot()
     private val transition = ControlCenterRowTransitionState()
-    private var lastDiagnosticSignature = Long.MIN_VALUE
 
     constructor(owner: IconSession) : this(SessionMeasurementSource(owner)) {
         this.owner = owner
@@ -145,7 +154,8 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
         target: ControlCenterRowSnapshot?,
         generation: Long,
         hostRight: Float = if (this.owner == null) Float.NaN else this.owner!!.battery.getWidth()
-            .toFloat()
+            .toFloat(),
+        expandedTarget: Boolean = target != null && target.generation() == this.stable.generation()
     ): Boolean {
         var target = target
         if (target == null || !target.valid() || target.generation() != generation) {
@@ -155,10 +165,14 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
             return false
         }
         var source = currentSnapshot()
+        val sourceAnchor = if (this.transition.active())
+            currentExpandedAnchor()
+        else if (this.settled.valid()) this.settledExpandedAnchor else 1.0f
+        val targetAnchor = if (expandedTarget) 1.0f else 0.0f
         var hostWidth = measuredHostWidthPx()
         if (java.lang.Float.isFinite(hostRight)) {
             hostWidth = max(hostWidth, ceil(hostRight.toDouble()).toInt())
-            if (target.generation() == this.stable.generation()
+            if (expandedTarget
                 && this.transitionTarget.copyTranslatedFrom(
                     target, hostRight - target.rowRight()
                 )
@@ -182,6 +196,14 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
             return false
         }
         this.transitionHostWidth = hostWidth
+        this.sourceExpandedAnchor = sourceAnchor
+        this.targetExpandedAnchor = targetAnchor
+        this.transitionProgress = 0.0f
+        if (this.owner != null) {
+            this.owner!!.battery.getLocationOnScreen(this.hostOrigin)
+            this.snapshotHostOriginX = this.hostOrigin[0]
+            this.snapshotHostWidth = this.owner!!.battery.getWidth()
+        }
         this.reflow.clear()
         scheduleReflow()
         return true
@@ -191,10 +213,16 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
         progress: Float,
         output: ControlCenterRowSnapshot?
     ): Boolean {
-        return this.transition.sample(progress, output)
+        synchronizeHostGeometry()
+        if (!this.transition.sample(progress, output)) {
+            return false
+        }
+        this.transitionProgress = Motion.clamp(progress)
+        return true
     }
 
     fun finishTransition() {
+        synchronizeHostGeometry()
         val wasActive = this.transition.active()
         if (!wasActive) {
             this.transition.clear()
@@ -204,6 +232,7 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
         if (!this.settled.copyFrom(this.transition.current())) {
             this.settled.clear()
         }
+        this.settledExpandedAnchor = this.targetExpandedAnchor
         this.transition.clear()
     }
 
@@ -263,19 +292,12 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
         return !this.transition.active() && !this.settled.valid()
     }
 
-    fun claimDiagnostic(signature: Long): Boolean {
-        if (signature == this.lastDiagnosticSignature) {
-            return false
-        }
-        this.lastDiagnosticSignature = signature
-        return true
-    }
-
     fun stableSnapshot(): ControlCenterRowSnapshot {
         return this.stable
     }
 
     fun currentSnapshot(): ControlCenterRowSnapshot {
+        synchronizeHostGeometry()
         return if (this.transition.active())
             this.transition.current()
         else
@@ -283,5 +305,38 @@ class ControlCenterRowCoordinator(measurementSource: MeasurementSource) {
                 this.settled
             else
                 if (this.reflow.active()) this.reflowDraw else this.stable
+    }
+
+    private fun currentExpandedAnchor(): Float {
+        return Motion.mix(this.sourceExpandedAnchor, this.targetExpandedAnchor, this.transitionProgress)
+    }
+
+    private fun synchronizeHostGeometry() {
+        val session = this.owner ?: return
+        if (!this.transition.active() && !this.settled.valid()) return
+        session.battery.getLocationOnScreen(this.hostOrigin)
+        val originX = this.hostOrigin[0]
+        val width = session.battery.getWidth()
+        if (this.snapshotHostOriginX != Int.MIN_VALUE) {
+            val originShift = (this.snapshotHostOriginX - originX).toFloat()
+            val rightShift = (width - this.snapshotHostWidth).toFloat() - originShift
+            if (originShift != 0.0f || rightShift != 0.0f) {
+                if (this.transition.active()) {
+                    this.transition.translate(
+                        originShift + rightShift * this.sourceExpandedAnchor,
+                        originShift + rightShift * this.targetExpandedAnchor,
+                        originShift + rightShift * currentExpandedAnchor()
+                    )
+                    this.transitionHostWidth = max(this.transitionHostWidth, width)
+                }
+                if (this.settled.valid()) {
+                    this.settled.copyTranslatedFrom(
+                        this.settled, originShift + rightShift * this.settledExpandedAnchor
+                    )
+                }
+            }
+        }
+        this.snapshotHostOriginX = originX
+        this.snapshotHostWidth = width
     }
 }

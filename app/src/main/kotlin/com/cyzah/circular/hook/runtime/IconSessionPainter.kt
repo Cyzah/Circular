@@ -13,11 +13,9 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
-import com.cyzah.circular.core.graphics.geometry.BatteryShapeLayout
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.domain.settings.DualStyle
-import com.cyzah.circular.domain.settings.StatusColors
 import kotlin.math.min
 
 class IconSessionPainter {
@@ -523,148 +521,10 @@ class IconSessionPainter {
         val shapeOriginX = this.batteryShape.originX
         val shapeOriginY = this.batteryShape.originY
         val unit = this.batteryShape.unit
-        val canonicalMinimum = this.batteryShape.canonicalMinimum
-        val frameMinimum = this.batteryShape.frameMinimum
-        val collapse = this.batteryShape.collapse
-        val endX = this.batteryShape.endX
-        val endY = this.batteryShape.endY
         val placement = this.batteryShape.placement
         val contentBattery = this.batteryShape.contentBattery
         val transferState = owner.module.batteryTransferState()
-        if (owner.lastBatteryShapeStage
-            != owner.batteryShapeGeometry.stage
-        ) {
-            owner.lastBatteryShapeStage = owner.batteryShapeGeometry.stage
-            owner.module.log(
-                5,
-                ModuleMain.Companion.TAG,
-                ("batteryShapeStage=" + owner.lastBatteryShapeStage
-                        + " collapse=" + collapse
-                        + " control=" + owner.module.control
-                        + " morph=" + owner.module.morphValue()
-                        + " size=" + owner.batteryShapeGeometry.width
-                        + "x" + owner.batteryShapeGeometry.height
-                        + " centre=" + owner.batteryShapeGeometry.centreX
-                        + "," + owner.batteryShapeGeometry.centreY
-                        + " end=" + endX + "," + endY)
-            )
-        }
         val batteryTint = batteryTint(owner, plainTint)
-        if (!owner.batteryShapeFrameCaptured) {
-            owner.batteryShapeFrameCaptured = true
-            canvas.getClipBounds(owner.batteryShapeFrameClip)
-            owner.battery.getLocationOnScreen(
-                owner.batteryShapeFrameLocation
-            )
-            owner.module.log(
-                4,
-                ModuleMain.Companion.TAG,
-                ("batteryShapeFrame host=" + owner.from
-                        + " view=" + owner.battery.getWidth()
-                        + "x" + owner.battery.getHeight()
-                        + " screen="
-                        + owner.batteryShapeFrameLocation[0] + ","
-                        + owner.batteryShapeFrameLocation[1]
-                        + " clip=" + owner.batteryShapeFrameClip
-                        + " origin=" + shapeOriginX + ","
-                        + shapeOriginY
-                        + " minimum=" + minimum
-                        + " batteryMinimum=" + canonicalMinimum
-                        + " batteryFrame=" + frameMinimum
-                        + " shape=" + owner.batteryShapeGeometry.width
-                        + "x" + owner.batteryShapeGeometry.height
-                        + " center=" + owner.batteryShapeGeometry.centreX
-                        + "," + owner.batteryShapeGeometry.centreY
-                        + " end=" + endX + "," + endY
-                        + " stage=" + owner.batteryShapeGeometry.stage
-                        + " battery=" + owner.module.state.battery
-                        + " tint=" + StatusColors.hex(batteryTint)
-                        + " number=" + placement
-                        + " wifiKnown=" + owner.module.state.wifiKnown
-                        + " showWifi=" + owner.module.state.showWifi()
-                        + " wifiLevel=" + owner.module.state.wifiLevel
-                        + " wifiPaint=module"
-                        + " wifiScale="
-                        + SessionPaintGeometry.Companion.controlCenterWifiCanvasScale(owner, 1.0f)
-                        + " wifiRight=" + wifiRightBoundary
-                        + " painterMask=" + owner.painterMask
-                        + " numberTextSvg="
-                        + BatteryTransferConfig.numberTextSizeSvg(
-                    placement
-                )
-                        + " numberRendered120="
-                        + (BatteryTransferConfig.numberTextSizeSvg(
-                    placement
-                )
-                        * owner.batteryShapeGeometry.height
-                        / BatteryTransferConfig.SVG_HEIGHT)
-                        + " body120="
-                        + BatteryShapeLayout.bodyWidthUnits(placement)
-                        + "x"
-                        + BatteryShapeLayout.bodyHeightUnits(placement)
-                        + " cornerRadiusSvg="
-                        + BatteryTransferConfig.BODY_RADIUS
-                        + " bodyRightControlSvg="
-                        + BatteryTransferConfig.BODY_RIGHT_CONTROL_X
-                        + " chargedClipEnabled="
-                        + BatteryShapeLayout.clipsChargedArea(
-                    owner.module.state.battery
-                )
-                        + " chargedClip="
-                        + BatteryShapeLayout.chargedClipLeftSvg()
-                        + ","
-                        + BatteryShapeLayout.chargedClipTopSvg()
-                        + "-"
-                        + BatteryTransferConfig.chargedBodyRightSvg(
-                    owner.module.state.battery
-                )
-                        + ","
-                        + BatteryShapeLayout.chargedClipBottomSvg()
-                        + " terminalSvg="
-                        + BatteryTransferConfig.TERMINAL_START_X
-                        + ","
-                        + BatteryTransferConfig.TERMINAL_TOP_Y
-                        + "-"
-                        + BatteryTransferConfig.TERMINAL_END_X
-                        + ","
-                        + BatteryTransferConfig.TERMINAL_BOTTOM_Y
-                        + " batteryStroke=none terminalStroke=none")
-            )
-        }
-        if ((owner.batteryShapeGeometry.stage
-                    == BatteryShapeGeometry.Stage.POINT)
-            && !owner.batteryPointFrameLogged
-        ) {
-            owner.batteryPointFrameLogged = true
-            owner.battery.getLocationOnScreen(
-                owner.batteryShapeFrameLocation
-            )
-            owner.module.log(
-                4,
-                ModuleMain.Companion.TAG,
-                ("batteryPointFrame host=" + owner.from
-                        + " pointScreenX="
-                        + (owner.batteryShapeFrameLocation[0]
-                        + (shapeOriginX
-                        + (owner.batteryShapeGeometry.centreX * unit)))
-                        + " pointScreenY="
-                        + (owner.batteryShapeFrameLocation[1]
-                        + (shapeOriginY
-                        + (owner.batteryShapeGeometry.centreY * unit)))
-                        + " ringStartX="
-                        + owner.batteryTransferProjection.startScreenX
-                        + " ringStartY="
-                        + owner.batteryTransferProjection.startScreenY
-                        + " centerX="
-                        + owner.batteryShapeGeometry.centreX
-                        + " startLocalX="
-                        + owner.batteryTransferProjection.startLocalX
-                        + " originX=" + shapeOriginX
-                        + " unit=" + unit)
-            )
-        }
-
-        owner.module.setFastChargeBadgeStatus("disabled")
         val reopeningLayer = if (transferState.openingAlpha() < 1.0f)
             canvas.saveLayerAlpha(null, Math.round(255 * transferState.openingAlpha()))
         else
@@ -674,7 +534,6 @@ class IconSessionPainter {
         try {
             canvas.translate(shapeOriginX, shapeOriginY)
             canvas.scale(unit, unit)
-            owner.module.markBatteryShapeDraw(owner.from)
             owner.batteryShapeRenderer.draw(
                 canvas,
                 owner.painter,
@@ -812,7 +671,6 @@ class IconSessionPainter {
                     density * ControlCenterAppearance.CAPSULE_WIFI_LEFT_GAP_DP,
                     fMorph
                 )
-        SignalMotionDiagnostics.maybeLog(owner, fMorph, fSignalXProgress)
         owner.stackedOverlay.frame(
             fLeft0 - signalRowShiftX,
             fRight0 - signalRowShiftX,
@@ -861,23 +719,22 @@ class IconSessionPainter {
     }
 
     fun recordPaint(owner: IconSession) {
-        if (owner.keyguard != null) {
-            owner.captureKeyguard()
-            val z = owner.ambient
-            val moduleMain = owner.module
-            if (!z) {
-                moduleMain.lastLockPaint = System.currentTimeMillis()
-                owner.captureRealLockFrame()
-                if (!owner.returnCapturePending || owner.module.control != 0.0f || !owner.keyguard.isShown()) {
-                    return
-                }
-                owner.module.firstLockReturn =
-                    ModuleMain.Companion.stamp(owner.module.lastLockPaint) + " " + owner.lastRealFrame
-                owner.returnCapturePending = false
+        if (!com.cyzah.circular.BuildConfig.DIAGNOSTIC_REPORTS || owner.keyguard == null) return
+        owner.captureKeyguard()
+        val z = owner.ambient
+        val moduleMain = owner.module
+        if (!z) {
+            moduleMain.lastLockPaint = System.currentTimeMillis()
+            owner.captureRealLockFrame()
+            if (!owner.returnCapturePending || owner.module.control != 0.0f || !owner.keyguard.isShown()) {
                 return
             }
-            moduleMain.lastAodPaint = System.currentTimeMillis()
+            owner.module.firstLockReturn =
+                ModuleMain.Companion.stamp(owner.module.lastLockPaint) + " " + owner.lastRealFrame
+            owner.returnCapturePending = false
+            return
         }
+        moduleMain.lastAodPaint = System.currentTimeMillis()
     }
 
     @Throws(Throwable::class)

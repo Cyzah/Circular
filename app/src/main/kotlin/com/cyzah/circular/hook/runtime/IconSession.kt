@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.ViewTreeObserver.OnPreDrawListener
+import com.cyzah.circular.BuildConfig
 import com.cyzah.circular.core.graphics.BatteryShapeRenderer
 import com.cyzah.circular.core.graphics.BatteryTransferRingRenderer
 import com.cyzah.circular.core.graphics.IconPainter
@@ -86,7 +87,6 @@ class IconSession(
     @JvmField var expandedRowBoundary: Float = Float.NaN
     @JvmField val nativeRowMotion: NativeRowMotion = NativeRowMotion()
     @JvmField val expandedNeighbourCapture: ExpandedNeighbourCapture = ExpandedNeighbourCapture()
-    @JvmField var neighbourBoundaryActive: Boolean = false
     @JvmField var expandedNeighbourSettings: SessionSettings? = null
     @JvmField var expandedNeighbourRtl: Boolean = false
     @JvmField var expandedNeighbourConfiguration: Int = 0
@@ -97,17 +97,9 @@ class IconSession(
     @JvmField val nativeClosingOverlay: NativeControlCenterTransition = NativeControlCenterTransition()
     @JvmField val batteryShapeRenderer: BatteryShapeRenderer = BatteryShapeRenderer()
     @JvmField val batteryShapeGeometry: BatteryShapeGeometry = BatteryShapeGeometry()
-    @JvmField var lastBatteryShapeStage: BatteryShapeGeometry.Stage? = null
     @JvmField val batteryRingRenderer: BatteryTransferRingRenderer = BatteryTransferRingRenderer()
     @JvmField val batteryTransferProjection: BatteryTransferProjection = BatteryTransferProjection()
     @JvmField val swappedWifiTransfer: SwappedWifiTransfer = SwappedWifiTransfer()
-    @JvmField val batteryShapeFrameClip: Rect = Rect()
-    @JvmField val batteryShapeFrameLocation: IntArray = IntArray(2)
-    @JvmField var batteryShapeFrameCaptured: Boolean = false
-    @JvmField var batteryPointFrameLogged: Boolean = false
-    @JvmField var wifiScaleDiagnosticBucket: Int = -1
-    @JvmField var signalStageDiagnosticBucket: Int = -1
-    @JvmField var lastLifecycleDiagnostic: String = ""
     @JvmField val parts: ArrayList<View> = ArrayList<View>()
     @JvmField val nativeDrawStack: DrawCallStack = DrawCallStack(4)
     @JvmField val nativeDrawAdapter: NativeDraw = object : NativeDraw {
@@ -181,7 +173,9 @@ class IconSession(
             this.battery.getDrawingTime(),
             module.frameWork
         )
-        if (this.from == 5) this.nativeClosingOverlay.beforeDraw(this)
+        if (this.from == 5 && nativeClosingOverlayEnabled()) {
+            this.nativeClosingOverlay.beforeDraw(this)
+        }
         module.drawingClips.update(this)
         val rowAlpha = mergedNativeRowAlpha()
         if (rowAlpha != this.nativeRowAlpha) {
@@ -257,16 +251,22 @@ class IconSession(
             return true
         }
         // Pre-draw and paint share this traversal; getDrawingTime can advance between them.
-        this.diagnostics.beginFrame()
+        if (BuildConfig.DIAGNOSTIC_REPORTS) {
+            this.diagnostics.beginFrame()
+        }
         try {
             val jSurfaceStamp = surfaceStamp()
             if (jSurfaceStamp != this.observedSurface) {
                 this.observedSurface = jSurfaceStamp
                 changed()
-                captureRealLockFrame()
+                if (BuildConfig.DIAGNOSTIC_REPORTS) {
+                    captureRealLockFrame()
+                }
                 return !this.host.isLayoutRequested()
             }
-            captureRealLockFrame()
+            if (BuildConfig.DIAGNOSTIC_REPORTS) {
+                captureRealLockFrame()
+            }
         } catch (th: Throwable) {
             if (SystemClock.elapsedRealtime() >= this.failedUntil) {
                 fail("keyguard visibility", th)
@@ -334,13 +334,14 @@ class IconSession(
             ))
     }
 
-    fun nativeClosingOverlayRoute(): Boolean {
+    fun nativeClosingOverlayEnabled(): Boolean {
         val settings = module.sessionSettings()
-        return this.from == 5 && !this.closed && !this.ambient
-                && settings.mode() == 2 && settings.compatible()
-                && NativeClosingMotion.eligible(
-            settings.stackedShade(), settings.keepMergedShade()
-        )
+        return this.from == 5 && settings.mode() == 2 && settings.compatible()
+                && NativeClosingMotion.eligible(settings.stackedShade(), settings.keepMergedShade())
+    }
+
+    fun nativeClosingOverlayRoute(): Boolean {
+        return !this.closed && !this.ambient && nativeClosingOverlayEnabled()
                 && module.state.readyForMerge() && module.state.stackedReady()
                 && module.networks?.uiReady() == true
                 && NativeClosingMotion.usesFakeFrame(module.control, module.shade,
@@ -550,6 +551,13 @@ class IconSession(
             return
         }
         try {
+            val wasAmbient = this.ambient
+            val wasDraw = this.draw
+            val wasMerge = this.merge
+            val wasStacked = this.stackedActive
+            val oldProgress = this.progress
+            val oldBattery = module.state.battery
+            val oldCharging = module.state.charging
             val z = if (this.keyguard == null || module.isBrightKeyguard(this.keyguard, this.battery)) false else true
             val z2 = this.ambient xor z
             this.ambient = z
@@ -558,11 +566,11 @@ class IconSession(
                 module.state.battery = i
                 module.state.charging = module.charging!!.getBoolean(this.battery)
             }
+            val batteryChanged = oldBattery != module.state.battery || oldCharging != module.state.charging
             val zEligible = eligible()
             if (zEligible && module.state.battery < 0) {
                 this.reason = "battery-not-ready"
             }
-            val z3 = zEligible && module.state.battery >= 0
             val networkReady = module.state.readyForMerge() && module.networks?.uiReady() == true
             val z4 = PresentationPolicy.ownsMerged(
                 zEligible, module.state.battery >= 0,
@@ -575,15 +583,17 @@ class IconSession(
             val zStacked = stackedWanted(z4)
             var z5 =
                 if (z4 == this.draw && z4 == this.merge && !z2 && this.progress == fExpansion && zStacked == this.stackedActive) false else true
-            // 制式文本（5GA↔5G、卡失服、自定义制式规则）宽度变了：原生槽位占位与双排盒子都要重新量。
-            // 只重画不重排的话，条带会停在旧左缘、文本按新宽度右对齐，屏幕上就是「双排信号栏没更新位置」。
             if (this.from == 5 || this.from == 6) {
-                val fReserveNow = stackedReservePx(this.battery.getResources().getDisplayMetrics().density)
-                if (this.stackedReserveSeen >= 0.0f && abs(fReserveNow - this.stackedReserveSeen) > 0.5f) {
-                    this.stackedBoxWidth = 0.0f
-                    z5 = true
+                if (zStacked || wasStacked) {
+                    val fReserveNow = stackedReservePx(this.battery.getResources().getDisplayMetrics().density)
+                    if (this.stackedReserveSeen >= 0.0f && abs(fReserveNow - this.stackedReserveSeen) > 0.5f) {
+                        this.stackedBoxWidth = 0.0f
+                        z5 = true
+                    }
+                    this.stackedReserveSeen = fReserveNow
+                } else {
+                    this.stackedReserveSeen = -1.0f
                 }
-                this.stackedReserveSeen = fReserveNow
             }
             this.draw = z4
             this.merge = z4
@@ -593,27 +603,12 @@ class IconSession(
                 this.module.drawingClips.release(this)
                 this.nativeRowMotion.discard()
             }
-            val lifecycleDiagnostic = ("sessionState host=" + this.from
-                    + " draw=" + this.draw
-                    + " merge=" + this.merge
-                    + " hold=" + this.stackedHold
-                    + " ambient=" + this.ambient
-                    + " reason=" + this.reason
-                    + " controlOpen="
-                    + (module.control > 0.02f)
-                    + " shadeOpen="
-                    + (module.shade > 0.02f)
-                    + (if (!z4 && z3) " readiness=" + module.state.wifiKnown + "/" + module.state.wifiEnabled + "/" + module.state.wifiConnected + "/" + module.state.wifiLevel + " mobile=" + module.state.mobileKnown + "/" + module.state.simPresent + "/" + module.state.inService + "/" + module.state.mobileLevel + " network=" + (module.networks?.diagnostic() ?: "missing") else ""))
-            if ((this.from == 0 || this.from == 1 || this.from == 5 || this.from == 6)
-                && lifecycleDiagnostic != this.lastLifecycleDiagnostic
-            ) {
-                this.lastLifecycleDiagnostic = lifecycleDiagnostic
-                module.log(6, ModuleMain.Companion.TAG, lifecycleDiagnostic)
-            }
             if (!module.stackedOn()) {
                 this.stackedHold = false
             }
-            this.handoff.progress(this.progress)
+            if (z5 || oldProgress != fExpansion) {
+                this.handoff.progress(this.progress)
+            }
             if (!this.merge || this.ambient) {
                 this.returnCapturePending = false
             }
@@ -625,21 +620,27 @@ class IconSession(
             ) {
                 module.releaseClosedAnchors()
             }
-            reconcileIsland()
+            if (z5 || batteryChanged) {
+                reconcileIsland()
+            }
             if (z5) {
                 if (!this.draw) {
-                    module.updateChargeAndText!!.invoke(this.battery, *arrayOfNulls<Any>(0))
+                    module.updateChargeAndText!!.invoke(this.battery, *NO_ARGS)
                 }
                 requestLayout()
                 invalidateSignals()
             }
-            if (this.draw) {
+            if (this.draw && (z5 || batteryChanged || wasDraw != this.draw)) {
                 this.battery.setContentDescription(module.state.description())
             }
-            captureKeyguard()
+            if (BuildConfig.DIAGNOSTIC_REPORTS && (z5 || batteryChanged)) {
+                captureKeyguard()
+            }
             this.battery.invalidate()
-            module.scheduleBurnIn()
-            if (this.from == 0 || this.from == 5 || this.from == 6) {
+            if (z5) {
+                module.scheduleBurnIn()
+            }
+            if ((this.from == 0 || this.from == 5 || this.from == 6) && (z5 || batteryChanged)) {
                 module.refreshBatteryTransferMotion()
             }
         } catch (th: Throwable) {
@@ -691,13 +692,12 @@ class IconSession(
             this.progress = fExpansion
             this.handoff.progress(fExpansion)
             if (this.merge) {
-                if (!this.battery.isLayoutRequested() && ControlCenterRowReservation.expansionChangesWidth(this)) {
-                    requestLayout()
-                }
                 this.battery.invalidate()
             }
         }
-        captureKeyguard()
+        if (BuildConfig.DIAGNOSTIC_REPORTS) {
+            captureKeyguard()
+        }
     }
 
     /**
@@ -867,24 +867,28 @@ class IconSession(
                 return this@IconSession.isSignalParentStale((obj as kotlin.collections.MutableMap.MutableEntry<*, *>?)!!)
             }
         })
+        this.stackedSlotWidths.clear()
+        if (!this.merge || this.ambient) {
+            return
+        }
         val i3 = module.spacingField!!.getInt(this.icons)
         var i4 = 0
-        this.stackedSlotWidths.clear()
         val zReserve = stackedReserve()
+        val overlayRoute = nativeClosingOverlayRoute()
         for (i5 in 0..<this.icons.getChildCount()) {
             val childAt = this.icons.getChildAt(i5)
             val name = childAt.javaClass.getName()
             if ("com.android.systemui.statusbar.pipeline.wifi.ui.view.ModernStatusBarWifiView" != name && "com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernStatusBarMobileView" != name) {
                 if (true == module.displayVisible!!.invoke(
                         childAt,
-                        *arrayOfNulls<Any>(0)
+                        *NO_ARGS
                     ) && (true != module.displayBlocked!!.invoke(
                         childAt,
-                        *arrayOfNulls<Any>(0)
+                        *NO_ARGS
                     )) && !(module.ignoredSlots!!.get(this.icons) as MutableList<*>).contains(
                         module.displaySlot!!.invoke(
                             childAt,
-                            *arrayOfNulls<Any>(0)
+                            *NO_ARGS
                         )
                     )
                 ) {
@@ -895,28 +899,25 @@ class IconSession(
                 if ("com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernStatusBarMobileView" == name) {
                     module.scanSignal(childAt, 0)
                 }
-                if (this.merge && !this.ambient) {
-                    val zPart = wanted(childAt)
-                    val overlayRoute = nativeClosingOverlayRoute()
-                    if (overlayRoute) {
-                        // SystemUI retains layout and visibility requests; the transition leases
-                        // only captured image leaves once its replacement frame is ready.
-                        continue
-                    }
-                    // 合并态下原生的 Wi-Fi / 蜂窝图标一律隐藏（模块自己画）：wanted 只决定它要不要参与排布，
-                    // 不参与的那些也要藏，否则 MIUI 中途点亮（Wi-Fi 刚连上）时会在模块的块上叠一个原生图标
-                    module.visibleState!!.invoke(childAt, 0, false)
-                    if (zPart) {
-                        module.measureChild!!.invoke(
-                            this.icons, childAt, View.MeasureSpec.makeMeasureSpec(
-                                View.MeasureSpec.getSize(i),
-                                View.MeasureSpec.UNSPECIFIED
-                            ), i2
-                        )
-                        if (childAt.getMeasuredWidth() > 0) {
-                            this.parts.add(childAt)
-                            this.networkWidth += childAt.getMeasuredWidth() + childAt.getPaddingStart() + childAt.getPaddingEnd() + i3
-                        }
+                if (overlayRoute) {
+                    // SystemUI retains layout and visibility requests; the transition leases
+                    // only captured image leaves once its replacement frame is ready.
+                    continue
+                }
+                val zPart = wanted(childAt)
+                // 合并态下原生的 Wi-Fi / 蜂窝图标一律隐藏（模块自己画）：wanted 只决定它要不要参与排布，
+                // 不参与的那些也要藏，否则 MIUI 中途点亮（Wi-Fi 刚连上）时会在模块的块上叠一个原生图标
+                module.visibleState!!.invoke(childAt, 0, false)
+                if (zPart) {
+                    module.measureChild!!.invoke(
+                        this.icons, childAt, View.MeasureSpec.makeMeasureSpec(
+                            View.MeasureSpec.getSize(i),
+                            View.MeasureSpec.UNSPECIFIED
+                        ), i2
+                    )
+                    if (childAt.getMeasuredWidth() > 0) {
+                        this.parts.add(childAt)
+                        this.networkWidth += childAt.getMeasuredWidth() + childAt.getPaddingStart() + childAt.getPaddingEnd() + i3
                     }
                 }
             }
@@ -1123,7 +1124,9 @@ class IconSession(
         this.draw = false
         this.module.drawingClips.release(this)
         this.reason = "error-" + str
-        captureKeyguard()
+        if (BuildConfig.DIAGNOSTIC_REPORTS) {
+            captureKeyguard()
+        }
         module.scheduleBurnIn()
         if (this.lastError == 0L || jElapsedRealtime - this.lastError > 15000) {
             this.lastError = jElapsedRealtime

@@ -270,16 +270,10 @@ class RingPathAdapter {
     }
 }
 
-/** Builds the painted stroke before removing the actual expanded top-content outline. */
+/** Draws the stroke clipped by the actual top-content cutout without CPU path booleans. */
 internal class ContentClippedStroke {
     private val mask = Path()
-    private val centreline = Path()
-    private val filled = Path()
-    private val combined = Path()
-    private val circle = Path()
     private val segment = Path()
-    private val strokePaint = Paint()
-    private val fillPaint = Paint()
     private val startPosition = FloatArray(2)
     private val endPosition = FloatArray(2)
     private var rightExtension = EMPTY
@@ -316,112 +310,44 @@ internal class ContentClippedStroke {
         val from = Motion.clamp(start)
         val to = Motion.clamp(end)
         if (to <= from || contours.total() <= 0f) return
-        // With no extended terminals, clipping the native round stroke is the
-        // same geometry as expanding and subtracting its fill on the CPU.
-        if (enabled && rightExtension.isEmpty() && leftExtension.isEmpty()
-            && !mask.isEmpty && canvas.isHardwareAccelerated
-            && paint.style == Paint.Style.STROKE && paint.strokeCap == Paint.Cap.ROUND
-        ) {
-            val save = canvas.save()
-            try {
+        val globalStart = contours.total() * from
+        val globalEnd = contours.total() * to
+        measure.setPath(source, false)
+        val save = canvas.save()
+        try {
+            if (enabled && !mask.isEmpty) {
                 canvas.clipOutPath(mask)
-                drawLegacy(canvas, source, measure, contours, paint, from, to)
-            } finally {
-                canvas.restoreToCount(save)
             }
-            return
-        }
-        val ready = if (enabled) try {
-            build(source, measure, contours, paint, from, to)
-        } catch (_: RuntimeException) {
-            false
-        } catch (_: LinkageError) {
-            false
-        } else false
-        if (ready) {
-            fillPaint.set(paint)
-            fillPaint.style = Paint.Style.FILL
-            canvas.drawPath(combined, fillPaint)
-        } else {
-            drawLegacy(canvas, source, measure, contours, paint, from, to)
-        }
-    }
-
-    private fun build(
-        source: Path, measure: PathMeasure, contours: ContourLengths,
-        paint: Paint, start: Float, end: Float
-    ): Boolean {
-        if (!paint.strokeWidth.isFinite() || paint.strokeWidth <= 0f) return false
-        strokePaint.set(paint)
-        strokePaint.style = Paint.Style.STROKE
-        strokePaint.strokeCap = Paint.Cap.BUTT
-        combined.reset()
-        measure.setPath(source, false)
-        val globalStart = contours.total() * start
-        val globalEnd = contours.total() * end
-        for (contour in 0..<contours.count()) {
-            val length = contours.length(contour)
-            val offset = contours.start(contour)
-            val localStart = max(0f, globalStart - offset)
-            val localEnd = min(length, globalEnd - offset)
-            if (localEnd > localStart) {
-                if (!buildContour(measure, length, localStart, localEnd, paint.strokeWidth / 2f)) return false
-                if (combined.isEmpty) combined.set(filled)
-                else if (!combined.op(filled, Path.Op.UNION)) return false
+            for (contour in 0..<contours.count()) {
+                val length = contours.length(contour)
+                val offset = contours.start(contour)
+                val localStart = max(0f, globalStart - offset)
+                val localEnd = min(length, globalEnd - offset)
+                if (localEnd > localStart) {
+                    val extendStart = localStart == 0f && measure.getPosTan(localStart, startPosition, null)
+                            && matches(leftExtension, startPosition)
+                    val extendEnd = localEnd == length && measure.getPosTan(localEnd, endPosition, null)
+                            && matches(rightExtension, endPosition)
+                    segment.reset()
+                    if (extendStart) {
+                        segment.moveTo(leftExtension[leftExtension.size - 2], leftExtension.last())
+                        for (index in leftExtension.size - 4 downTo 0 step 2) {
+                            segment.lineTo(leftExtension[index], leftExtension[index + 1])
+                        }
+                    }
+                    if (measure.getSegment(localStart, localEnd, segment, !extendStart)) {
+                        if (extendEnd) {
+                            for (index in 2 until rightExtension.size step 2) {
+                                segment.lineTo(rightExtension[index], rightExtension[index + 1])
+                            }
+                        }
+                        canvas.drawPath(segment, paint)
+                    }
+                }
+                if (!measure.nextContour()) break
             }
-            if (!measure.nextContour()) break
-        }
-        return combined.op(mask, Path.Op.DIFFERENCE)
-    }
-
-    private fun buildContour(
-        measure: PathMeasure, length: Float, start: Float, end: Float, radius: Float
-    ): Boolean {
-        if (!measure.getPosTan(start, startPosition, null)
-            || !measure.getPosTan(end, endPosition, null)
-        ) return false
-        val extendStart = start == 0f && matches(leftExtension, startPosition)
-        val extendEnd = end == length && matches(rightExtension, endPosition)
-        centreline.reset()
-        if (extendStart) {
-            centreline.moveTo(leftExtension[leftExtension.size - 2], leftExtension.last())
-            for (index in leftExtension.size - 4 downTo 0 step 2) {
-                centreline.lineTo(leftExtension[index], leftExtension[index + 1])
-            }
-        }
-        if (!measure.getSegment(start, end, centreline, !extendStart)) return false
-        if (extendEnd) for (index in 2 until rightExtension.size step 2) {
-            centreline.lineTo(rightExtension[index], rightExtension[index + 1])
-        }
-        filled.reset()
-        if (!strokePaint.getFillPath(centreline, filled)) return false
-        if (!extendStart && !addRoundCap(startPosition, radius)) return false
-        if (!extendEnd && !addRoundCap(endPosition, radius)) return false
-        return true
-    }
-
-    private fun addRoundCap(position: FloatArray, radius: Float): Boolean {
-        circle.reset()
-        circle.addCircle(position[0], position[1], radius, Path.Direction.CW)
-        return filled.op(circle, Path.Op.UNION)
-    }
-
-    private fun drawLegacy(
-        canvas: Canvas, source: Path, measure: PathMeasure, contours: ContourLengths,
-        paint: Paint, start: Float, end: Float
-    ) {
-        val globalStart = contours.total() * start
-        val globalEnd = contours.total() * end
-        measure.setPath(source, false)
-        for (contour in 0..<contours.count()) {
-            val offset = contours.start(contour)
-            val localStart = max(0f, globalStart - offset)
-            val localEnd = min(contours.length(contour), globalEnd - offset)
-            if (localEnd > localStart) {
-                segment.reset()
-                if (measure.getSegment(localStart, localEnd, segment, true)) canvas.drawPath(segment, paint)
-            }
-            if (!measure.nextContour()) break
+        } finally {
+            canvas.restoreToCount(save)
         }
     }
 

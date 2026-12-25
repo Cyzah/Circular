@@ -29,7 +29,18 @@ public final class ControlCenterRowReservationTest {
                 "unresponsive width stops requesting frames", "committed width renews correction budget",
                 "held opening leaves packed native properties unchanged",
                 "fixed expansion width only redraws", "subpixel expansion width only redraws",
-                "changed expansion width still relayouts", "solved primary width only redraws"};
+                "changed expansion width still relayouts", "solved primary width only redraws",
+                "active row aborts when its status host is replaced",
+                "active row retains frozen content when live state changes",
+                "expanded row starts closing at its painted position",
+                "expanded row finishes opening at its painted position",
+                "closing row follows a committed native origin change",
+                "opening row follows a committed native origin change",
+                "held row keeps its screen right across opposite origin and width changes",
+                "held row follows a committed native width change",
+                "held row follows a committed native origin change",
+                "opening aligns a cached expanded row after stable generation changes",
+                "settled closed row keeps its screen position across native layout commits"};
         int failures = 0;
         for (int index = 0; index < names.length; index++) {
             try {
@@ -52,6 +63,17 @@ public final class ControlCenterRowReservationTest {
                     case 15 -> subpixelExpansionWidthOnlyRedraws();
                     case 16 -> changedExpansionWidthStillRelayouts();
                     case 17 -> solvedPrimaryWidthOnlyRedraws();
+                    case 18 -> activeRowAbortsWhenItsStatusHostIsReplaced();
+                    case 19 -> activeRowRetainsFrozenContentWhenLiveStateChanges();
+                    case 20 -> expandedRowStartsClosingAtItsPaintedPosition();
+                    case 21 -> expandedRowFinishesOpeningAtItsPaintedPosition();
+                    case 22 -> closingRowFollowsACommittedNativeOriginChange();
+                    case 23 -> openingRowFollowsACommittedNativeOriginChange();
+                    case 24 -> heldRowFollowsCommittedNativeGeometry(650, 250, 855f, 950f, true);
+                    case 25 -> heldRowFollowsCommittedNativeGeometry(700, 250, 880f, 975f, false);
+                    case 26 -> heldRowFollowsCommittedNativeGeometry(650, 200, 830f, 925f, false);
+                    case 27 -> openingAlignsCachedExpandedRowAfterStableGenerationChanges();
+                    case 28 -> settledClosedRowKeepsItsScreenPositionAcrossNativeLayoutCommits();
                     default -> throw new AssertionError(index);
                 }
                 System.out.println("PASS " + names[index]);
@@ -223,16 +245,11 @@ public final class ControlCenterRowReservationTest {
     }
     private static void changedExpansionWidthStillRelayouts() throws Exception {
         Fixture f = new Fixture(); f.expansionSession(0, 70, 24);
-        f.module.control = .5f; f.target.expansionChanged();
-        equal(1, f.targetBattery.layouts, "24px to 59px must request layout");
-        f.commitExpansionWidth(59);
-        f.module.control = .5001f; f.target.expansionChanged();
-        equal(1, f.targetBattery.layouts, "the committed 59px slot must be reused");
-        f.module.control = 1f; f.target.expansionChanged();
-        equal(2, f.targetBattery.layouts, "full expansion must reserve 94px");
-        f.commitExpansionWidth(94);
-        f.module.control = 0f; f.target.expansionChanged();
-        equal(3, f.targetBattery.layouts, "closing must return the slot to 24px");
+        for (float control : new float[] {.5f, .5001f, 1f, 0f}) {
+            f.module.control = control; f.target.expansionChanged();
+        }
+        equal(0, f.targetBattery.layouts, "expansion changes must not relayout the status row every frame");
+        equal(4, f.targetBattery.invalidations, "expansion changes must keep repainting the row");
     }
     private static void solvedPrimaryWidthOnlyRedraws() throws Exception {
         Fixture f = new Fixture(); f.expansionSession(6, 70, 150);
@@ -242,6 +259,134 @@ public final class ControlCenterRowReservationTest {
         }
         equal(0, f.targetBattery.layouts, "a measured primary row must not remeasure for every morph sample");
         equal(6, f.targetBattery.invalidations, "the solved row must still follow the live gesture");
+    }
+    private static void activeRowAbortsWhenItsStatusHostIsReplaced() throws Exception {
+        Fixture f = new Fixture(); f.activeRowTransition();
+        IconSession previous = f.module.transferHost(0);
+        previous.battery.attached = false; f.module.batteries.remove(previous.battery);
+        View replacementBattery = new View(null);
+        configure(replacementBattery, 840, 160, 48, f.sourceBattery.resources, f.sourceBattery.root);
+        f.session(allocate(IconSession.class), 0, replacementBattery, new ViewGroup(null));
+        if (!f.module.transferHostAttached(0)) throw new AssertionError("Replacement status host must be attached");
+        f.module.state.battery = 51;
+
+        f.source.synchronizeControlCenterRowTransition();
+
+        if (f.source.controlCenterRow.transitioning()) throw new AssertionError("A replaced source host must abort the active row");
+        if (f.source.controlCenterRow.currentSnapshot().valid()) throw new AssertionError("Aborting must discard the previous host's row geometry");
+        equal(51, f.source.rowBatteryForContent(51), "aborting must release frozen content");
+    }
+    private static void activeRowRetainsFrozenContentWhenLiveStateChanges() throws Exception {
+        Fixture f = new Fixture(); f.activeRowTransition();
+        f.module.state.battery = 51; f.module.state.wifiLevel = 3;
+
+        f.source.synchronizeControlCenterRowTransition();
+
+        if (!f.source.controlCenterRow.transitioning()) throw new AssertionError("Live generation changes must preserve the active row");
+        equal(50, f.source.rowBatteryForContent(51), "the same source host retains frozen content");
+    }
+    private static void expandedRowStartsClosingAtItsPaintedPosition() throws Throwable {
+        for (boolean charging : new boolean[] {false, true}) {
+            Fixture f = new Fixture(); f.expandedRowHandoff(charging, 700, 200);
+            f.assertPaintedBattery(750f, 900f, "settled expanded row");
+            f.module.control = .9989f;
+            f.assertPaintedBattery(750f, 900f, "first closing frame");
+            if (!f.source.controlCenterRow.transitioning()) throw new AssertionError("Closing sample must enter the real transition");
+        }
+    }
+    private static void expandedRowFinishesOpeningAtItsPaintedPosition() throws Throwable {
+        for (boolean charging : new boolean[] {false, true}) {
+            Fixture f = new Fixture(); f.expandedRowHandoff(charging, 700, 200);
+            f.reopenTowardsExpanded();
+            f.module.control = .9989f;
+            f.assertPaintedBattery(750f, 900f, "last opening frame");
+            f.module.control = 1f;
+            f.assertPaintedBattery(750f, 900f, "settled opening frame");
+        }
+    }
+    private static void closingRowFollowsACommittedNativeOriginChange() throws Throwable {
+        Fixture f = new Fixture(); f.expandedRowHandoff(true, 700, 200);
+        f.module.control = .9989f;
+        f.assertPaintedBattery(750f, 900f, "closing before native commit");
+        // Charging can change the OEM meter width while its screen right stays at 900px.
+        // The hook lays out stockWidth (250), although the row's measured width is 150.
+        f.commitSourceNativeLayout(650, 250);
+        f.assertPaintedBattery(750f, 900f, "held closing frame after native commit");
+    }
+    private static void openingRowFollowsACommittedNativeOriginChange() throws Throwable {
+        Fixture f = new Fixture(); f.expandedRowHandoff(true, 650, 250);
+        f.reopenTowardsExpanded();
+        f.commitSourceNativeLayout(700, 200);
+        f.module.control = .9989f;
+        f.assertPaintedBattery(750f, 900f, "last opening frame after native commit");
+        f.module.control = 1f;
+        f.assertPaintedBattery(750f, 900f, "settled opening after native commit");
+    }
+    private static void heldRowFollowsCommittedNativeGeometry(
+            int nativeLeft, int nativeWidth, float expectedLeft, float expectedRight,
+            boolean reverseAfterCommit) throws Throwable {
+        Fixture f = new Fixture(); f.expandedRowHandoff(true, 700, 200);
+        f.module.control = .5f;
+        f.assertPaintedBattery(855f, 950f, "half-closed row before native commit");
+        // The fixed closed battery is [960,1000]. Its halfway blend with the live
+        // expanded battery is independently specified in each main-case literal.
+        f.module.state.battery = 51;
+        f.commitSourceNativeLayout(nativeLeft, nativeWidth);
+        f.source.synchronizeControlCenterRowTransition();
+        if (!f.source.controlCenterRow.transitioning())
+            throw new AssertionError("A native layout commit with live battery changes must preserve the active row");
+        equal(50, f.source.rowBatteryForContent(51), "native layout commit retains frozen battery content");
+        f.assertPaintedBattery(expectedLeft, expectedRight, "held half-closed row after native commit");
+        if (reverseAfterCommit) {
+            f.module.control = .6f;
+            f.assertPaintedBattery(855f, 950f, "first reversed frame after native commit");
+            if (!f.source.controlCenterRow.transitioning())
+                throw new AssertionError("Reversal must retain the active row");
+            equal(50, f.source.rowBatteryForContent(51), "reversal retains frozen battery content");
+            f.commitSourceNativeLayout(650, 300);
+            // The reversed source inherits a half-expanded anchor: +50px of live
+            // screen right moves the held first frame by 25px.
+            f.assertPaintedBattery(880f, 975f, "held reversed frame after second native commit");
+            equal(50, f.source.rowBatteryForContent(51), "second native commit retains frozen battery content");
+        }
+    }
+    private static void openingAlignsCachedExpandedRowAfterStableGenerationChanges() throws Throwable {
+        Fixture f = new Fixture(); f.expandedRowHandoff(true, 700, 200);
+        if (f.source.controlCenterRow.stableSnapshot().generation() != 1L)
+            throw new AssertionError("Expanded fixture must cache generation 1");
+        ControlCenterRowCoordinator.MeasurementSource measurement = input -> {
+            input.reset(); input.setBounds(150f, 1000f);
+            input.set(ControlCenterRowComponent.BATTERY, true, 150f, 0f, 0f, 0f, 0f);
+            return true;
+        };
+        set(f.source.controlCenterRow, "measurementSource", measurement);
+        f.module.control = 0f;
+        if (!f.source.controlCenterRow.updateStable(2L, 0L, false)
+                || f.source.controlCenterRow.stableSnapshot().generation() != 2L)
+            throw new AssertionError("Stable row must refresh through its measurement source");
+        f.module.control = .5f; f.source.synchronizeControlCenterRowTransition();
+        f.module.control = .6f; f.source.synchronizeControlCenterRowTransition();
+        f.module.control = .9989f;
+        f.assertPaintedBattery(750f, 900f, "cached expanded endpoint after stable generation refresh");
+    }
+    private static void settledClosedRowKeepsItsScreenPositionAcrossNativeLayoutCommits() throws Throwable {
+        Fixture f = new Fixture(); f.expandedRowHandoff(true, 700, 200);
+        if (!f.module.panelGestureReleased())
+            throw new AssertionError("The fixture must release panel tracking before closing settles");
+        f.module.control = .5f; f.source.synchronizeControlCenterRowTransition();
+        f.module.control = 0f;
+        f.assertPaintedBattery(960f, 1000f, "settled closed row before native commit");
+        if (f.source.controlCenterRow.transitioning() || f.source.controlCenterRow.usesMeasuredGeometry())
+            throw new AssertionError("The closed endpoint must retain a settled transition snapshot");
+        f.commitSourceNativeLayout(650, 250);
+        ControlCenterRowSnapshot settled = f.source.controlCenterRow.currentSnapshot();
+        near(960f, f.sourceBattery.screenX + settled.left(ControlCenterRowComponent.BATTERY),
+                "settled snapshot screen left after native commit");
+        near(1000f, f.sourceBattery.screenX + settled.right(ControlCenterRowComponent.BATTERY),
+                "settled snapshot screen right after native commit");
+        f.reopenTowardsExpanded();
+        f.module.control = 1f;
+        f.assertPaintedBattery(750f, 900f, "reopened row after settled native commit");
     }
     private static final class Fixture {
         final ModuleMain module = allocate(ModuleMain.class);
@@ -292,6 +437,106 @@ public final class ControlCenterRowReservationTest {
         }
         void preDraw() {
             if (!ControlCenterRowReservation.readyAfterAlignment(target)) throw new AssertionError("Pre-draw cancelled");
+        }
+        void activeRowTransition() throws Exception {
+            SettingsValues values = new SettingsValues() {
+                public boolean contains(String key) { return false; }
+                public int getInt(String key, int fallback) { return fallback; }
+                public boolean getBoolean(String key, boolean fallback) { return fallback; }
+                public String getString(String key, String fallback) { return fallback; }
+            };
+            SessionSettings settings = SessionSettings.from(SettingsSnapshot.from(values), true);
+            set(module, "sessionSettings", settings); set(module, "controlCenterSettings", settings.controlCenter());
+            set(module, "keyguards", new IdentityHashMap<View, IconSession>());
+            module.state.battery = 50; module.control = .5f;
+            View statusBattery = new View(null);
+            configure(statusBattery, 840, 160, 48, sourceBattery.resources, sourceBattery.root);
+            session(allocate(IconSession.class), 0, statusBattery, new ViewGroup(null));
+            ControlCenterRowSnapshot collapsed = new ControlCenterRowSnapshot();
+            if (!collapsed.copyTranslatedFrom(source.controlCenterRow.stableSnapshot(), 90)
+                    || !source.controlCenterRow.beginTransition(collapsed, 1L))
+                throw new AssertionError("Invalid active row fixture");
+            IconSessionRowTransition transition = new IconSessionRowTransition(source);
+            set(source, "rowTransition", transition);
+            set(transition, "rowTransitionLastExpansion", .5f);
+            set(transition, "rowTransitionStartExpansion", 1f);
+            set(transition, "rowTransitionExpanding", false);
+            java.lang.reflect.Method freeze = IconSessionRowTransition.class.getDeclaredMethod("freezeRowContent");
+            freeze.setAccessible(true);
+            if (!Boolean.TRUE.equals(freeze.invoke(transition))) throw new AssertionError("Active row must freeze its content");
+            equal(50, source.rowBatteryForContent(51), "active row fixture must expose frozen content");
+        }
+        void expandedRowHandoff(boolean charging, int left, int stockWidth) throws Throwable {
+            activeRowTransition();
+            module.state.charging = charging;
+            module.state.wifiKnown = module.state.mobileKnown = true;
+            module.state.simPresent = module.state.inService = true; module.state.mobileLevel = 3;
+            ControlCenterRowSnapshot measured = new ControlCenterRowSnapshot();
+            if (!measured.copyFrom(source.controlCenterRow.stableSnapshot()))
+                throw new AssertionError("Expanded row measurement must exist");
+            // Keep the actual session owner so beginTransition samples its live host right.
+            ControlCenterRowCoordinator row = new ControlCenterRowCoordinator(source);
+            if (!row.stableSnapshot().copyFrom(measured)) throw new AssertionError("Invalid measured row");
+            set(source, "controlCenterRow", row);
+            IconSessionRowTransition transition = new IconSessionRowTransition(source);
+            set(source, "rowTransition", transition);
+            CollapsedControlCenterRowCapture capture = new CollapsedControlCenterRowCapture();
+            set(module, "collapsedControlCenterRowCapture", capture);
+            java.lang.reflect.Method generation = IconSessionRowTransition.class.getDeclaredMethod("controlCenterRowTargetGeneration");
+            generation.setAccessible(true);
+            long targetGeneration = (Long) generation.invoke(transition);
+            ControlCenterRowSnapshot collapsed = new ControlCenterRowSnapshot();
+            if (!collapsed.copyFromRects(new boolean[] {true, false, false},
+                    new float[] {120, 0, 0}, new float[] {160, 0, 0},
+                    new float[] {40, 0, 0}, targetGeneration)
+                    || !capture.capture(collapsed, module.transferHost(0), 840))
+                throw new AssertionError("Invalid status-row endpoint");
+            commitSourceNativeLayout(left, stockWidth);
+            module.control = 1f;
+            source.synchronizeControlCenterRowTransition();
+        }
+        void reopenTowardsExpanded() {
+            module.control = .5f; source.synchronizeControlCenterRowTransition();
+            module.control = .6f; source.synchronizeControlCenterRowTransition();
+            module.control = .99f; source.synchronizeControlCenterRowTransition();
+        }
+        void assertPaintedBattery(float left, float right, String label) throws Exception {
+            source.synchronizeControlCenterRowTransition();
+            ControlCenterRowSnapshot row = source.controlCenterRow.currentSnapshot();
+            SessionPaintFrame frame = new SessionPaintFrame();
+            java.lang.reflect.Method select = SessionPaintFrame.class.getDeclaredMethod(
+                    "selectRow", IconSession.class, SessionSettings.class);
+            select.setAccessible(true); select.invoke(frame, source, module.controlCenterSettings());
+            if (!frame.solvedRowActive) throw new AssertionError("Painted row must remain solved");
+            // Expected screen endpoints come from each scenario, independently of
+            // the current solved geometry and the OEM host width.
+            near(left, sourceBattery.screenX + frame.solvedRow.left(ControlCenterRowComponent.BATTERY)
+                    + frame.solvedRowTranslationX, label + " screen left");
+            near(right, sourceBattery.screenX + frame.solvedRow.right(ControlCenterRowComponent.BATTERY)
+                    + frame.solvedRowTranslationX, label + " screen right");
+        }
+        void commitSourceNativeLayout(int left, int stockWidth) throws Throwable {
+            source.draw = source.merge = true; source.stockWidth = stockWidth;
+            sourceBattery.setMeasuredDimension(150, 48);
+            Object[] layout = {false, left, 0, left + 150, 48};
+            XposedInterface.Chain chain = (XposedInterface.Chain) Proxy.newProxyInstance(
+                    XposedInterface.Chain.class.getClassLoader(), new Class<?>[] {XposedInterface.Chain.class},
+                    (proxy, method, arguments) -> switch (method.getName()) {
+                        case "getThisObject" -> sourceBattery;
+                        case "getArgs" -> java.util.Arrays.asList(layout);
+                        case "proceed" -> {
+                            Object[] committed = arguments != null && arguments.length == 1
+                                    && arguments[0] instanceof Object[] ? (Object[]) arguments[0] : layout;
+                            sourceBattery.screenX = (Integer) committed[1];
+                            sourceBattery.width = (Integer) committed[3] - sourceBattery.screenX;
+                            sourceBattery.layoutRequested = false;
+                            yield null;
+                        }
+                        default -> throw new AssertionError(method.getName());
+                    });
+            new SystemUiHookBootstrap(module).onBatteryLayout(chain);
+            equal(stockWidth, sourceBattery.width, "real battery layout keeps the native meter width");
+            equal(150, sourceBattery.getMeasuredWidth(), "row measurement remains independent of the native layout");
         }
         void commitLayout() {
             targetBattery.layoutRequested = targetHost.layoutRequested = false;
@@ -346,6 +591,10 @@ public final class ControlCenterRowReservationTest {
     }
     private static void equal(float expected, float actual, String label) {
         if (!Float.isFinite(actual) || Math.abs(expected - actual) > 0.0001f)
+            throw new AssertionError(label + ": expected " + expected + ", got " + actual);
+    }
+    private static void near(float expected, float actual, String label) {
+        if (!Float.isFinite(actual) || Math.abs(expected - actual) > .01f)
             throw new AssertionError(label + ": expected " + expected + ", got " + actual);
     }
     private static <T> T allocate(Class<T> type) {

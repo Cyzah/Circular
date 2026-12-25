@@ -123,9 +123,7 @@ class ModuleMain : XposedModule() {
     @JvmField var pendingNativePower: Boolean? = null
     @JvmField var performanceField: Field? = null
     @JvmField var performanceHook: Boolean = false
-    @JvmField var fastChargeBadgeStatus: String = "unavailable"
-    @JvmField var batteryShapePaintStatus: String = "pending"
-    @JvmField var lastBatteryTransferDiagnostic: String = "pending"
+    @JvmField val collapsedControlCenterRowCapture = CollapsedControlCenterRowCapture()
     @JvmField val diagnosticTransferProjection: BatteryTransferProjection = BatteryTransferProjection()
     @JvmField var power: PowerManager? = null
     @JvmField var powerSaveField: Field? = null
@@ -371,42 +369,6 @@ class ModuleMain : XposedModule() {
         }
     }
 
-    fun recordBatteryTransferDiagnostic() {
-        ensureMotionController()
-        this.lastBatteryTransferDiagnostic =
-            BatteryTransferDiagnostics.build(
-                this,
-                this.motion!!.batteryTransferState(),
-                this.diagnosticTransferProjection
-            )
-        log(4, TAG, this.lastBatteryTransferDiagnostic)
-    }
-
-    fun markBatteryShapeOwner(from: Int) {
-        if ("pending" != this.batteryShapePaintStatus) {
-            return
-        }
-        this.batteryShapePaintStatus = "owner-host" + from
-        log(4, TAG, "batteryShapePaintStatus=" + this.batteryShapePaintStatus)
-    }
-
-    fun markBatteryShapeDraw(from: Int) {
-        val status = "drawn-host" + from
-        if (status == this.batteryShapePaintStatus) {
-            return
-        }
-        this.batteryShapePaintStatus = status
-        log(4, TAG, "batteryShapePaintStatus=" + status)
-    }
-
-    fun setFastChargeBadgeStatus(status: String) {
-        if (status == this.fastChargeBadgeStatus) {
-            return
-        }
-        this.fastChargeBadgeStatus = status
-        log(4, TAG, "fastChargeBadge=" + status)
-    }
-
     fun transferHostAvailable(from: Int): Boolean {
         val session = transferHost(from)
         return session != null && !session.closed && !session.ambient && session.battery.isAttachedToWindow()
@@ -639,6 +601,9 @@ class ModuleMain : XposedModule() {
     }
 
     fun detach(view: View?) {
+        if (view != null && this.transferHost(0)?.battery === view) {
+            this.collapsedControlCenterRowCapture.invalidate()
+        }
         this.alignment.onHostDetached(view)
         signalHooks().detach(view)
     }
@@ -1064,8 +1029,6 @@ class ModuleMain : XposedModule() {
                         this.diagnosticTransferProjection
                     )
                 )
-            sbAppend.append("\nbatteryShapePaint=")
-                .append(this.batteryShapePaintStatus)
             sbAppend.append("\nsha256=").append(this.actualSha).append("\nmode=").append(this.mode).append(" hosts=")
                 .append(this.batteries.size)
             sbAppend.append(" healthy=").append(this.networks != null && this.networks!!.healthy)

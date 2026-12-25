@@ -2,11 +2,15 @@ package com.cyzah.circular.hook.runtime;
 import com.cyzah.circular.hook.platform.Compatibility;
 import com.cyzah.circular.domain.settings.SettingsSnapshot;
 import com.cyzah.circular.domain.settings.SettingsValues;
+import com.cyzah.circular.core.graphics.ChargingAlignmentPolicy;
+import com.cyzah.circular.core.network.IconState;
 
 
 import io.github.libxposed.api.XposedInterface;
 import android.view.Display;
 import android.view.View;
+import android.content.res.Resources;
+import android.util.DisplayMetrics;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
@@ -24,9 +28,12 @@ public final class AlignmentControllerTest {
         tests.nativeFailureStillRestoresIslandAndPreservesFailure();
         tests.nativeIslandBatteryIsNeverMasked();
         tests.callbackCaptureAndOffsetRestoreUseTheOriginalController();
-        tests.acceptedZeroSkipsHostLookupAndScreenCoordinates();
+        tests.acceptedZeroWithSameHostSkipsScreenCoordinates();
+        tests.replacedStatusHostInvalidatesCalibrationBeforeCachedReturn();
         tests.onlyDetachOfACalibratedHostResetsSampling();
-        System.out.println("Alignment controller behavior checks passed (10)");
+        tests.chargingWidthChangesHoldCapturedOffsetAcrossExpandedEndpoint();
+        tests.nativeChargingIslandAtExpandedEndpointKeepsNativeOffset();
+        System.out.println("Alignment controller behavior checks passed (13)");
     }
 
     private static void assertTrue(boolean actual) {
@@ -61,8 +68,94 @@ public final class AlignmentControllerTest {
         SamplingView() { super(null); }
         @Override public Display getDisplay() { return null; }
         @Override public int getLayoutDirection() { return View.LAYOUT_DIRECTION_LTR; }
+        @Override public boolean isAttachedToWindow() { return false; }
         @Override public void getLocationOnScreen(int[] location) {
             throw new AssertionError("A calibrated row must not sample screen coordinates");
+        }
+    }
+
+    public static final class GeometryResources extends Resources {
+        DisplayMetrics metrics;
+        GeometryResources() { super(null, null, null); }
+        @Override public DisplayMetrics getDisplayMetrics() { return metrics; }
+    }
+
+    public static final class GeometryView extends View {
+        Display display;
+        Resources resources;
+        GeometryView() { super(null); }
+        @Override public int getVisibility() { return View.VISIBLE; }
+        @Override public int getLayoutDirection() { return View.LAYOUT_DIRECTION_LTR; }
+        @Override public Display getDisplay() { return display; }
+        @Override public Resources getResources() { return resources; }
+    }
+
+    public void chargingWidthChangesHoldCapturedOffsetAcrossExpandedEndpoint() throws Throwable {
+        GeometryFixture fixture = new GeometryFixture();
+        fixture.frame(0f, 129, 100);
+        fixture.frame(0.998f, 200, 100);
+        fixture.frame(1f, 100, 100);
+        fixture.frame(0.998f, 200, 100);
+    }
+
+    public void nativeChargingIslandAtExpandedEndpointKeepsNativeOffset() throws Throwable {
+        GeometryFixture fixture = new GeometryFixture();
+        fixture.frame(0f, 129, 100);
+        fixture.fixture.module.control = 1f;
+        nativeBatteryIsland = true;
+        assertSame(null, fixture.fixture.alignment.applyAlignment());
+        assertEquals(23, fixture.fixture.nativeController.offset);
+        nativeBatteryIsland = false;
+        fixture.frame(0.998f, 200, 100);
+    }
+
+    private static final class GeometryFixture {
+        final Fixture fixture = new Fixture();
+        final GeometryView source = allocate(GeometryView.class);
+        final GeometryView panel = allocate(GeometryView.class);
+
+        GeometryFixture() throws Exception {
+            GeometryResources resources = allocate(GeometryResources.class);
+            resources.metrics = allocate(DisplayMetrics.class);
+            resources.metrics.density = 3f;
+            source.resources = panel.resources = resources;
+            source.display = panel.display = new Display(0);
+            IconSession sourceSession = fixture.module.containers.get(fixture.nativeController.realIcons);
+            set(sourceSession, "from", 5);
+            set(sourceSession, "battery", source);
+            IconSession panelSession = allocate(IconSession.class);
+            set(panelSession, "from", 6);
+            set(panelSession, "battery", panel);
+            panelSession.merge = true;
+            java.util.IdentityHashMap<View, IconSession> batteries = new java.util.IdentityHashMap<>();
+            batteries.put(source, sourceSession);
+            batteries.put(panel, panelSession);
+            set(fixture.module, "batteries", batteries);
+            IconState state = new IconState();
+            state.charging = true;
+            set(fixture.module, "state", state);
+            set(fixture.alignment, "alignmentController", fixture.nativeController);
+            set(fixture.alignment, "chargingAlignmentPolicy", new ChargingAlignmentPolicy());
+        }
+
+        void frame(float control, int sourceWidth, int panelWidth) throws Throwable {
+            fixture.module.control = control;
+            source.width = sourceWidth;
+            panel.width = panelWidth;
+            fixture.nativeController.offset = 23;
+            Integer previous = fixture.alignment.applyAlignment();
+            if (previous == null) throw new AssertionError("Charging alignment must be available at " + control);
+            assertEquals(23, previous);
+            try {
+                fixture.expectedNativeOffset = 29;
+                fixture.update(null, null);
+                assertEquals(29, fixture.nativeController.offset);
+                assertTrue(fixture.nativeController.island);
+            } finally {
+                fixture.expectedNativeOffset = null;
+                fixture.alignment.restoreOffset(fixture.nativeController, previous);
+            }
+            assertEquals(23, fixture.nativeController.offset);
         }
     }
 
@@ -152,17 +245,26 @@ public final class AlignmentControllerTest {
         assertEquals(99, replacement.offset);
     }
 
-    public void acceptedZeroSkipsHostLookupAndScreenCoordinates() throws Exception {
+    public void acceptedZeroWithSameHostSkipsScreenCoordinates() throws Exception {
         AlignmentController alignment = allocate(AlignmentController.class);
+        ModuleMain module = allocate(ModuleMain.class);
         RowAlignmentCalibration calibration = new RowAlignmentCalibration();
         calibration.sample(100, 100);
         calibration.sample(100, 100);
         SamplingView panel = allocate(SamplingView.class);
+        SamplingView status = allocate(SamplingView.class);
+        IconSession statusSession = allocate(IconSession.class);
+        set(statusSession, "from", 5);
+        set(statusSession, "battery", status);
+        java.util.IdentityHashMap<View, IconSession> batteries = new java.util.IdentityHashMap<>();
+        batteries.put(status, statusSession);
+        set(module, "batteries", batteries);
+        set(alignment, "module", module);
         set(alignment, "rowCalibration", calibration);
         set(alignment, "panelHost", panel);
+        set(alignment, "statusHost", status);
         set(alignment, "rowDisplayId", -1);
         set(alignment, "rowLayoutDirection", View.LAYOUT_DIRECTION_LTR);
-        // No ModuleMain fixture: reaching a host lookup would fail this test too.
         alignment.sampleRowAlign(panel);
         assertTrue(calibration.isCalibrated());
     }
@@ -186,11 +288,40 @@ public final class AlignmentControllerTest {
         assertTrue(calibration.sample(100, 162));
     }
 
+    public void replacedStatusHostInvalidatesCalibrationBeforeCachedReturn() throws Exception {
+        AlignmentController alignment = allocate(AlignmentController.class);
+        ModuleMain module = allocate(ModuleMain.class);
+        RowAlignmentCalibration calibration = new RowAlignmentCalibration();
+        calibration.sample(100, 162);
+        calibration.sample(100, 162);
+        SamplingView panel = allocate(SamplingView.class);
+        SamplingView previousStatus = allocate(SamplingView.class);
+        SamplingView replacementStatus = allocate(SamplingView.class);
+        IconSession replacement = allocate(IconSession.class);
+        set(replacement, "from", 5);
+        set(replacement, "battery", replacementStatus);
+        java.util.IdentityHashMap<View, IconSession> batteries = new java.util.IdentityHashMap<>();
+        batteries.put(replacementStatus, replacement);
+        set(module, "batteries", batteries);
+        set(alignment, "module", module);
+        set(alignment, "rowCalibration", calibration);
+        set(alignment, "panelHost", panel);
+        set(alignment, "statusHost", previousStatus);
+        set(alignment, "rowDisplayId", -1);
+        set(alignment, "rowLayoutDirection", View.LAYOUT_DIRECTION_LTR);
+
+        alignment.sampleRowAlign(panel);
+
+        assertFalse(calibration.isCalibrated());
+        assertTrue(alignment.rowAlignSpeedShift() == 0.0f);
+    }
+
     private static final class Fixture {
         final ModuleMain module = allocate(ModuleMain.class);
         final AlignmentController alignment = allocate(AlignmentController.class);
         final NativeController nativeController = new NativeController();
         boolean expectMask = true;
+        Integer expectedNativeOffset;
 
         Fixture() throws Exception {
             nativeBatteryIsland = false;
@@ -236,6 +367,9 @@ public final class AlignmentControllerTest {
                             return nativeController;
                         }
                         if ("proceed".equals(method.getName())) {
+                            if (expectedNativeOffset != null) {
+                                assertEquals(expectedNativeOffset, nativeController.offset);
+                            }
                             if (expectMask) {
                                 assertFalse(nativeController.island);
                             } else {

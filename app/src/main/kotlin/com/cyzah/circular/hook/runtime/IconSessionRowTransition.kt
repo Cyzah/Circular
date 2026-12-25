@@ -38,6 +38,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
     private var frozenRowDual = false
     private var frozenRowWifiVisible = false
     private var frozenRowCellularVisible = false
+    private var frozenRowSourceHost: IconSession? = null
 
     fun beginCollapsedRowCapture(): Boolean {
         if (owner.from != 0 || this.capturingCollapsedRow
@@ -165,6 +166,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
         } catch (error: Exception) {
             this.collapsedControlCenterRow.clear()
             this.collapsedRowOriginX = Int.MIN_VALUE
+            owner.module.collapsedControlCenterRowCapture.invalidate()
             return
         }
         if (this.collapsedControlCenterRow.copyFromRects(
@@ -176,8 +178,12 @@ class IconSessionRowTransition(private val owner: IconSession) {
             )
         ) {
             this.collapsedRowOriginX = this.collapsedRowOrigin[0]
+            owner.module.collapsedControlCenterRowCapture.capture(
+                this.collapsedControlCenterRow, owner, this.collapsedRowOriginX
+            )
         } else {
             this.collapsedRowOriginX = Int.MIN_VALUE
+            owner.module.collapsedControlCenterRowCapture.invalidate()
         }
     }
 
@@ -196,6 +202,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
                     && morph >= BatteryTransferConfig.OPEN_MORPH_MIN
         val active = owner.controlCenterRow.transitioning()
         if (active && (!owner.module.transferHostAttached(0)
+                    || owner.module.transferHost(0) !== this.frozenRowSourceHost
                     || !ControlCenterRowMeasurer.Companion.nativeVisibilityMatches(
                 owner,
                 this.frozenRowWifiVisible,
@@ -244,7 +251,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
             return
         }
         if (!owner.controlCenterRow.transitioning()) {
-            if (expansion <= 0.0001f || !this.expandedControlCenterRow.valid() || !this.collapsedControlCenterRow.valid() || !prepareCollapsedControlCenterRow()) {
+            if (expansion <= 0.0001f || !this.expandedControlCenterRow.valid() || !prepareCollapsedControlCenterRow()) {
                 return
             }
             val startsExpanded =
@@ -261,7 +268,8 @@ class IconSessionRowTransition(private val owner: IconSession) {
                         this.expandedControlCenterRow.generation()
                     else
                         this.collapsedControlCenterRowLocal
-                            .generation()
+                            .generation(),
+                    expandedTarget = startsExpanded
                 )
             ) {
                 abortControlCenterRowTransition()
@@ -386,8 +394,9 @@ class IconSessionRowTransition(private val owner: IconSession) {
     }
 
     private fun prepareCollapsedControlCenterRow(): Boolean {
-        if (this.collapsedRowOriginX == Int.MIN_VALUE || !owner.battery.isAttachedToWindow() || !owner.module.transferHostAttached(
-                0
+        if (!SessionPaintPolicy.canUseCollapsedRowTarget(
+                owner.module.transferHostAttached(0),
+                owner.battery.isAttachedToWindow()
             )
         ) {
             return false
@@ -398,24 +407,14 @@ class IconSessionRowTransition(private val owner: IconSession) {
         } catch (error: Exception) {
             return false
         }
-        if (!SessionPaintPolicy.canUseCollapsedRowTarget(
-                owner.module.transferHostAttached(0),
-                SessionPaintPolicy.transitionTargetCurrent(
-                    this.collapsedControlCenterRow.valid(),
-                    this.collapsedControlCenterRow.generation(),
-                    generation
-                )
-            )
-        ) {
-            return false
-        }
         owner.battery.getLocationOnScreen(owner.transitionRowOrigin)
-        return this.collapsedControlCenterRowLocal
-            .copyTranslatedFrom(
-                this.collapsedControlCenterRow,
-                (this.collapsedRowOriginX
-                        - owner.transitionRowOrigin[0]).toFloat()
-            )
+        val sourceHost = owner.module.transferHost(0) ?: return false
+        return owner.module.collapsedControlCenterRowCapture.copyTo(
+            owner.transitionRowOrigin[0],
+            sourceHost,
+            generation,
+            this.collapsedControlCenterRowLocal
+        )
     }
 
     private fun beginControlCenterRowTransition(
@@ -433,7 +432,8 @@ class IconSessionRowTransition(private val owner: IconSession) {
         if (!target.valid()
             || !owner.controlCenterRow.beginTransition(
                 target,
-                target.generation()
+                target.generation(),
+                expandedTarget = expanding
             )
         ) {
             abortControlCenterRowTransition()
@@ -459,7 +459,9 @@ class IconSessionRowTransition(private val owner: IconSession) {
         ) {
             return false
         }
+        val sourceHost = owner.module.transferHost(0) ?: return false
         this.rowContentFrozen = true
+        this.frozenRowSourceHost = sourceHost
         this.frozenRowState.copyFrom(state)
         this.frozenRowBattery = state.battery
         this.frozenRowPlacement =
@@ -493,6 +495,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
         this.frozenRowDual = false
         this.frozenRowWifiVisible = false
         this.frozenRowCellularVisible = false
+        this.frozenRowSourceHost = null
         this.frozenFirstRowLabel = null
         this.frozenSecondRowLabel = null
         this.frozenRowState.battery = -1

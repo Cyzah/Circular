@@ -34,6 +34,8 @@ try {
     $stdlib = Get-CircularTestKotlinStdlib -Root $root -GradleUserHome $GradleUserHome
     $classpath = "$buildDir;$AppClasses;$stdlib;$AndroidJar;$ApiJar"
     $sources = @(
+        (Join-Path $PSScriptRoot "tests/alignment-fixtures/android/view/Display.java"),
+        (Join-Path $PSScriptRoot "tests/alignment-fixtures/android/view/View.java"),
         (Join-Path $PSScriptRoot "tests/com/cyzah/circular/hook/runtime/ChargingIslandHookTest.java"),
         (Join-Path $PSScriptRoot "tests/com/cyzah/circular/hook/runtime/AlignmentControllerTest.java")
     )

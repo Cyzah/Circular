@@ -55,7 +55,7 @@ object BatteryTransferDiagnostics {
                     + "ringStartX=%.2f ringStartY=%.2f "
                     + "ringEndX=%.2f ringEndY=%.2f "
                     + "ringTopHalfAngle=%.2f "
-                    + "panelTracking=%s touchActive=%s fastChargeBadge=%s"),
+                    + "panelTracking=%s touchActive=%s"),
             hostId,
             module.control,
             module.shade,
@@ -77,8 +77,7 @@ object BatteryTransferDiagnostics {
             projection.endScreenY,
             geometry.topHalfAngle,
             if (module.panelTrackingAvailable) "available" else "unavailable",
-            module.panelTrackingActive,
-            module.fastChargeBadgeStatus
+            module.panelTrackingActive
         )
     }
 }

@@ -21,8 +21,6 @@ class PanelMotionController(private val module: ModuleMain, private val main: Ha
             }
         })
     )
-    private var lastTransferPhase: BatteryTransferState.Phase? = null
-    private var lastTransferHost = Int.MIN_VALUE
     private val duoWifi = DuoWifiTransitionState()
     private val duoTick: Runnable = object : Runnable {
         override fun run() {
@@ -64,13 +62,6 @@ class PanelMotionController(private val module: ModuleMain, private val main: Ha
         if (!this.duoWifi.begin(target, SystemClock.uptimeMillis())) {
             return
         }
-        this.module.log(
-            4,
-            ModuleMain.Companion.TAG,
-            ("duoWifiMotion from=" + this.duoWifi.progress()
-                    + " target=" + target
-                    + " durationMs=" + DUO_DURATION_MS)
-        )
         this.main.removeCallbacks(this.duoTick)
         this.main.post(this.duoTick)
     }
@@ -162,20 +153,6 @@ class PanelMotionController(private val module: ModuleMain, private val main: Ha
             this.module.panelGestureReleased(),
             now
         )
-        val controlHost = this.module.preferredBatteryPaintHost()
-        val diagnosticHost = if (this.transfer.batteryShapeVisible()
-            && controlHost != null
-        )
-            controlHost.from
-        else
-            0
-        if (this.transfer.phase() != this.lastTransferPhase
-            || diagnosticHost != this.lastTransferHost
-        ) {
-            this.lastTransferPhase = this.transfer.phase()
-            this.lastTransferHost = diagnosticHost
-            this.module.recordBatteryTransferDiagnostic()
-        }
     }
 
     private fun scheduleBatteryTransfer() {

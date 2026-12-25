@@ -26,8 +26,8 @@ class AlignmentController(private val module: ModuleMain) {
     var isSynchronizing: Boolean = false
         private set
     private var alignmentUpdate: Method? = null
-    private var lastAlignmentApplied = Int.MIN_VALUE
     private val chargingAlignmentPolicy = ChargingAlignmentPolicy()
+    private var chargingAlignmentGeometryKey: ChargingAlignmentPolicy.GeometryKey? = null
     private var alignedLayoutEpoch = Long.MIN_VALUE
     private val anchorMatrix = Matrix()
     private val anchorInverse = Matrix()
@@ -54,11 +54,6 @@ class AlignmentController(private val module: ModuleMain) {
             this.rowDisplayId = displayId
             this.rowLayoutDirection = direction
         }
-        // Accepted zero is a complete calibration too. Do not scan hosts or read
-        // screen positions again: applying compensation changes those positions.
-        if (this.rowCalibration.isCalibrated) {
-            return
-        }
         var status: View? = null
         for (session in this.module.batteries.values) {
             if (session.from == 5) {
@@ -69,6 +64,11 @@ class AlignmentController(private val module: ModuleMain) {
         if (this.statusHost !== status) {
             this.rowCalibration.reset()
             this.statusHost = status
+        }
+        // Accepted zero is a complete calibration too. Keep checking host identity,
+        // but do not read screen positions again: compensation changes those positions.
+        if (this.rowCalibration.isCalibrated) {
+            return
         }
         if (status == null || !panel.isAttachedToWindow() || !status.isAttachedToWindow() || !sameDisplay(
                 panel,
@@ -85,6 +85,13 @@ class AlignmentController(private val module: ModuleMain) {
     }
 
     fun onHostDetached(host: View?) {
+        val chargingGeometry = this.chargingAlignmentGeometryKey
+        if (host != null && (host === chargingGeometry?.sourceHost
+                    || host === chargingGeometry?.panelHost)
+        ) {
+            this.chargingAlignmentPolicy.invalidate()
+            this.chargingAlignmentGeometryKey = null
+        }
         if (host === this.panelHost || host === this.statusHost) {
             resetRowCalibration()
         }
@@ -278,20 +285,34 @@ class AlignmentController(private val module: ModuleMain) {
                 val z = (session.battery.getLayoutDirection()
                         == View.LAYOUT_DIRECTION_RTL)
                 val rawOffset = Motion.batteryWidthOffset(width, width2, z)
+                val panelClosed = this.module.control <= BatteryTransferConfig.HANDOFF_MAX
+                val charging = this.module.state.charging
+                val geometry = ChargingAlignmentPolicy.GeometryKey(
+                    this.alignmentController!!,
+                    session.battery,
+                    sessionAlignmentPanel.battery,
+                    width,
+                    width2,
+                    java.lang.Float.floatToIntBits(
+                        session.battery.getResources().getDisplayMetrics().density
+                    ),
+                    session.battery.getLayoutDirection(),
+                    sessionAlignmentPanel.battery.getLayoutDirection(),
+                    displayId(session.battery),
+                    displayId(sessionAlignmentPanel.battery)
+                )
+                if (!charging) {
+                    this.chargingAlignmentGeometryKey = null
+                } else if (panelClosed) {
+                    this.chargingAlignmentGeometryKey = geometry
+                }
                 val appliedOffset = this.chargingAlignmentPolicy.resolve(
                     rawOffset,
-                    this.module.state.charging,
-                    this.module.control <= BatteryTransferConfig.HANDOFF_MAX
+                    charging,
+                    panelClosed,
+                    geometry
                 ) ?: return null
                 this.alignmentDiff!!.setInt(this.alignmentController, appliedOffset)
-                if (appliedOffset != this.lastAlignmentApplied) {
-                    this.lastAlignmentApplied = appliedOffset
-                    this.module.log(
-                        5, ModuleMain.Companion.TAG, ("alignmentFrame raw=" + rawOffset + " applied="
-                                + appliedOffset + " charging=" + this.module.state.charging
-                                + " stacked=" + this.module.stackedOn() + " widths=" + width + "x" + width2)
-                    )
-                }
                 return i
             }
             return null
@@ -527,6 +548,10 @@ class AlignmentController(private val module: ModuleMain) {
     }
 
     companion object {
+        private fun displayId(view: View): Int {
+            return if (view.getDisplay() == null) -1 else view.getDisplay().getDisplayId()
+        }
+
         private fun sameDisplay(view: View, view2: View): Boolean {
             return if (view.getDisplay() == null || view2.getDisplay() == null || view.getDisplay()
                     .getDisplayId() != view2.getDisplay().getDisplayId()

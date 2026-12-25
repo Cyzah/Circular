@@ -47,6 +47,15 @@ class ControlCenterRowTransitionState {
         this.active = false
     }
 
+    fun translate(sourceX: Float, targetX: Float, currentX: Float) {
+        if (!this.source.copyTranslatedFrom(this.source, sourceX)
+            || !this.target.copyTranslatedFrom(this.target, targetX)
+            || !this.current.copyTranslatedFrom(this.current, currentX)
+        ) {
+            clear()
+        }
+    }
+
     fun clear() {
         this.active = false
         this.source.clear()

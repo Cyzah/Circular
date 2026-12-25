@@ -195,59 +195,6 @@ class SessionComponentLayers {
         )
         val rawWifiCenterX =
             Motion.mix(geometry.wifiStartX, wifiEndX, geometry.progress)
-        val wifiScaleBucket = min(
-            4,
-            max(
-                0,
-                floor(
-                    (Motion.clamp(geometry.progress) * 4.0f
-                            + 0.0001f).toDouble()
-                ).toInt()
-            )
-        )
-        if ((owner.from == 5 || owner.from == 6)
-            && (owner.wifiScaleDiagnosticBucket
-                    != wifiScaleBucket)
-        ) {
-            owner.wifiScaleDiagnosticBucket =
-                wifiScaleBucket
-            owner.battery.getLocationOnScreen(
-                owner.batteryShapeFrameLocation
-            )
-            val endpointSettings =
-                owner.module.sessionSettings()
-            owner.module.log(
-                6,
-                ModuleMain.Companion.TAG,
-                ("wifiScaleFrame host=" + owner.from
-                        + " style="
-                        + IconSessionPainter.Companion.appearanceSettings(owner)
-                    .dualStyle()
-                        + " progress=" + geometry.progress
-                        + " control=" + owner.module.control
-                        + " shade=" + owner.module.shade
-                        + " owner=" + frame.moduleWifiOwner
-                        + " canvasScale="
-                        + wifiCanvasScale
-                        + " endpointUnit="
-                        + SessionPaintPolicy.endpointUnit(
-                    owner.dp(endpointSettings.size()).toFloat(),
-                    owner.battery.getHeight().toFloat()
-                )
-                        + " startScale="
-                        + SessionPaintGeometry.Companion.controlCenterWifiCanvasScale(
-                    owner,
-                    0.0f
-                )
-                        + " statusBarWifiScale="
-                        + endpointSettings.wifiScale()
-                        + " nativeAlpha=" + geometry.nativeAlpha
-                        + " rowTranslation=" + frame.solvedRowTranslationX + " screenOrigin=" + owner.batteryShapeFrameLocation[0]
-                        + "," + owner.batteryShapeFrameLocation[1]
-                        + " wifiStart=" + geometry.wifiStartX + " wifiEnd=" + wifiEndX
-                        + " wifiCentre=" + rawWifiCenterX + " wifiY=" + wifiCenterY)
-            )
-        }
         val wifiHalfWidth =
             owner.painter.wifiHalfWidth(wifiCanvasScale)
         val wifiAvoidShift = if (frame.solvedRowActive)

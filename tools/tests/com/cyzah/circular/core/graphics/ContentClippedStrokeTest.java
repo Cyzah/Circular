@@ -13,9 +13,9 @@ public final class ContentClippedStrokeTest {
     public static void main(String[] args) {
         nativeStrokeKeepsTheMaskWithoutPathBooleans();
         disconnectedChargeStillUsesGlobalProgress();
-        softwareAndExtendedContoursKeepTheirFillRoute();
+        softwareAndExtendedContoursKeepTheNativeStrokeRoute();
         failedHardwareDrawRestoresTheCanvas();
-        System.out.println("PASS native clipped strokes, charge ranges, fallback and Canvas cleanup (4)");
+        System.out.println("PASS native clipped strokes, charge ranges, extended contours and Canvas cleanup (4)");
     }
     private static final class Fixture {
         final ContentClippedStroke stroke = new ContentClippedStroke();
@@ -50,13 +50,15 @@ public final class ContentClippedStrokeTest {
                 "Disconnected charge progress must not restart at each contour");
         require(f.canvas.clipPaths.size() == 1 && f.canvas.getSaveCount() == 1, "All charge contours must share one restored clip scope");
     }
-    private static void softwareAndExtendedContoursKeepTheirFillRoute() {
+    private static void softwareAndExtendedContoursKeepTheNativeStrokeRoute() {
         for (boolean hardware : new boolean[] {false, true}) {
             Fixture f = new Fixture(); f.canvas.hardwareAccelerated = hardware;
             if (hardware) f.stroke.update(MASK, new float[] {50, 10, 55, 10}, EMPTY);
             int operations = Path.operations; f.draw(0, 1);
-            require(f.canvas.pathStyles.get(0) == Paint.Style.FILL && Path.operations > operations,
-                    "Software or an exposed extended end must retain exact fill subtraction");
+            require(f.canvas.pathStyles.get(0) == Paint.Style.STROKE && Path.operations == operations,
+                    "Software and extended ends must keep the clipped native stroke without path booleans");
+            require(f.canvas.clipPaths.size() == 1 && f.canvas.getSaveCount() == 1,
+                    "Native stroke clipping must restore its canvas scope");
         }
     }
     private static void failedHardwareDrawRestoresTheCanvas() {

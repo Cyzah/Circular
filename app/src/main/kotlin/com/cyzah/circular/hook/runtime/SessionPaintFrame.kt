@@ -119,53 +119,6 @@ class SessionPaintFrame {
         if (solvedRowActive && rowHost.controlCenterRow.usesMeasuredGeometry()) {
             solvedRowTranslationX += rowHost.battery.getWidth() - solvedRow!!.rowRight()
         }
-        if (SessionPaintPolicy.logsControlCenterRowDiagnostic(
-                owner.from,
-                reusesPrimaryRow
-            )
-        ) {
-            val fallbackReason =
-                SessionPaintPolicy.controlCenterRowFallbackReason(
-                    owner.from,
-                    owner.module.stackedOn(),
-                    primaryRowAvailable,
-                    owner.battery.isAttachedToWindow(),
-                    solvedRow!!.valid()
-                )
-            val diagnosticSignature = SessionPaintPolicy.controlCenterRowDiagnosticSignature(
-                owner.from,
-                if (solvedRow!!.valid())
-                    solvedRow!!.generation()
-                else
-                    0L,
-                settings.dualStyle(),
-                solvedRow!!.valid() && solvedRow!!.visible(
-                    ControlCenterRowComponent.BATTERY
-                ),
-                solvedRow!!.valid() && solvedRow!!.visible(
-                    ControlCenterRowComponent.WIFI
-                ),
-                solvedRow!!.valid() && solvedRow!!.visible(
-                    ControlCenterRowComponent.CELLULAR
-                ),
-                fallbackReason
-            )
-            if (owner.controlCenterRow.claimDiagnostic(
-                    diagnosticSignature
-                )
-            ) {
-                owner.module.log(
-                    5,
-                    ModuleMain.Companion.TAG,
-                    SessionPaintPolicy.controlCenterRowDiagnostic(
-                        owner.from,
-                        settings.dualStyle(),
-                        solvedRow,
-                        fallbackReason
-                    )
-                )
-            }
-        }
         owner.controlCenterRowSolved = solvedRowActive
     }
 
@@ -243,9 +196,6 @@ class SessionPaintFrame {
             controlCenterBatteryHost,
             useBaseWifi
         ) && controlCenterWifiOwner
-        if (!moduleWifiOwner && !swappedWifiOwner) {
-            owner.wifiScaleDiagnosticBucket = -1
-        }
     }
 
     private fun prepareTransferOwnership(
@@ -275,9 +225,6 @@ class SessionPaintFrame {
                 owner.coversSignals(),
                 owner.module.stackedOn()
             )
-        if (batteryShapeOwner) {
-            owner.module.markBatteryShapeOwner(owner.from)
-        }
     }
 
     private fun replacementEnabled(owner: IconSession, settings: SessionSettings): Boolean {
