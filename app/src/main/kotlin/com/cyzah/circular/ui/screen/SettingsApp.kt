@@ -23,12 +23,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cyzah.circular.domain.settings.AppNotice
 import com.cyzah.circular.ui.components.CircularShell
+import com.cyzah.circular.ui.components.LocalCircularPageBackdrop
 import com.cyzah.circular.ui.preview.PreviewDock
 import com.cyzah.circular.ui.state.SettingsState
 import kotlinx.coroutines.flow.distinctUntilChanged
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 internal fun SettingsApp(
@@ -128,15 +133,55 @@ internal fun SettingsApp(
                 state.restartSystemUi()
             },
         )
-        state.info?.let { (title, message) -> MessageDialog(title, message) { state.info = null } }
+        state.info?.let { (title, message) ->
+            if (title == AppNotice.TITLE && message == AppNotice.MESSAGE) {
+                AppNoticeDialog(
+                    show = true,
+                    showNeverAgain = false,
+                    onDismissRequest = { state.info = null },
+                    onConfirm = { state.info = null },
+                )
+            } else {
+                MessageDialog(title, message) { state.info = null }
+            }
+        }
         if (state.showNotice) {
-            var neverAgain by rememberSaveable { mutableStateOf(false) }
-            WindowDialog(show = true, title = AppNotice.TITLE, onDismissRequest = { state.dismissNotice(false) }) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Note(AppNotice.MESSAGE)
-                    Toggle("以后不再弹出", neverAgain) { neverAgain = it }
-                    Action("明白", primary = true) { state.dismissNotice(neverAgain) }
-                }
+            AppNoticeDialog(
+                show = true,
+                showNeverAgain = true,
+                onDismissRequest = { state.dismissNotice(false) },
+                onConfirm = { state.dismissNotice(it) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppNoticeDialog(
+    show: Boolean,
+    showNeverAgain: Boolean,
+    onDismissRequest: () -> Unit,
+    onConfirm: (Boolean) -> Unit,
+) {
+    var neverAgain by rememberSaveable { mutableStateOf(false) }
+    GlassDialog(
+        onDismissRequest = onDismissRequest,
+        show = show,
+        backdrop = LocalCircularPageBackdrop.current,
+        title = AppNotice.TITLE,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Note(AppNotice.MESSAGE)
+            if (showNeverAgain) {
+                Toggle("以后不再弹出", neverAgain) { neverAgain = it }
+            }
+            GlassDialogButton(
+                onClick = { onConfirm(if (showNeverAgain) neverAgain else false) },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = SettingsContentPadding, vertical = 4.dp),
+                role = GlassDialogButtonRole.Primary,
+            ) {
+                Text("明白", style = MiuixTheme.textStyles.button)
             }
         }
     }

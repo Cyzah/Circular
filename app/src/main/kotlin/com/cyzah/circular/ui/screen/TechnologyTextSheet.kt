@@ -40,7 +40,7 @@ import com.cyzah.circular.ui.state.SettingsState
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -59,12 +59,13 @@ internal fun TechnologyTextSheet(
             }
         }
     }
-    GlassBottomSheet(
+    GlassDialog(
         onDismissRequest = onDismissRequest,
         show = show,
         backdrop = LocalCircularPageBackdrop.current,
         title = "网络制式文本",
-    ) { _ ->
+        largeScreen = false,
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
