@@ -14,6 +14,8 @@ object NativeTextTransition {
     /**
      * Move native text toward its endpoint. Native-only labels fade by halfway
      * through closing, while data-SIM and battery text can retain their native ink.
+     * Wi-Fi connection merges the row without a technology readout, so the label
+     * must fade before the merge instead of riding to the signal dot.
      * Use actual control expansion so geometry recaptures cannot restart the fade.
      */
     @JvmStatic

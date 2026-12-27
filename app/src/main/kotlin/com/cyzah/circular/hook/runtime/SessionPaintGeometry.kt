@@ -26,6 +26,7 @@ class SessionPaintGeometry {
     @JvmField var iconAlpha: Float = 0f
     @JvmField var staticSignalEndpoint: Boolean = false
     @JvmField var solvedBatteryOriginX: Float = 0f
+    @JvmField var batteryRowTranslationPx: Float = 0f
     @JvmField var expandedTrinityCenterX: Float = 0f
     @JvmField var trinityLeft: Float = 0f
     private var signalTrinityLeft = 0f
@@ -139,6 +140,12 @@ class SessionPaintGeometry {
     }
 
     private fun prepareBatteryOrigins(owner: IconSession, frame: SessionPaintFrame) {
+        batteryRowTranslationPx = if (frame.solvedRowActive
+                && frame.solvedRow?.visible(ControlCenterRowComponent.BATTERY) == true
+        )
+            frame.solvedRowTranslationX
+        else
+            0.0f
         solvedBatteryOriginX = batteryShapeOriginX(
             owner, frame.transferMinimum,
             frame.stableStockWidth, frame.solvedRow, frame.solvedRowActive,

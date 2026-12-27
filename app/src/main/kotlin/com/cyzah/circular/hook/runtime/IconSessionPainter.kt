@@ -267,7 +267,8 @@ class IconSessionPainter {
             val prepared = if (shapeHost == owner)
                 this.batteryShape.prepare(
                     owner, geometry.solvedBatteryOriginX,
-                    geometry.trinityTop, frame.transferMinimum
+                    geometry.trinityTop, frame.transferMinimum,
+                    geometry.batteryRowTranslationPx
                 )
             else
                 this.batteryShape.prepareObstacle(shapeHost, owner, this.canvasRowShift)

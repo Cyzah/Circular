@@ -200,6 +200,18 @@ class ControlCenterRowMeasurer {
             if (owner.icons == null) {
                 return ControlCenterRowMeasurementPolicy.NativeVisibility.UNAVAILABLE
             }
+            if ((owner.from == 5 || owner.from == 6) && owner.module.stackedOn()) {
+                val state = owner.module.state
+                if (className == ModuleMain.Companion.WIFI) {
+                    return if (state.showWifi())
+                        ControlCenterRowMeasurementPolicy.NativeVisibility.VISIBLE
+                    else
+                        ControlCenterRowMeasurementPolicy.NativeVisibility.HIDDEN
+                }
+                if (className == ModuleMain.Companion.MOBILE && state.stackedReady()) {
+                    return ControlCenterRowMeasurementPolicy.NativeVisibility.VISIBLE
+                }
+            }
             var unavailable = false
             for (index in 0..<owner.icons.getChildCount()) {
                 val child = owner.icons.getChildAt(index)

@@ -330,6 +330,22 @@ class NativeClosingMotionTest {
     }
 
     @Test
+    fun wifiConnectedDataReadoutFadesBeforeTheMerge() {
+        val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
+        val target = NativeClosingMotion.Bounds(42f, 34f, 62f, 48f)
+
+        for ((expansion, opacity) in listOf(1f to 1f, 0.75f to 0.5f, 0.5f to 0f, 0f to 0f)) {
+            val frame = NativeTextTransition.frame(
+                source, target, 1f - expansion, targetVisible = false,
+                retainWithoutEndpoint = false,
+                controlExpansion = expansion
+            )
+            assertEquals("Wi-Fi data readout at expansion $expansion", opacity, frame.nativeAlpha, EPSILON)
+            assertEquals(0f, frame.endpointAlpha, 0f)
+        }
+    }
+
+    @Test
     fun nonDataTechnologyUsesActualGestureWhenGeometryIsRecaptured() {
         val source = NativeClosingMotion.Bounds(170f, 12f, 190f, 26f)
         val target = NativeClosingMotion.Bounds(40f, 45f, 74f, 63f)

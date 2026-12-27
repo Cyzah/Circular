@@ -11,6 +11,7 @@ import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeLayout
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.hook.runtime.BurnInDrift
+import com.cyzah.circular.hook.runtime.ControlCenterRowComponent
 import com.cyzah.circular.hook.runtime.ControlCenterRowSnapshot
 import com.cyzah.circular.hook.runtime.IconSession
 import com.cyzah.circular.hook.runtime.IconSessionPainter
@@ -44,10 +45,14 @@ class BatteryShapeFrame {
     @JvmField var contentBattery: Int = 0
     @JvmField var valid: Boolean = false
 
-    fun prepare(owner: IconSession, originX: Float, originY: Float, minimum: Float): Boolean {
+    fun prepare(
+        owner: IconSession, originX: Float, originY: Float, minimum: Float,
+        horizontalTranslationPx: Float = 0.0f
+    ): Boolean {
         return prepare(
             owner, originX, originY, minimum,
-            owner.batteryShapeGeometry, owner.batteryTransferProjection
+            owner.batteryShapeGeometry, owner.batteryTransferProjection,
+            horizontalTranslationPx
         )
     }
 
@@ -107,9 +112,13 @@ class BatteryShapeFrame {
             source, minimum, stockWidth, row, rowActive, translation
         )
         val originY: Float = SessionPaintGeometry.Companion.batteryShapeOriginY(source, minimum)
+        val rowShowsBattery = rowActive
+                && row.visible(ControlCenterRowComponent.BATTERY)
+        val horizontalTranslation = if (rowShowsBattery) translation else 0.0f
         if (!prepare(
                 source, originX, originY, minimum,
-                this.obstacleGeometry, this.obstacleProjection
+                this.obstacleGeometry, this.obstacleProjection,
+                horizontalTranslation
             )
         ) {
             return false
@@ -148,7 +157,8 @@ class BatteryShapeFrame {
 
     private fun prepare(
         owner: IconSession, originX: Float, originY: Float, minimum: Float,
-        shape: BatteryShapeGeometry, projection: BatteryTransferProjection
+        shape: BatteryShapeGeometry, projection: BatteryTransferProjection,
+        horizontalTranslationPx: Float
     ): Boolean {
         this.valid = false
         this.bounds.setEmpty()
@@ -245,7 +255,7 @@ class BatteryShapeFrame {
             0.0f,
             fullWidth,
             unit,
-            (owner.battery.getWidth() - owner.dp(1)).toFloat()
+            (owner.battery.getWidth() + horizontalTranslationPx - owner.dp(1))
         )
         val startX = BatteryTransferPolicy.batteryAnchorX(
             projection.startLocalX,

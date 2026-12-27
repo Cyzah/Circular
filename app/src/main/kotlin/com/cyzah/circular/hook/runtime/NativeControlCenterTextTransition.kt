@@ -253,7 +253,9 @@ internal class NativeControlCenterTextTransition {
             val frame = NativeTextTransition.frame(
                 source.bounds, source.target, progress, source.endpointVisible,
                 source.nativeAlpha, endpointOpacity,
-                retainWithoutEndpoint = source.subscriptionId >= 0 && source.subscriptionId == state.subId,
+                retainWithoutEndpoint = source.subscriptionId >= 0
+                        && source.subscriptionId == state.subId
+                        && !state.showWifi(),
                 controlExpansion = controlExpansion
             )
             frameRect.set(frame.bounds.left, frame.bounds.top, frame.bounds.right, frame.bounds.bottom)

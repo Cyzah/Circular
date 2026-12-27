@@ -241,16 +241,15 @@ class IconSessionRowTransition(private val owner: IconSession) {
                 owner.controlCenterRow.finishTransition()
             }
             owner.controlCenterRow.restoreMeasuredLayout()
-            if (owner.controlCenterRow.stableSnapshot().valid()) {
-                this.expandedControlCenterRow.copyFrom(
-                    owner.controlCenterRow.stableSnapshot()
-                )
-            }
+            refreshExpandedControlCenterRow()
             clearFrozenRowContent()
             this.rowTransitionLastExpansion = expansion
             return
         }
         if (!owner.controlCenterRow.transitioning()) {
+            if (expansion > 0.0001f) {
+                refreshExpandedControlCenterRow()
+            }
             if (expansion <= 0.0001f || !this.expandedControlCenterRow.valid() || !prepareCollapsedControlCenterRow()) {
                 return
             }
@@ -502,7 +501,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
     }
 
     private fun abortControlCenterRowTransition() {
-        owner.controlCenterRow.invalidate()
+        owner.controlCenterRow.restoreMeasuredLayout()
         this.expandedControlCenterRow.clear()
         this.collapsedControlCenterRowLocal.clear()
         clearFrozenRowContent()
@@ -511,6 +510,17 @@ class IconSessionRowTransition(private val owner: IconSession) {
     @Throws(Exception::class)
     fun controlCenterRowGeneration(): Long {
         return controlCenterRowGeneration(true)
+    }
+
+    private fun refreshExpandedControlCenterRow() {
+        try {
+            owner.controlCenterRow.updateStable(controlCenterRowGeneration())
+        } catch (_: Throwable) {
+        }
+        val stable = owner.controlCenterRow.stableSnapshot()
+        if (stable.valid()) {
+            this.expandedControlCenterRow.copyFrom(stable)
+        }
     }
 
     @Throws(Exception::class)
