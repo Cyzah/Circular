@@ -87,11 +87,19 @@ class IconSession(
     @JvmField var expandedRowBoundary: Float = Float.NaN
     @JvmField val nativeRowMotion: NativeRowMotion = NativeRowMotion()
     @JvmField val expandedNeighbourCapture: ExpandedNeighbourCapture = ExpandedNeighbourCapture()
+    @JvmField var neighbourBoundaryActive: Boolean = false
     @JvmField var expandedNeighbourSettings: SessionSettings? = null
     @JvmField var expandedNeighbourRtl: Boolean = false
     @JvmField var expandedNeighbourConfiguration: Int = 0
     @JvmField var expandedNeighbourRootWidth: Int = 0
     @JvmField var expandedNeighbourRootHeight: Int = 0
+    @JvmField var stackedFixedHostWidth: Int = 0
+    @JvmField var stackedFixedHostWidthNetwork: Int = -1
+    @JvmField var stackedFixedHostWidthSettings: SessionSettings? = null
+    @JvmField var stackedFixedHostWidthConfiguration: Int = 0
+    @JvmField var stackedFixedHostWidthRtl: Boolean = false
+    @JvmField var stackedFixedHostWidthRootWidth: Int = 0
+    @JvmField var stackedFixedHostWidthRootHeight: Int = 0
     @JvmField val painter: IconPainter = IconPainter()
     @JvmField val renderer: IconSessionPainter = IconSessionPainter()
     @JvmField val nativeClosingOverlay: NativeControlCenterTransition = NativeControlCenterTransition()
@@ -551,13 +559,6 @@ class IconSession(
             return
         }
         try {
-            val wasAmbient = this.ambient
-            val wasDraw = this.draw
-            val wasMerge = this.merge
-            val wasStacked = this.stackedActive
-            val oldProgress = this.progress
-            val oldBattery = module.state.battery
-            val oldCharging = module.state.charging
             val z = if (this.keyguard == null || module.isBrightKeyguard(this.keyguard, this.battery)) false else true
             val z2 = this.ambient xor z
             this.ambient = z
@@ -566,7 +567,6 @@ class IconSession(
                 module.state.battery = i
                 module.state.charging = module.charging!!.getBoolean(this.battery)
             }
-            val batteryChanged = oldBattery != module.state.battery || oldCharging != module.state.charging
             val zEligible = eligible()
             if (zEligible && module.state.battery < 0) {
                 this.reason = "battery-not-ready"
@@ -583,17 +583,15 @@ class IconSession(
             val zStacked = stackedWanted(z4)
             var z5 =
                 if (z4 == this.draw && z4 == this.merge && !z2 && this.progress == fExpansion && zStacked == this.stackedActive) false else true
+            // 制式文本（5GA↔5G、卡失服、自定义制式规则）宽度变了：原生槽位占位与双排盒子都要重新量。
+            // 只重画不重排的话，条带会停在旧左缘、文本按新宽度右对齐，屏幕上就是「双排信号栏没更新位置」。
             if (this.from == 5 || this.from == 6) {
-                if (zStacked || wasStacked) {
-                    val fReserveNow = stackedReservePx(this.battery.getResources().getDisplayMetrics().density)
-                    if (this.stackedReserveSeen >= 0.0f && abs(fReserveNow - this.stackedReserveSeen) > 0.5f) {
-                        this.stackedBoxWidth = 0.0f
-                        z5 = true
-                    }
-                    this.stackedReserveSeen = fReserveNow
-                } else {
-                    this.stackedReserveSeen = -1.0f
+                val fReserveNow = stackedReservePx(this.battery.getResources().getDisplayMetrics().density)
+                if (this.stackedReserveSeen >= 0.0f && abs(fReserveNow - this.stackedReserveSeen) > 0.5f) {
+                    this.stackedBoxWidth = 0.0f
+                    z5 = true
                 }
+                this.stackedReserveSeen = fReserveNow
             }
             this.draw = z4
             this.merge = z4
@@ -606,9 +604,7 @@ class IconSession(
             if (!module.stackedOn()) {
                 this.stackedHold = false
             }
-            if (z5 || oldProgress != fExpansion) {
-                this.handoff.progress(this.progress)
-            }
+            this.handoff.progress(this.progress)
             if (!this.merge || this.ambient) {
                 this.returnCapturePending = false
             }
@@ -620,9 +616,7 @@ class IconSession(
             ) {
                 module.releaseClosedAnchors()
             }
-            if (z5 || batteryChanged) {
-                reconcileIsland()
-            }
+            reconcileIsland()
             if (z5) {
                 if (!this.draw) {
                     module.updateChargeAndText!!.invoke(this.battery, *NO_ARGS)
@@ -630,17 +624,15 @@ class IconSession(
                 requestLayout()
                 invalidateSignals()
             }
-            if (this.draw && (z5 || batteryChanged || wasDraw != this.draw)) {
+            if (this.draw) {
                 this.battery.setContentDescription(module.state.description())
             }
-            if (BuildConfig.DIAGNOSTIC_REPORTS && (z5 || batteryChanged)) {
+            if (BuildConfig.DIAGNOSTIC_REPORTS) {
                 captureKeyguard()
             }
             this.battery.invalidate()
-            if (z5) {
-                module.scheduleBurnIn()
-            }
-            if ((this.from == 0 || this.from == 5 || this.from == 6) && (z5 || batteryChanged)) {
+            module.scheduleBurnIn()
+            if (this.from == 0 || this.from == 5 || this.from == 6) {
                 module.refreshBatteryTransferMotion()
             }
         } catch (th: Throwable) {
@@ -1036,16 +1028,6 @@ class IconSession(
                     (this.networkWidth - (fOld + view.getPaddingStart() + view.getPaddingEnd() + i3)).toInt()
                 this.parts.removeAt(i)
             }
-        }
-        val rowShift = SessionPaintPolicy.stableRowAlignmentShift(
-            module.rowAlignSpeedShift(),
-            module.state.charging
-        )
-        if (this.from == 5 && rowShift != 0.0f) {
-            // 只加在「宿主实测宽度」上（不动槽位宽度，块的大小与位置因此不受影响）：
-            // 宿主右边缘固定，宽度变大 → 它左边的图标（网速）左移同样的量，
-            // 就落到控制中心那一行的实际位置上。
-            this.networkWidth = (this.networkWidth + rowShift).toInt()
         }
     }
 

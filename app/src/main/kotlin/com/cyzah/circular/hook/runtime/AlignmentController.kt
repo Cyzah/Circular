@@ -54,13 +54,14 @@ class AlignmentController(private val module: ModuleMain) {
             this.rowDisplayId = displayId
             this.rowLayoutDirection = direction
         }
-        var status: View? = null
+        var statusSession: IconSession? = null
         for (session in this.module.batteries.values) {
             if (session.from == 5) {
-                status = session.battery
+                statusSession = session
                 break
             }
         }
+        val status = statusSession?.battery
         if (this.statusHost !== status) {
             this.rowCalibration.reset()
             this.statusHost = status
@@ -70,7 +71,9 @@ class AlignmentController(private val module: ModuleMain) {
         if (this.rowCalibration.isCalibrated) {
             return
         }
-        if (status == null || !panel.isAttachedToWindow() || !status.isAttachedToWindow() || !sameDisplay(
+        if (status == null || statusSession.stackedFixedHostWidth <= 0
+            || abs(status.width - statusSession.stackedFixedHostWidth) > 2
+            || panel.width <= 0 || !panel.isAttachedToWindow() || !status.isAttachedToWindow() || !sameDisplay(
                 panel,
                 status
             )
@@ -81,7 +84,12 @@ class AlignmentController(private val module: ModuleMain) {
         }
         panel.getLocationOnScreen(this.panelLocation)
         status.getLocationOnScreen(this.statusLocation)
-        this.rowCalibration.sample(this.panelLocation[0].toFloat(), this.statusLocation[0].toFloat())
+        // Both rows are anchored at their right edge; a fixed-width host must
+        // never be sampled before it has adopted its expanded slot.
+        this.rowCalibration.sample(
+            this.panelLocation[0].toFloat() + panel.width,
+            this.statusLocation[0].toFloat() + status.width
+        )
     }
 
     fun onHostDetached(host: View?) {

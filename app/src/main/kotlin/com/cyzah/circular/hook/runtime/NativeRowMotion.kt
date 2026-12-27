@@ -2,7 +2,6 @@ package com.cyzah.circular.hook.runtime
 
 import android.graphics.Matrix
 import android.view.View
-import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.NativeRowMotionPolicy
 import java.util.ArrayList
@@ -91,7 +90,7 @@ class NativeRowMotion {
                 expandedSourceBoundary
             )
         ) {
-            reset()
+            releaseHostAlignment()
             return
         }
         try {
@@ -120,87 +119,84 @@ class NativeRowMotion {
                 reset()
             }
         } catch (unavailable: RuntimeException) {
-            reset()
+            releaseHostAlignment()
         } catch (unavailable: LinkageError) {
-            reset()
-        }
-    }
-
-    fun settleIcons(target: IconSession?, desiredBatteryLeft: Float) {
-        if (target == null || target.closed || !target.draw || !target.merge || target.from != 5 || !java.lang.Float.isFinite(
-                desiredBatteryLeft
-            )
-        ) {
-            this.targetIcons.release()
-            return
-        }
-        try {
-            target.battery.getLocationOnScreen(this.location)
-            // The native gap already exists between icons and the battery.
-            // Translate by the battery-boundary error to preserve that gap.
-            val correction = NativeRowMotionPolicy.iconCorrection(
-                this.location[0].toFloat(), desiredBatteryLeft
-            )
-            if (!this.targetIcons.apply(target.icons, correction)) {
-                this.targetIcons.release()
-            }
-        } catch (unavailable: RuntimeException) {
-            this.targetIcons.release()
-        } catch (unavailable: LinkageError) {
-            this.targetIcons.release()
+            releaseHostAlignment()
         }
     }
 
     fun alignIcons(target: IconSession?, source: IconSession?, status: IconSession?, progress: Float) {
-        if (target == null || source == null || status == null || !target.merge || !source.merge || target.closed || source.closed || status.closed
-            || target.ambient || source.ambient || !target.module.stackedOn() || !target.battery.isAttachedToWindow() || !source.battery.isAttachedToWindow() || !status.battery.isAttachedToWindow() || target.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+        if (target == null || status == null || !target.merge || target.closed || status.closed
+            || target.ambient || !target.module.stackedOn() || !target.battery.isAttachedToWindow()
+            || !status.battery.isAttachedToWindow() || target.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
         ) {
             discard()
             return
         }
+        val sourceNow = if (source != null && source !== target && source.from == 6
+                && source.merge && !source.closed && !source.ambient
+                && source.battery.isAttachedToWindow()
+            ) source else null
+        val sourceUsable = sourceNow != null
         try {
             val configuration = target.battery.getResources().getConfiguration().hashCode()
             val rootWidth = target.battery.getRootView().getWidth()
             val rootHeight = target.battery.getRootView().getHeight()
-            if (endpointTarget !== target.host || endpointSource !== source.host || endpointStatus !== status.host || endpointSettings != target.module.controlCenterSettings() || endpointStatusSettings != target.module.sessionSettings() || endpointConfiguration != configuration || endpointRootWidth != rootWidth || endpointRootHeight != rootHeight) {
+            val reset = endpointTarget !== target.host || endpointStatus !== status.host
+                    || endpointSettings != target.module.controlCenterSettings()
+                    || endpointStatusSettings != target.module.sessionSettings()
+                    || endpointConfiguration != configuration
+                    || endpointRootWidth != rootWidth || endpointRootHeight != rootHeight
+                    || (sourceUsable && endpointSource != null && endpointSource !== sourceNow!!.host)
+            if (reset) {
                 if (endpointTarget != null) discard()
                 endpointTarget = target.host
-                endpointSource = source.host
                 endpointStatus = status.host
+                endpointSource = sourceNow?.host
                 endpointSettings = target.module.controlCenterSettings()
                 endpointStatusSettings = target.module.sessionSettings()
                 endpointConfiguration = configuration
                 endpointRootWidth = rootWidth
                 endpointRootHeight = rootHeight
+            } else if (sourceUsable && endpointSource == null) {
+                endpointSource = sourceNow!!.host
             }
             slots.clear()
             collect(target, targetChildren)
-            collect(source, sourceChildren)
+            if (sourceUsable) collect(sourceNow!!, sourceChildren) else sourceChildren.clear()
             collect(status, statusChildren)
             val p = Motion.clamp(progress)
             openingSlots.sample(p, target.expandedNeighbourCapture.closing())
-            if (p <= BatteryTransferConfig.HANDOFF_MAX) {
-                endpoints.closed(nativeRightmost(status, statusChildren, null), p)
-                iconPacking.release()
-                targetIcons.release()
-                return
+            val closed = nativeRightmost(status, statusChildren, null)
+            endpoints.closed(closed, p)
+            val targetNative = nativeRightmost(target, targetChildren, null)
+            // The fixed-width fake host keeps its expanded slot while closed.
+            // When the panel row is temporarily absent, derive the expanded
+            // endpoint from that layout instead of snapping native neighbours
+            // back to their untranslated expanded positions.
+            if (!java.lang.Float.isFinite(endpoints.expanded)
+                && java.lang.Float.isFinite(targetNative) && java.lang.Float.isFinite(closed)
+                && abs(targetNative - closed) > 1.0f
+            ) {
+                endpoints.expanded(targetNative, p, false)
             }
-            if (!java.lang.Float.isFinite(endpoints.closed)) {
-                endpoints.closed(nativeRightmost(status, statusChildren, null), p)
-            }
-            val rawSource = nativeRightmost(source, sourceChildren, sourceHost)
-            var outer: View? = source.host
-            while (outer != null && ModuleMain.Companion.PANEL_STATUS != outer.javaClass.getName()) {
-                outer = if (outer.getParent() is View) outer.getParent() as View? else null
-            }
-            val endpoint = if (outer == null) Float.NaN else (rawSource
-                    - outer.getTranslationX() * sourceHost.parentXScale(outer))
-            endpoints.expanded(endpoint, p, target.expandedNeighbourCapture.closing())
-            if (p >= 1.0f && target.module.control >= 1.0f) {
-                endpoints.expanded(rawSource, p, false)
-                iconPacking.release()
-                targetIcons.release()
-                return
+            if (sourceUsable) {
+                val currentSource = sourceNow!!
+                val rawSource = nativeRightmost(currentSource, sourceChildren, sourceHost)
+                var outer: View? = currentSource.host
+                while (outer != null && ModuleMain.Companion.PANEL_STATUS != outer.javaClass.getName()) {
+                    outer = if (outer.getParent() is View) outer.getParent() as View? else null
+                }
+                val endpoint = if (outer == null) Float.NaN else (rawSource
+                        - outer.getTranslationX() * sourceHost.parentXScale(outer))
+                endpoints.expanded(endpoint, p, target.expandedNeighbourCapture.closing())
+                if (p >= 1.0f && target.module.control >= 1.0f) {
+                    endpoints.expanded(rawSource, p, false)
+                    endpoints.closed(closed, p)
+                    iconPacking.release()
+                    targetIcons.release()
+                    return
+                }
             }
             if (!java.lang.Float.isFinite(endpoints.closed) || !java.lang.Float.isFinite(endpoints.expanded)) {
                 iconPacking.release()

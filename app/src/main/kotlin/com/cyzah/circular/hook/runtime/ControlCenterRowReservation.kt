@@ -34,48 +34,61 @@ object ControlCenterRowReservation {
             return session.controlCenterRow.measuredHostWidthPx()
         }
         invalidateExpandedBoundaryIfGeometryChanged(session)
-        val status = session.module.transferHost(0)
-        val statusAvailable = status != null && !status.closed && status.battery.isAttachedToWindow()
-                && status.battery.getWidth() > 0
         val closedWidth = closedHostWidth(session)
         if (session.notificationCopy()) {
             // The notification copy stays in its native row with a complete
             // local icon; a projected narrower CC handoff slot would clip it.
             return closedWidth
         }
-        session.battery.getLocationOnScreen(session.transitionRowOrigin)
-        if (statusAvailable) {
-            status.battery.getLocationOnScreen(status.transitionRowOrigin)
-            // The closed endpoint belongs to host 0, even if the panel host
-            // detached or discarded its expanded snapshot during the last frame.
-            if (BatteryTransferPolicy.closedSettled(
-                    session.module.control,
-                    0.0f, session.module.morphValue()
-                )
-            ) {
-                return ControlCenterRowHostPolicy.projectedClosedWidth(
-                    closedWidth,
-                    status.transitionRowOrigin[0].toFloat(), status.battery.getWidth().toFloat(),
+        return fixedHostWidth(session, closedWidth)
+    }
+
+    private fun fixedHostWidth(session: IconSession, closedWidth: Int): Int {
+        val settings = session.module.controlCenterSettings()
+        val primary = session.module.preferredAttachedControlCenterHost()
+        val available = primary != null && primary !== session && primary.from == 6
+                && primary.battery.isAttachedToWindow() && primary.controlCenterRow.currentSnapshot().valid()
+                && session.battery.isAttachedToWindow()
+        var width = 0
+        if (available) {
+            val rowWidth = primary!!.controlCenterRow.measuredHostWidthPx()
+            if (rowWidth > 0) {
+                primary.battery.getLocationOnScreen(primary.transitionRowOrigin)
+                session.battery.getLocationOnScreen(session.transitionRowOrigin)
+                width = ControlCenterRowHostPolicy.projectedHostWidth(
+                    rowWidth,
+                    primary.transitionRowOrigin[0].toFloat(), primary.battery.getWidth().toFloat(),
                     session.transitionRowOrigin[0].toFloat(), session.battery.getWidth().toFloat()
                 )
             }
         }
-        val primary = session.module.preferredAttachedControlCenterHost()
-        val available =
-            primary != null && primary != session && primary.from == 6 && primary.battery.isAttachedToWindow()
-                    && primary.controlCenterRow.currentSnapshot().valid()
-        if (!SessionPaintPolicy.reusesPrimaryRowSnapshot(
-                session.from, available, session.battery.isAttachedToWindow()
+        if (width <= 0) {
+            val cached = session.stackedFixedHostWidth
+            if (cached > 0
+                && session.stackedFixedHostWidthNetwork == session.networkWidth
+                && session.stackedFixedHostWidthSettings == settings
+            ) {
+                return cached
+            }
+            val componentSize = session.dp(settings.size())
+            val base = SessionPaintPolicy.measuredControlCenterHostBaseWidth(
+                closedWidth, componentSize, session.stockWidth, 1f, false
             )
-        ) {
+            width = base + Math.max(0, session.networkWidth)
+        }
+        if (width <= 0) {
             return 0
         }
-        val width = primary!!.controlCenterRow.measuredHostWidthPx()
-        primary.battery.getLocationOnScreen(primary.transitionRowOrigin)
-        return ControlCenterRowHostPolicy.projectedHostWidth(
-            width, primary.transitionRowOrigin[0].toFloat(), primary.battery.getWidth().toFloat(),
-            session.transitionRowOrigin[0].toFloat(), session.battery.getWidth().toFloat()
-        )
+        val fixed = Math.max(closedWidth, width)
+        session.stackedFixedHostWidth = fixed
+        session.stackedFixedHostWidthNetwork = session.networkWidth
+        session.stackedFixedHostWidthSettings = settings
+        session.stackedFixedHostWidthConfiguration = session.battery.getResources()
+            .getConfiguration().hashCode()
+        session.stackedFixedHostWidthRtl = session.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+        session.stackedFixedHostWidthRootWidth = session.battery.getRootView().getWidth()
+        session.stackedFixedHostWidthRootHeight = session.battery.getRootView().getHeight()
+        return fixed
     }
 
     private fun closedHostWidth(session: IconSession): Int {
@@ -205,12 +218,28 @@ object ControlCenterRowReservation {
     }
 
     private fun invalidateExpandedBoundaryIfGeometryChanged(session: IconSession) {
+        val settings = session.module.controlCenterSettings()
+        val rtl = session.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+        val configuration = session.battery.getResources().getConfiguration().hashCode()
+        val rootWidth = session.battery.getRootView().getWidth()
+        val rootHeight = session.battery.getRootView().getHeight()
+        if (session.stackedFixedHostWidth > 0
+            && (session.stackedFixedHostWidthSettings != settings
+                || session.stackedFixedHostWidthRtl != rtl
+                || session.stackedFixedHostWidthConfiguration != configuration
+                || session.stackedFixedHostWidthRootWidth != rootWidth
+                || session.stackedFixedHostWidthRootHeight != rootHeight)
+        ) {
+            session.stackedFixedHostWidth = 0
+            session.stackedFixedHostWidthNetwork = -1
+        }
         if (!java.lang.Float.isFinite(session.expandedNeighbourBoundary)) {
             return
         }
-        if (session.expandedNeighbourSettings != session.module.controlCenterSettings() || session.expandedNeighbourRtl != (session.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) || session.expandedNeighbourConfiguration != session.battery.getResources()
-                .getConfiguration().hashCode() || session.expandedNeighbourRootWidth != session.battery.getRootView()
-                .getWidth() || session.expandedNeighbourRootHeight != session.battery.getRootView().getHeight()
+        if (session.expandedNeighbourSettings != settings || session.expandedNeighbourRtl != rtl
+            || session.expandedNeighbourConfiguration != configuration
+            || session.expandedNeighbourRootWidth != rootWidth
+            || session.expandedNeighbourRootHeight != rootHeight
         ) {
             session.expandedNeighbourBoundary = Float.NaN
             session.expandedRowBoundary = Float.NaN
