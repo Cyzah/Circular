@@ -84,11 +84,11 @@ class CapsuleStyleRenderer {
         else
             com.cyzah.circular.core.graphics.IconPainter.Companion.NUMBERS[kotlin.math.min(100, state.battery)])!!
         this.metrics.wifiWidth = if (this.metrics.wifi)
-            safeLength((height * 0.40f) * owner.wifiScale)
+            safeLength((height * 0.65f) * owner.wifiScale)
         else
             0.0f
         this.metrics.technologySize = safeLength(
-            (height * 0.40f) * (owner.technologyPercent / 100.0f)
+            (height * 0.65f) * (owner.technologyPercent / 100.0f)
         )
         val technologyStroke = (this.metrics.technologySize
                 * AppearanceScale.technologyWeightStrokeRatio(
