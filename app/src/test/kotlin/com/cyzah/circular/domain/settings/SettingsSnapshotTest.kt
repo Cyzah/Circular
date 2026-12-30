@@ -86,7 +86,7 @@ class SettingsSnapshotTest {
 
         val snapshot: SettingsSnapshot = SettingsSnapshot.Companion.from(MapValues(values))
 
-        Assert.assertEquals(29, snapshot.size().toLong())
+        Assert.assertEquals(34, snapshot.size().toLong())
         Assert.assertEquals(80, snapshot.weight().toLong())
         Assert.assertEquals(80, snapshot.duoSingleDotWeight().toLong())
         Assert.assertEquals(50, snapshot.wifiScale().toLong())

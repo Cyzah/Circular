@@ -9,7 +9,7 @@ object SizePolicy {
     }
 
     @JvmStatic fun maximum(style: DualStyle?): Int {
-        return 29
+        return 34
     }
 
     @JvmStatic fun clamp(style: DualStyle?, value: Int): Int {

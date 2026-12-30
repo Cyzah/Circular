@@ -168,7 +168,7 @@ class SettingsRowSerializerTest {
         val wire = CursorValues(SettingsRowSerializer.create(MapValues(preferences))!!)
 
         Assert.assertEquals(0, wire.getInt("mode", -1).toLong())
-        Assert.assertEquals(29, wire.getInt("size", -1).toLong())
+        Assert.assertEquals(34, wire.getInt("size", -1).toLong())
         Assert.assertEquals(80, wire.getInt("weight_v2", -1).toLong())
         Assert.assertEquals(80, wire.getInt(SettingsSchema.SIGNAL_WEIGHT_V2, -1).toLong())
         Assert.assertEquals(180, wire.getInt("duo_single_dot_weight", -1).toLong())

@@ -245,7 +245,7 @@ class ContentOffsetsSettingsTest {
             ).encode()
         )
         Assert.assertTrue(settings.select(DualStyle.DUO, true))
-        Assert.assertEquals(29, settings.currentProfile().size.toLong())
+        Assert.assertEquals(34, settings.currentProfile().size.toLong())
         Assert.assertFalse(settings.currentProfile().swapContents)
         Assert.assertEquals(capsule, settings.currentProfile().contentOffsets)
         store.values.put("style_profile_layered", "v1|24|100|100|100|100|100|0|100|100|0")

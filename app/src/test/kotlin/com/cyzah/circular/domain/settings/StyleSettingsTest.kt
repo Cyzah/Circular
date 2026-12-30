@@ -153,7 +153,7 @@ class StyleSettingsTest {
         store.values.put("style_profile_duo", archived.encode())
         Assert.assertTrue(settings.select(DualStyle.DUO, true))
         val actual = settings.currentProfile()
-        Assert.assertEquals(29, actual.size.toLong())
+        Assert.assertEquals(34, actual.size.toLong())
         Assert.assertFalse(actual.swapContents)
         Assert.assertEquals(135, actual.weight.toLong())
         Assert.assertEquals(115, actual.technologyScale.toLong())

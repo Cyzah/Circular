@@ -67,7 +67,7 @@ class SessionSettingsTest {
         val settings: SessionSettings = SessionSettings.Companion.from(snapshot, true)
 
         Assert.assertEquals(2, settings.mode().toLong())
-        Assert.assertEquals(29, settings.size().toLong())
+        Assert.assertEquals(31, settings.size().toLong())
         Assert.assertEquals(27, settings.batterySize().toLong())
         Assert.assertEquals(135, settings.weight().toLong())
         Assert.assertEquals(DualStyle.GROUPED, settings.dualStyle())

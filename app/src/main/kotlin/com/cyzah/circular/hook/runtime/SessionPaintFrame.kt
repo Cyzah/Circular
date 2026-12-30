@@ -8,7 +8,6 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferConfig
 import com.cyzah.circular.core.graphics.animation.BatteryTransferState
 import com.cyzah.circular.core.graphics.geometry.DuoLayout
 import com.cyzah.circular.domain.settings.DualStyle
-import kotlin.math.min
 
 /** Reused per-session ownership and row sample, prepared before any native drawing.  */
 class SessionPaintFrame {
@@ -47,10 +46,13 @@ class SessionPaintFrame {
                 settings.size(),
                 controlCenterBatteryHost
             )
-        minimum = min(
-            owner.dp(controlCenterLayoutSize),
-            owner.battery.getHeight()
-        ).toFloat()
+        // 状态栏/锁屏宿主槽位只有约 29dp 高；宿主允许子视图溢出绘制，
+        // 因此按设定尺寸绘制，避免超过槽位高度后被 min(..., battery.getHeight()) 截住。
+        val requestedLayoutPx = owner.dp(controlCenterLayoutSize)
+        minimum = if (owner.battery.getHeight() > 0)
+            requestedLayoutPx.toFloat()
+        else
+            0f
         transferMinimum = minimum
         owner.painter.setContentPixelUnit(minimum / 120.0f)
         val batteryPaintHost = prepareBatteryOwnership(owner, settings)

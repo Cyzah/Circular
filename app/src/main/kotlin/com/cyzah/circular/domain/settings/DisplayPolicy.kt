@@ -8,7 +8,6 @@ object DisplayPolicy {
     const val DEFAULT_LOW_BATTERY_THRESHOLD: Int = 20
     const val DEFAULT_SIZE_DP: Int = 24
     const val MAX_CENTRE_PERCENT: Int = 150
-    const val MAX_SIZE_DP: Int = 28
     const val MIN_CENTRE_PERCENT: Int = 50
     const val MIN_SIZE_DP: Int = 12
 
@@ -63,7 +62,7 @@ object DisplayPolicy {
     }
 
     @JvmStatic fun size(i: Int): Int {
-        return max(12, min(29, i))
+        return max(12, min(34, i))
     }
 
     @JvmStatic fun centrePercent(i: Int): Int {
