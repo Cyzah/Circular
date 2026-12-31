@@ -1057,7 +1057,7 @@ class IconPainter {
         canvas: Canvas?, iconState: IconState, tint: Int, centreX: Float, centreY: Float, scale: Float, alpha: Float
     ) {
         this.wifiGlyphs.drawCentred(
-            canvas, tint, this.duoRenderer.wifiLevelFor(iconState), centreX, centreY, scale, this.opacity * Motion.clamp(alpha)
+            canvas, tint, this.duoRenderer.wifiLevelFor(iconState), centreX, centreY, scale, Motion.clamp(alpha)
         )
     }
 
@@ -1136,6 +1136,7 @@ class IconPainter {
         setContentPixelUnit(if (java.lang.Float.isFinite(referenceUnit) && referenceUnit > 0) referenceUnit else f3 / 120.0f)
         val i3: Int
         val canvas2 = canvas
+        val savedOpacity = this.opacity
         this.opacity = Motion.clamp(f4)
         if (i2 == 7) {
             // 整图标绘制（状态栏静止态、AOD、设置页预览）：不参与展开动效
@@ -1312,6 +1313,7 @@ class IconPainter {
             drawFailure = error
             throw error
         } finally {
+            this.opacity = savedOpacity
             if (savedNumberAlign != null) this.textPaint.setTextAlign(savedNumberAlign)
             try {
                 canvas2.restoreToCount(iSave)
