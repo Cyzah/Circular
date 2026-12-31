@@ -47,12 +47,11 @@ class SessionPaintFrame {
                 controlCenterBatteryHost
             )
         // 状态栏/锁屏宿主槽位只有约 29dp 高；宿主允许子视图溢出绘制，
-        // 因此按设定尺寸绘制，避免超过槽位高度后被 min(..., battery.getHeight()) 截住。
-        val requestedLayoutPx = owner.dp(controlCenterLayoutSize)
-        minimum = if (owner.battery.getHeight() > 0)
-            requestedLayoutPx.toFloat()
-        else
-            0f
+        // 因此按设定尺寸绘制，不按槽位高度截断。
+        minimum = SessionPaintPolicy.renderSizePx(
+            owner.dp(controlCenterLayoutSize).toFloat(),
+            owner.battery.getHeight().toFloat()
+        )
         transferMinimum = minimum
         owner.painter.setContentPixelUnit(minimum / 120.0f)
         val batteryPaintHost = prepareBatteryOwnership(owner, settings)

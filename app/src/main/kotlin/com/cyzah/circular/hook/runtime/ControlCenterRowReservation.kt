@@ -5,7 +5,6 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.geometry.CompactGeometry
 import com.cyzah.circular.domain.settings.StatusBarIconOffset
 import kotlin.math.max
-import kotlin.math.min
 
 /** Reserves the same attached row that the painter projects into each host.  */
 object ControlCenterRowReservation {
@@ -15,9 +14,8 @@ object ControlCenterRowReservation {
         val size = session.dp(module.size)
         val controlCenter = session.from == 5 || session.from == 6
         val componentSize = if (controlCenter) session.dp(module.controlCenterSettings().size()) else size
-        val unit = if (session.stockHeight > 0) min(size, session.stockHeight) else size
         val closed = if (module.capsuleDual)
-            Math.round(unit * module.capsuleReserveUnits() / 120f) else size
+            Math.round(size * module.capsuleReserveUnits() / 120f) else size
         val solved = measuredWidth(session)
         if (solved > 0) return solved
         if (!session.merge) return reserveStatusBarOffset(session, closed)
@@ -111,9 +109,8 @@ object ControlCenterRowReservation {
         val status = session.module.transferHost(0)
         val ruler = if (status == null) session else status
         val size = ruler.dp(settings.size())
-        val unit = if (ruler.stockHeight > 0) min(size, ruler.stockHeight) else size
         val requested = if (settings.capsuleDual())
-            Math.round(unit * session.module.capsuleReserveUnits() / 120.0f)
+            Math.round(size * session.module.capsuleReserveUnits() / 120.0f)
         else
             size
         return if (ruler.hasBatteryWidthMeasureSpec)

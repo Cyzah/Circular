@@ -796,12 +796,12 @@ public final class ClosedEndpointDrawTest {
         }
 
         void verifyLocal(boolean rtl) {
-            // Size 28dp at density 2 is clipped to the local host's 48px height.
-            close((rtl ? 0 : 160 - 48) + 2.5f - SHIFT, canvas.translateX, "Fallback local origin X");
-            close(-1.5f, canvas.translateY, "Fallback local origin Y");
-            close(.4f, canvas.scaleX, "Fallback local X scale");
-            close(.4f, canvas.scaleY, "Fallback local Y scale");
-            close(.4f, module.endpoint.reference, "Fallback pixel reference must match its actual clipped frame");
+            // Size 28dp at density 2 is 56px; drawing intentionally overflows the 48px host slot.
+            close((rtl ? 0 : 160 - 56) + 2.5f - SHIFT, canvas.translateX, "Fallback local origin X");
+            close((48 - 56) / 2.0f - 1.5f, canvas.translateY, "Fallback local origin Y");
+            close(56f / 120f, canvas.scaleX, "Fallback local X scale");
+            close(56f / 120f, canvas.scaleY, "Fallback local Y scale");
+            close(56f / 120f, module.endpoint.reference, "Fallback pixel reference must match its configured frame");
         }
     }
 

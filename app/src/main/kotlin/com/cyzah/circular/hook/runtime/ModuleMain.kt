@@ -1209,14 +1209,12 @@ class ModuleMain : XposedModule() {
     }
 
     fun contentPixelUnit(settings: SessionSettings): Float {
-        var pixels = Math.round(
+        val pixels = Math.round(
             settings.size() * (if (this.context == null)
                 1.0f
             else
                 this.context!!.getResources().getDisplayMetrics().density)
         ).toFloat()
-        val source = transferHost(0)
-        if (source != null && source.battery.getHeight() > 0) pixels = min(pixels, source.battery.getHeight().toFloat())
         return max(.001f, pixels / 120.0f)
     }
 

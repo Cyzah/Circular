@@ -98,13 +98,14 @@ class BatteryShapeFrame {
             translation,
             rowHost!!.driftX, BurnInDrift.Companion.fade(source.progress)
         )
-        val minimum = min(
+        val minimum = SessionPaintPolicy.renderSizePx(
             source.dp(
                 SessionPaintPolicy.controlCenterLayoutSize(
                     IconSessionPainter.Companion.appearanceSettings(source).size(), true
                 )
-            ), source.battery.getHeight()
-        ).toFloat()
+            ).toFloat(),
+            source.battery.getHeight().toFloat()
+        )
         val stockWidth = SessionPaintPolicy.controlCenterBaseWidth(
             source.stockWidth.toFloat(), minimum, true, source.progress
         )

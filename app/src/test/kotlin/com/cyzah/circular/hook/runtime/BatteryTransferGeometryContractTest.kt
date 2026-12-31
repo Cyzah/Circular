@@ -24,12 +24,20 @@ class BatteryTransferGeometryContractTest {
     }
 
     @Test
-    fun absentOrInvalidSignalProjectionUsesTheExistingLocalScale() {
+    fun absentOrInvalidSignalProjectionUsesTheConfiguredLocalScale() {
         for (projection in floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -.5f)) {
             Assert.assertEquals(
-                .4f, SessionPaintPolicy.endpointUnit(72f, 48f, projection), .0001f
+                .6f, SessionPaintPolicy.endpointUnit(72f, 48f, projection), .0001f
             )
         }
+    }
+
+    @Test
+    fun fallbackScaleKeepsConfiguredSizeWhenTheHostSlotIsShorter() {
+        Assert.assertEquals(.6f, SessionPaintPolicy.endpointUnit(72f, 48f), .0001f)
+        Assert.assertEquals(100f, SessionPaintPolicy.renderSizePx(100f, 80f), .0001f)
+        Assert.assertEquals(0f, SessionPaintPolicy.endpointUnit(72f, 0f), .0001f)
+        Assert.assertEquals(0f, SessionPaintPolicy.renderSizePx(100f, 0f), .0001f)
     }
 
     @Test

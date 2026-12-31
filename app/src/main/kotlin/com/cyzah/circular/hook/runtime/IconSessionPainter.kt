@@ -16,7 +16,6 @@ import com.cyzah.circular.core.graphics.geometry.BatteryShapeGeometry
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.domain.settings.DualStyle
-import kotlin.math.min
 
 class IconSessionPainter {
     // Each IconSession owns its renderer. Native callbacks run under module.bypass,
@@ -148,7 +147,9 @@ class IconSessionPainter {
         ) && owner.batteryTransferProjection.project(
             owner.module.transferHost(0), ring, owner, canvasRowShift
         )
-        val minimum = min(owner.dp(settings.size()), owner.battery.getHeight()).toFloat()
+        val minimum = SessionPaintPolicy.renderSizePx(
+            owner.dp(settings.size()).toFloat(), owner.battery.getHeight().toFloat()
+        )
         val left = if (projected)
             owner.batteryTransferProjection.ringLocalX
         else
@@ -197,7 +198,10 @@ class IconSessionPainter {
 
     private fun drawMergedNotificationCopy(owner: IconSession, canvas: Canvas) {
         val endpoint: IconPainter = SessionPaintGeometry.Companion.endpointRuler(owner)
-        val minimum = min(owner.dp(owner.module.sessionSettings().size()), owner.battery.getHeight()).toFloat()
+        val minimum = SessionPaintPolicy.renderSizePx(
+            owner.dp(owner.module.sessionSettings().size()).toFloat(),
+            owner.battery.getHeight().toFloat()
+        )
         val left = BatteryRingFrame.closedOriginX(
             owner.battery.getWidth().toFloat(), minimum,
             owner.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL, owner.driftX

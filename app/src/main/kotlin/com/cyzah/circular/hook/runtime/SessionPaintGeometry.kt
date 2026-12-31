@@ -9,7 +9,6 @@ import com.cyzah.circular.core.graphics.animation.PanelMotionFrame
 import com.cyzah.circular.core.graphics.geometry.BatteryShapeLayout
 import com.cyzah.circular.core.graphics.geometry.StackedOverlayLayout
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
-import kotlin.math.min
 
 /** Per-session geometry, reused only while its owner is drawing.  */
 class SessionPaintGeometry {
@@ -245,9 +244,10 @@ class SessionPaintGeometry {
     fun prepareWifiAnchor(owner: IconSession, frame: SessionPaintFrame) {
         if (IconSessionPainter.Companion.appearanceSettings(owner).capsuleDual()) {
             val endpointSettings = owner.module.sessionSettings()
-            val endpointMinimum = min(
-                owner.dp(endpointSettings.size()), owner.battery.getHeight()
-            ).toFloat()
+            val endpointMinimum = SessionPaintPolicy.renderSizePx(
+                owner.dp(endpointSettings.size()).toFloat(),
+                owner.battery.getHeight().toFloat()
+            )
             wifiAnchorY = (centerY
                     + (((endpointRuler(owner).anchorY(1, owner.module.state) - 60.0f)
                     * SessionPaintPolicy.endpointUnit(

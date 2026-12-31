@@ -652,20 +652,30 @@ object SessionPaintPolicy {
         return !moduleWifiOwner && drawsAlpha(nativeAlpha)
     }
 
+    /**
+     * Drawing size of the merged icon. Host slots are shorter than the maximum
+     * configured size, but child drawing intentionally overflows the slot; only a
+     * measured host is required. Never clamp the configured size to the slot height.
+     */
+    @JvmStatic fun renderSizePx(configuredSizePx: Float, availableHeightPx: Float): Float {
+        if (!java.lang.Float.isFinite(configuredSizePx)
+            || !java.lang.Float.isFinite(availableHeightPx)
+        ) {
+            return 0.0f
+        }
+        if (configuredSizePx <= 0.0f || availableHeightPx <= 0.0f) {
+            return 0.0f
+        }
+        return configuredSizePx
+    }
+
     @JvmStatic @JvmOverloads fun endpointUnit(
         configuredSizePx: Float,
         availableHeightPx: Float,
         projectedUnit: Float = Float.NaN
     ): Float {
         if (projectedUnit.isFinite() && projectedUnit > 0f) return projectedUnit
-        if (!java.lang.Float.isFinite(configuredSizePx)
-            || !java.lang.Float.isFinite(availableHeightPx)
-        ) {
-            return 0.0f
-        }
-        val safeSize = max(0.0f, configuredSizePx)
-        val safeHeight = max(0.0f, availableHeightPx)
-        return min(safeSize, safeHeight) / 120.0f
+        return renderSizePx(configuredSizePx, availableHeightPx) / 120.0f
     }
 
     @JvmStatic fun controlCenterWifiCanvasScale(

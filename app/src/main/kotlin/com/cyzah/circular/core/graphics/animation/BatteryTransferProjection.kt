@@ -6,7 +6,6 @@ import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.hook.runtime.IconSession
 import com.cyzah.circular.hook.runtime.SessionPaintPolicy
 import kotlin.math.hypot
-import kotlin.math.min
 
 /**
  * Converts the closed host-0 ring endpoints into screen space and then into the
@@ -49,10 +48,10 @@ class BatteryTransferProjection {
         if (ringHost == null || geometry == null || !geometry.valid() || shapeHost == null) {
             return false
         }
-        val minimum = min(
-            ringHost.dp(ringHost.module.sessionSettings().size()),
-            ringHost.battery.getHeight()
-        ).toFloat()
+        val minimum = SessionPaintPolicy.renderSizePx(
+            ringHost.dp(ringHost.module.sessionSettings().size()).toFloat(),
+            ringHost.battery.getHeight().toFloat()
+        )
         if (minimum <= 0.0f || ringHost.battery.getWidth() <= 0 || ringHost.battery.getHeight() <= 0) {
             return false
         }

@@ -16,7 +16,6 @@ import com.cyzah.circular.hook.platform.OemCompatibility
 import com.cyzah.circular.hook.platform.OemStatusAdapter
 import io.github.libxposed.api.XposedInterface
 import java.util.ArrayList
-import kotlin.math.min
 
 class OemIconSession(
     private val host: OemStatusAdapter,
@@ -325,10 +324,10 @@ class OemIconSession(
             this.host.batteryTint!!.getInt(this.battery)
         else
             this.host.modelTint!!.getInt(this.host.batteryModel!!.get(this.battery))
-        val size = min(
-            pixels(),
-            min(this.battery.getWidth(), this.battery.getHeight())
-        ).toFloat()
+        if (this.battery.getWidth() <= 0 || this.battery.getHeight() <= 0) {
+            return
+        }
+        val size = pixels().toFloat()
         if (size <= 0.0f) {
             return
         }
