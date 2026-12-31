@@ -16,6 +16,9 @@ class IconState {
     @JvmField var wifiKnown: Boolean = false
     @JvmField var dataEnabled: Boolean = true
 
+    /** 双卡模式下“信号显示：仅数据卡”时，状态栏图标按单卡样式绘制；控制中心仍按双卡布局并渐显副卡。  */
+    @JvmField var dataOnlyDual: Boolean = false
+
     /** 副卡（非默认数据卡）相关状态：用于在主卡四点的缝隙上方画三个点  */
     @JvmField var secondaryKnown: Boolean = false
     @JvmField var secondarySimPresent: Boolean = false
@@ -55,6 +58,7 @@ class IconState {
         this.wifiEnabled = source.wifiEnabled
         this.wifiKnown = source.wifiKnown
         this.dataEnabled = source.dataEnabled
+        this.dataOnlyDual = source.dataOnlyDual
         this.secondaryKnown = source.secondaryKnown
         this.secondarySimPresent = source.secondarySimPresent
         this.secondaryInService = source.secondaryInService
@@ -89,6 +93,11 @@ class IconState {
     /** 双卡：内侧三个点 = 卡一（卡槽 0），外侧四个点 = 卡二（卡槽 1）  */
     fun dualSim(): Boolean {
         return this.simPresent && this.secondarySimPresent
+    }
+
+    /** 状态栏图标是否按双卡样式绘制；控制中心布局始终以物理双卡 [dualSim] 为准。  */
+    fun iconDualSim(): Boolean {
+        return dualSim() && !dataOnlyDual
     }
 
     /** 默认数据卡是否在卡槽 0（即卡一就是数据卡）  */
@@ -175,7 +184,7 @@ class IconState {
         if (this.airplane) {
             return false
         }
-        if (dualSim()) {
+        if (iconDualSim()) {
             return card1Known() && card2Known() && card1InService() && card2InService()
         }
         return this.simPresent && this.mobileKnown && this.inService

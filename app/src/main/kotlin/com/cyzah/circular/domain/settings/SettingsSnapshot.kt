@@ -40,7 +40,10 @@ class SettingsSnapshot private constructor(
     private val showChargeGlyph: Boolean,
     private val fixedBottomOpening: Boolean,
     private val fixedBottomOpeningAngleTenths: Int,
-    private val duoSingleDotWeight: Int
+    private val duoSingleDotWeight: Int,
+    private val groupedDataOnly: Boolean,
+    private val capsuleDataOnly: Boolean,
+    private val duoDataOnly: Boolean
 ) {
     fun mode(): Int {
         return mode
@@ -55,6 +58,9 @@ class SettingsSnapshot private constructor(
                 && fixedBottomOpening == other.fixedBottomOpening
                 && fixedBottomOpeningAngleTenths == other.fixedBottomOpeningAngleTenths
                 && duoSingleDotWeight == other.duoSingleDotWeight
+                && groupedDataOnly == other.groupedDataOnly
+                && capsuleDataOnly == other.capsuleDataOnly
+                && duoDataOnly == other.duoDataOnly
     }
 
     fun size(): Int {
@@ -129,6 +135,20 @@ class SettingsSnapshot private constructor(
 
     fun dualStyle(): DualStyle {
         return DualStyle.Companion.from(groupedDots, capsuleDual, duoDual)
+    }
+
+    fun dataOnlyFor(style: DualStyle?): Boolean {
+        return when (style) {
+            DualStyle.GROUPED -> groupedDataOnly
+            DualStyle.CAPSULE -> capsuleDataOnly
+            DualStyle.DUO -> duoDataOnly
+            else -> false
+        }
+    }
+
+    /** Whether the active dual-card style shows only the default data SIM in the status bar. */
+    fun dataOnly(): Boolean {
+        return dataOnlyFor(dualStyle())
     }
 
     fun chargeColor(): Int {
@@ -374,7 +394,10 @@ class SettingsSnapshot private constructor(
                 values.getBoolean(SettingsSchema.SHOW_CHARGE_GLYPH, false),
                 values.getBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, false),
                 fixedBottomOpeningAngleTenths,
-                SettingsRowSerializer.duoSingleDotWeight(values)
+                SettingsRowSerializer.duoSingleDotWeight(values),
+                values.getBoolean(SettingsSchema.GROUPED_DATA_ONLY, false),
+                values.getBoolean(SettingsSchema.CAPSULE_DATA_ONLY, false),
+                values.getBoolean(SettingsSchema.DUO_DATA_ONLY, false)
             )
         }
 

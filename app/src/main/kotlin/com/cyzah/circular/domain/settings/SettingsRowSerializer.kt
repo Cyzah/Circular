@@ -108,6 +108,9 @@ object SettingsRowSerializer {
         val statusOffset = statusBarIconOffset(prefs)
         row.put(SettingsSchema.STATUS_BAR_ICON_OFFSET_X_HALF_PX, statusOffset.xHalfPx)
         row.put(SettingsSchema.STATUS_BAR_ICON_OFFSET_Y_HALF_PX, statusOffset.yHalfPx)
+        row.put(SettingsSchema.GROUPED_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.GROUPED_DATA_ONLY, false)) 1 else 0)
+        row.put(SettingsSchema.CAPSULE_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.CAPSULE_DATA_ONLY, false)) 1 else 0)
+        row.put(SettingsSchema.DUO_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.DUO_DATA_ONLY, false)) 1 else 0)
         return row.build()
     }
 

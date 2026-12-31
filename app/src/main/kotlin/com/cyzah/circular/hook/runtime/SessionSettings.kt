@@ -108,6 +108,14 @@ class SessionSettings private constructor(
         return appearance.duoDual()
     }
 
+    fun dataOnlyFor(style: DualStyle?): Boolean {
+        return appearance.dataOnlyFor(style)
+    }
+
+    fun dataOnly(): Boolean {
+        return appearance.dataOnly()
+    }
+
     fun chargeColor(): Int {
         return appearance.chargeColor()
     }

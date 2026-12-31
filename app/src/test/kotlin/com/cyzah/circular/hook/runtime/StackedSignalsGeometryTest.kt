@@ -211,6 +211,43 @@ class StackedSignalsGeometryTest {
     }
 
     @Test
+    fun lateFadeRowStaysAtItsControlCenterSlotAndFadesOutAtTheEndpoint() {
+        val target = StackedSignals.Target()
+        target.lateFadeRow = 1
+        target.lateFadeAlpha = 0.5f
+        for (slot in 0..3) {
+            target.x[slot + 4] = 10f
+            target.y[slot + 4] = 20f
+            target.radius[slot + 4] = 3f
+            target.alpha[slot + 4] = 0f
+        }
+        val open = FloatArray(5)
+        val closed = FloatArray(5)
+
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 100f, sourceTop = 200f, sourceRight = 164.6f, sourceBottom = 242.03f,
+                barIndex = 1, row = 1, progress = 0f,
+                sourceFillAlpha = 1f, nativeAlpha = 1f,
+                target = target, out = open
+            )
+        )
+        Assert.assertTrue("The fading card row keeps its control-center position", open[2] > 0f && open[3] > 0f)
+        Assert.assertTrue("The fading card row is visible while the panel is open", open[4] > 0.5f)
+        Assert.assertTrue(
+            StackedSignals.nativeElementFrame(
+                sourceLeft = 100f, sourceTop = 200f, sourceRight = 164.6f, sourceBottom = 242.03f,
+                barIndex = 1, row = 1, progress = 1f,
+                sourceFillAlpha = 1f, nativeAlpha = 1f,
+                target = target, out = closed
+            )
+        )
+        Assert.assertEquals(open[0], closed[0], EPSILON)
+        Assert.assertEquals(open[1], closed[1], EPSILON)
+        Assert.assertEquals(0f, closed[4], EPSILON)
+    }
+
+    @Test
     fun expandedRowsOccupyThirteenDpAcrossDisplayDensities() {
         Assert.assertEquals(
             6.5f,

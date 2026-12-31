@@ -214,6 +214,7 @@ class SettingsPreviewView(
             this.rawState, this.sceneRevision,
             this.settingsCache.technologyText()
         )
+        this.state.dataOnlyDual = settings.dataOnly()
         configurePainter(this.painter, settings)
         configurePainter(this.rowPainter, expanded)
 

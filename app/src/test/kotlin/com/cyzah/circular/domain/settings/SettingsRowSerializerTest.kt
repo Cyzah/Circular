@@ -29,7 +29,7 @@ class SettingsRowSerializerTest {
                 0, 24, 1, 120, 1, 1, "", 20, 0, 100, 120, 130, 0, 100,
                 -0xff6000, -0xd9da, -0x5b00, -0xd07f13, 130, 0, 100, 100,
                 120, 100, 100, 100, 0, 1, 0, 0, 0, "", 2, "", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100, 100, 0, 0
+                0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100, 100, 0, 0, 0, 0, 0
             ), SettingsRowSerializer.create(MapValues(HashMap<String?, Any?>()))
         )
     }
@@ -45,7 +45,7 @@ class SettingsRowSerializerTest {
                 -0xddccbc, -0xaa9989, -0x776656, -0x443323, 180, 1, 145, 125,
                 162, 115, 95, 135, 1, 0, 1, 0, 0, "LTE=4G;5G=5G+", 1,
                 "v1|27|100|95|110|95|110|1|100|140|0", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165, 150, 0, 0
+                0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165, 150, 0, 0, 0, 0, 1
             ), row
         )
     }
@@ -96,6 +96,11 @@ class SettingsRowSerializerTest {
         Assert.assertTrue(snapshot.groupedDots())
         Assert.assertFalse(snapshot.duoDual())
         Assert.assertFalse(snapshot.capsuleDual())
+        Assert.assertFalse(snapshot.dataOnly())
+        Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.GROUPED))
+        Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.CAPSULE))
+        Assert.assertTrue(snapshot.dataOnlyFor(DualStyle.DUO))
+        Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.LAYERED))
         Assert.assertEquals(-0xddccbc, snapshot.chargeColor().toLong())
         Assert.assertEquals(-0xaa9989, snapshot.lowColor().toLong())
         Assert.assertEquals(-0x776656, snapshot.saverColor().toLong())
@@ -272,6 +277,7 @@ class SettingsRowSerializerTest {
             values.put("technology_text", " LTE=4G;5G=5G+ ")
             values.put("battery_number_placement", 1)
             values.put("style_profile_duo", "v1|27|100|95|110|95|110|1|100|140|0")
+            values.put("duo_data_only", true)
             return values
         }
     }

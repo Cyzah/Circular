@@ -225,7 +225,7 @@ class CapsuleStyleRenderer {
             maxHalf
         )
         this.frame.halfTop = CapsuleGeometry.signalTopHalfOpening(
-            state.dualSim(), measuredTopHalf
+            state.iconDualSim(), measuredTopHalf
         )
         this.frame.halfBottom = min(
             (this.frame.width / 2.0f)
@@ -242,7 +242,7 @@ class CapsuleStyleRenderer {
         this.frame.bottomX = localOffset(owner.contentX(2), this.frame.scale)
         this.frame.bottomY = localOffset(owner.contentY(2), this.frame.scale)
         this.frame.halfTop = CapsuleGeometry.signalTopHalfOpening(
-            state.dualSim(),
+            state.iconDualSim(),
             adaptedSignalHalfGap(
                 this.frame.halfTop, maxHalf,
                 (IconPainter.Companion.CAPSULE_DOTS - 1) * this.frame.stepTop / 2.0f,
@@ -309,7 +309,7 @@ class CapsuleStyleRenderer {
 
     /** Exact 120-unit target viewport for the dual-SIM capsule and its signal ink. */
     fun dualSignalViewportBounds(owner: IconPainter, state: IconState, out: FloatArray): Boolean {
-        if (!state.dualSim() || out.size < 4) return false
+        if (!state.iconDualSim() || out.size < 4) return false
         measure(owner, state)
         prepareFrame(owner, state)
         val scale = this.frame.scale
@@ -467,7 +467,7 @@ class CapsuleStyleRenderer {
         val originX =
             CapsuleLayout.originX(frame.width, frame.scale, owner.capsuleCentred, IconPainter.Companion.CAPSULE_SHIFT_X)
         val originY = 60.0f - frame.height * frame.scale / 2.0f
-        if (state.dualSim()) {
+        if (state.iconDualSim()) {
             rowOpeningBounds(top, originX, originY, frame.firstTop, frame.stepTop, frame.topX, frame.topY)
         } else {
             top.setEmpty()
@@ -710,7 +710,7 @@ class CapsuleStyleRenderer {
         if ((mask and IconPainter.Companion.MASK_HIDE_SIGNALS) != 0) {
             return
         }
-        val dual = state.dualSim()
+        val dual = state.iconDualSim()
         val topBars = if (dual) state.card1Bars() else 0
         val bottomBars = if (dual) state.card2Bars() else state.singleBars()
         val topCross = dual && state.card1Cross()

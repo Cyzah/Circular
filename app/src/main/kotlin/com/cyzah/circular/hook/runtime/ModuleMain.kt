@@ -771,6 +771,7 @@ class ModuleMain : XposedModule() {
             this.groupedDots = snapshot.groupedDots()
             this.capsuleDual = snapshot.capsuleDual()
             this.duoDual = snapshot.duoDual()
+            this.state.dataOnlyDual = snapshot.dataOnly()
             if (SessionPaintPolicy.resetsNativeRowOwnership(
                     this.stackedShade, this.keepMergedShade
                 )

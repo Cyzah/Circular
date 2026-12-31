@@ -30,7 +30,7 @@ class BatteryTransferGeometryKey {
                 && this.battery == state.battery && java.lang.Float.compare(
             this.duoProgress,
             duoProgress
-        ) == 0 && this.charging == state.charging && this.wifi == state.showWifi() && this.data == state.dataEnabled && this.mobileKnown == state.mobileKnown && this.simPresent == state.simPresent && this.dualSim == state.dualSim() && this.inService == state.inService && this.airplane == state.airplane
+        ) == 0 && this.charging == state.charging && this.wifi == state.showWifi() && this.data == state.dataEnabled && this.mobileKnown == state.mobileKnown && this.simPresent == state.simPresent && this.dualSim == state.iconDualSim() && this.inService == state.inService && this.airplane == state.airplane
     }
 
     fun store(state: IconState, settings: SessionSettings?, duoProgress: Float) {
@@ -43,7 +43,7 @@ class BatteryTransferGeometryKey {
         this.data = state.dataEnabled
         this.mobileKnown = state.mobileKnown
         this.simPresent = state.simPresent
-        this.dualSim = state.dualSim()
+        this.dualSim = state.iconDualSim()
         this.inService = state.inService
         this.airplane = state.airplane
         this.cached = true

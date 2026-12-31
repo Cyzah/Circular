@@ -134,6 +134,14 @@ class AppearanceSettings private constructor(
         return snapshot.duoDual()
     }
 
+    fun dataOnlyFor(style: DualStyle?): Boolean {
+        return snapshot.dataOnlyFor(style)
+    }
+
+    fun dataOnly(): Boolean {
+        return snapshot.dataOnly()
+    }
+
     fun chargeColor(): Int {
         return snapshot.chargeColor()
     }

@@ -197,7 +197,7 @@ class IconPainter {
                 60 - this.headerWidth / 2, this.headerY - this.headerHeight / 2, 60 + this.headerWidth / 2, this.headerY + this.headerHeight / 2
             )
         } else if (state.showWifi()) {
-            val wifiY = if (state.dualSim())
+            val wifiY = if (state.iconDualSim())
                 RingGapPolicy.wifiCentreY(currentDualStyle(), this.showPercent, normalWifiY())
             else
                 normalWifiY()
@@ -221,11 +221,11 @@ class IconPainter {
         val radius = 4.9f * signalWeight
         for (dot in 0..3) {
             val px =
-                if (state.dualSim() && !groupedDots) IconGeometry.outerDotX(dot, signalWeight) else IconGeometry.singleDotX(
+                if (state.iconDualSim() && !groupedDots) IconGeometry.outerDotX(dot, signalWeight) else IconGeometry.singleDotX(
                     dot, signalWeight
                 )
             val py =
-                if (state.dualSim() && !groupedDots) IconGeometry.outerDotY(dot, signalWeight) else IconGeometry.singleDotY(
+                if (state.iconDualSim() && !groupedDots) IconGeometry.outerDotY(dot, signalWeight) else IconGeometry.singleDotY(
                     dot, signalWeight
                 )
             bottomOpeningBounds.union(
@@ -233,7 +233,7 @@ class IconPainter {
                 py + radius + contentY(2)
             )
         }
-        if (state.dualSim() && !groupedDots) for (dot in 0..2) {
+        if (state.iconDualSim() && !groupedDots) for (dot in 0..2) {
             val px = IconGeometry.innerDotX(dot, motion, signalWeight) + contentX(2)
             val py = IconGeometry.innerDotY(dot, motion, signalWeight) + contentY(2)
             bottomOpeningBounds.union(px - radius, py - radius, px + radius, py + radius)
@@ -272,7 +272,7 @@ class IconPainter {
             prepareNetworkHeader(state)
             if (state.showWifi()) {
                 wifiGlyphs.appendOutline(topContent, 60f + contentX(0),
-                    headerY - (if (state.dualSim()) 2f else 0f) + contentY(0), headerWifiScale)
+                    headerY - (if (state.iconDualSim()) 2f else 0f) + contentY(0), headerWifiScale)
             } else {
                 val technology = state.centreTechnology()
                 if (technology.isNotEmpty()) technologyRenderer.appendOutline(
@@ -393,11 +393,11 @@ class IconPainter {
         var right = -200f
         var bottom = -200f
         for (dot in 0..3) {
-            val px = if (state.dualSim() && !this.groupedDots)
+            val px = if (state.iconDualSim() && !this.groupedDots)
                 IconGeometry.outerDotX(dot, signalWeight)
             else
                 IconGeometry.singleDotX(dot, signalWeight)
-            val py = if (state.dualSim() && !this.groupedDots)
+            val py = if (state.iconDualSim() && !this.groupedDots)
                 IconGeometry.outerDotY(dot, signalWeight)
             else
                 IconGeometry.singleDotY(dot, signalWeight)
@@ -530,7 +530,7 @@ class IconPainter {
         this.motion = Motion.clamp(f)
     }
     fun updateBatteryRingGeometry(iconState: IconState) {
-        this.compactTechnology = iconState.dualSim() && !this.capsuleDual
+        this.compactTechnology = iconState.iconDualSim() && !this.capsuleDual
         if (this.capsuleDual) {
             this.capsuleRenderer.updateRingGeometry(this, iconState)
             return
@@ -553,7 +553,7 @@ class IconPainter {
         val topHalfAngle = RingGapPolicy.topHalfAngle(
             !digits.isEmpty() || glyphHeight > 0f, this.swapContents, batteryContentWidth, this.headerWidth
         )
-        val bottomHalfAngle = if (iconState.dualSim())
+        val bottomHalfAngle = if (iconState.iconDualSim())
             RingGapPolicy.lowerHalfAngle(currentDualStyle(), this.weight)
         else
             RingGapPolicy.singleHalfAngle(this.weight, this.signalWeight)
@@ -654,7 +654,7 @@ class IconPainter {
     }
 
     private fun batteryReadoutBaseline(state: IconState, bounds: Rect): Float {
-        val sink = ((if (state.dualSim() && !this.groupedDots) 0.0f else 2.0f)
+        val sink = ((if (state.iconDualSim() && !this.groupedDots) 0.0f else 2.0f)
                 + (if (this.swapContents) 1.0f else 0.0f))
         return (sink + max(BatteryHeader.centreY(this.swapContents), bounds.height() / 2.0f + 2.0f)
                 - (bounds.top + bounds.bottom) / 2.0f)
@@ -714,7 +714,7 @@ class IconPainter {
         }
     }
     internal fun prepareNetworkHeader(iconState: IconState) {
-        this.compactTechnology = iconState.dualSim() && !this.capsuleDual
+        this.compactTechnology = iconState.iconDualSim() && !this.capsuleDual
         if (iconState.showWifi()) {
             // 表头 Wi-Fi 直接用「Wi-Fi 大小」比例，不做 fit 收缩
             this.headerWifiScale = this.wifiScale
@@ -769,7 +769,7 @@ class IconPainter {
         this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(this.technologyPercent))
         this.networkPaint.getFontMetrics(this.textMetrics)
         this.networkPaint.getTextBounds(strCentreTechnology, 0, strCentreTechnology.length, this.networkTextBounds)
-        val centreY = if (iconState.dualSim())
+        val centreY = if (iconState.iconDualSim())
             RingGapPolicy.technologyCentreY(currentDualStyle(), this.showPercent)
         else
             57.0f
@@ -795,7 +795,7 @@ class IconPainter {
         val topHalfAngle = RingGapPolicy.topHalfAngle(
             batteryNumberVisible, this.swapContents, f7, this.headerWidth
         )
-        val bottomHalfAngle = if (iconState.dualSim())
+        val bottomHalfAngle = if (iconState.iconDualSim())
             RingGapPolicy.lowerHalfAngle(currentDualStyle(), this.weight)
         else
             RingGapPolicy.singleHalfAngle(this.weight, this.signalWeight)
@@ -903,7 +903,7 @@ class IconPainter {
         }
     }
     fun centreBaseline(iconState: IconState): Float {
-        this.compactTechnology = iconState.dualSim() && !this.capsuleDual
+        this.compactTechnology = iconState.iconDualSim() && !this.capsuleDual
         if (this.swapContents) {
             prepareNetworkHeader(iconState)
             return (this.headerY - ((this.networkTextBounds.top + this.networkTextBounds.bottom) / 2.0f)
@@ -911,7 +911,7 @@ class IconPainter {
         }
         this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(this.technologyPercent))
         this.networkPaint.getFontMetrics(this.textMetrics)
-        val centreY = if (iconState.dualSim())
+        val centreY = if (iconState.iconDualSim())
             RingGapPolicy.technologyCentreY(currentDualStyle(), this.showPercent)
         else
             57.0f
@@ -922,7 +922,7 @@ class IconPainter {
         return this.networkPaint.getTextSize()
     }
     fun duoTechnologyTextSize(state: IconState): Float {
-        this.compactTechnology = state.dualSim() && !this.capsuleDual
+        this.compactTechnology = state.iconDualSim() && !this.capsuleDual
         return this.duoRenderer.technologyTextSize(state)
     }
     /** 形变期间由模块绘制制式文本时使用：按「主体 + 0.75 倍后缀」量宽（画布坐标/画布字号）  */
@@ -1022,7 +1022,7 @@ class IconPainter {
             prepareNetworkHeader(state)
         }
         return (WifiEndpointGeometry.centreY(
-            currentDualStyle(), state.dualSim(), this.swapContents, this.showPercent, normalWifiY(), this.headerY, this.wifiGlyphs.bounds().centerY(), this.wifiScale
+            currentDualStyle(), state.iconDualSim(), this.swapContents, this.showPercent, normalWifiY(), this.headerY, this.wifiGlyphs.bounds().centerY(), this.wifiScale
         )
                 + contentY(wifiContentSlot(state)))
     }
@@ -1132,7 +1132,7 @@ class IconPainter {
     private fun drawMask(
         canvas: Canvas, f: Float, f2: Float, f3: Float, iconState: IconState, i: Int, z: Boolean, i2: Int, f4: Float, referenceUnit: Float = Float.NaN
     ) {
-        this.compactTechnology = iconState.dualSim() && !this.capsuleDual
+        this.compactTechnology = iconState.iconDualSim() && !this.capsuleDual
         setContentPixelUnit(if (java.lang.Float.isFinite(referenceUnit) && referenceUnit > 0) referenceUnit else f3 / 120.0f)
         val i3: Int
         val canvas2 = canvas
@@ -1193,12 +1193,12 @@ class IconPainter {
                         prepareNetworkHeader(iconState)
                         // 双卡时 Wi-Fi 图标上移 2 个单位
                         canvas2.translate(
-                            60.0f - (this.wifiGlyphs.bounds().centerX() * this.headerWifiScale), (this.headerY - (if (iconState.dualSim()) 2.0f else 0.0f)) - (this.wifiGlyphs.bounds()
+                            60.0f - (this.wifiGlyphs.bounds().centerX() * this.headerWifiScale), (this.headerY - (if (iconState.iconDualSim()) 2.0f else 0.0f)) - (this.wifiGlyphs.bounds()
                                 .centerY() * this.headerWifiScale)
                         )
                         canvas2.scale(this.headerWifiScale, this.headerWifiScale)
                     } else {
-                        val wifiY = if (iconState.dualSim())
+                        val wifiY = if (iconState.iconDualSim())
                             RingGapPolicy.wifiCentreY(currentDualStyle(), this.showPercent, normalWifiY())
                         else
                             normalWifiY()
@@ -1221,7 +1221,7 @@ class IconPainter {
                         } else {
                             this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(this.technologyPercent))
                             this.networkPaint.getFontMetrics(this.textMetrics)
-                            val centreY = if (iconState.dualSim())
+                            val centreY = if (iconState.iconDualSim())
                                 RingGapPolicy.technologyCentreY(currentDualStyle(), this.showPercent)
                             else
                                 57.0f
@@ -1234,10 +1234,10 @@ class IconPainter {
             } finally {
                 canvas2.restoreToCount(networkSave)
             }
-            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && (!iconState.dualSim() || !this.groupedDots)) {
+            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && (!iconState.iconDualSim() || !this.groupedDots)) {
                 // 双卡：外侧四点 = 卡二（卡槽 1），内侧三点 = 卡一（卡槽 0）
                 // 双卡 = 两张卡都在（只有一张卡时，无论插在卡槽 0 还是 1，都按单卡绘制）
-                val zDual = iconState.dualSim()
+                val zDual = iconState.iconDualSim()
                 val zCard2Ok = if (zDual)
                     (iconState.card2Present() && iconState.card2Known() && iconState.card2InService() && !iconState.airplane)
                 else
@@ -1300,7 +1300,7 @@ class IconPainter {
                     drawSignalCross(canvas2, i3, 60.0f + contentX(2), singleCrossY)
                 }
             }
-            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && iconState.dualSim() && this.groupedDots) {
+            if ((i2 and 4) != 0 && (i2 and MASK_HIDE_SIGNALS) == 0 && iconState.iconDualSim() && this.groupedDots) {
                 val signalSave = canvas2.save()
                 try {
                     canvas2.translate(contentX(2), contentY(2))

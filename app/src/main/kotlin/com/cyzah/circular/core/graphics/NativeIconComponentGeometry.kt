@@ -106,11 +106,11 @@ internal object NativeIconComponentGeometry {
             swapContents -> {
                 prepareNetworkHeader(state)
                 centreX = 60f + contentX(0)
-                centreY = headerY - (if (state.dualSim()) 2f else 0f) + contentY(0)
+                centreY = headerY - (if (state.iconDualSim()) 2f else 0f) + contentY(0)
                 scale = headerWifiScale
             }
             else -> {
-                val wifiY = if (state.dualSim())
+                val wifiY = if (state.iconDualSim())
                     RingGapPolicy.wifiCentreY(currentDualStyle(), showPercent, normalWifiY())
                 else normalWifiY()
                 centreX = 60f + contentX(1)
@@ -131,13 +131,13 @@ internal object NativeIconComponentGeometry {
     /** `cardIndex` uses Circular's card order: 0 is slot one, 1 slot two, -1 is both. */
     fun signalBounds(painter: IconPainter, state: IconState, cardIndex: Int, out: RectF): Boolean = with(painter) {
         out.setEmpty()
-        if (cardIndex !in -1..1 || (!state.dualSim() && cardIndex == 1)) return@with false
+        if (cardIndex !in -1..1 || (!state.iconDualSim() && cardIndex == 1)) return@with false
 
         var included = false
         val offsetX = contentX(2)
         val offsetY = contentY(2)
         if (capsuleDual) {
-            if (state.dualSim()) {
+            if (state.iconDualSim()) {
                 for (row in 0..1) {
                     if (cardIndex >= 0 && cardIndex != row) continue
                     val y = capsuleDotY(state, row)
@@ -171,7 +171,7 @@ internal object NativeIconComponentGeometry {
             val progress = duoWifiProgressValue
             val rowOffsetX = DuoStyleRenderer.contentOffset(contentX(1), contentX(2), progress)
             val rowOffsetY = DuoStyleRenderer.contentOffset(contentY(1), contentY(2), progress)
-            if (!state.dualSim()) {
+            if (!state.iconDualSim()) {
                 val radius = DuoLayout.singleSignalWidth(progress, signalWeight, duoSingleDotWeight) / 2f
                 for (dot in 0..3) {
                     val x = DuoLayout.singleSignalX(dot, progress, signalWeight, duoSingleDotWeight) + rowOffsetX
@@ -200,7 +200,7 @@ internal object NativeIconComponentGeometry {
             return@with included && finiteRect(out)
         }
 
-        if (state.dualSim() && groupedDots) {
+        if (state.iconDualSim() && groupedDots) {
             val radius = weight * 4.9f
             for (dot in 0..3) {
                 val card = if (dot < 2) 0 else 1
@@ -224,7 +224,7 @@ internal object NativeIconComponentGeometry {
             return@with included && finiteRect(out)
         }
 
-        if (state.dualSim()) {
+        if (state.iconDualSim()) {
             val radius = weight * 4.9f
             if (cardIndex == -1 || cardIndex == 1) {
                 for (dot in 0..3) {

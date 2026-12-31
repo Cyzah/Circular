@@ -28,6 +28,9 @@ object SettingsSchema {
     const val GROUPED_DOTS: String = "dual_dots_grouped"
     const val CAPSULE_DUAL: String = "capsule_dual"
     const val DUO_DUAL: String = "duo_dual"
+    const val GROUPED_DATA_ONLY: String = "grouped_data_only"
+    const val CAPSULE_DATA_ONLY: String = "capsule_data_only"
+    const val DUO_DATA_ONLY: String = "duo_data_only"
     const val CHARGE_COLOR: String = "charge_color"
     const val LOW_COLOR: String = "low_color"
     const val SAVER_COLOR: String = "saver_color"
@@ -121,12 +124,23 @@ object SettingsSchema {
         add(definitions, DUO_SINGLE_DOT_WEIGHT, DUO_SINGLE_DOT_WEIGHT, Kind.INTEGER)
         add(definitions, STATUS_BAR_ICON_OFFSET_X_HALF_PX, STATUS_BAR_ICON_OFFSET_X_HALF_PX, Kind.INTEGER)
         add(definitions, STATUS_BAR_ICON_OFFSET_Y_HALF_PX, STATUS_BAR_ICON_OFFSET_Y_HALF_PX, Kind.INTEGER)
+        add(definitions, GROUPED_DATA_ONLY, GROUPED_DATA_ONLY, Kind.BOOLEAN)
+        add(definitions, CAPSULE_DATA_ONLY, CAPSULE_DATA_ONLY, Kind.BOOLEAN)
+        add(definitions, DUO_DATA_ONLY, DUO_DATA_ONLY, Kind.BOOLEAN)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }
 
-    @JvmStatic fun isSceneKey(key: String?): Boolean {
-        return "scene_state" == key || "preview_dark" == key
+    @JvmStatic fun dataOnlyKey(style: DualStyle): String? {
+        return when (style) {
+            DualStyle.GROUPED -> GROUPED_DATA_ONLY
+            DualStyle.CAPSULE -> CAPSULE_DATA_ONLY
+            DualStyle.DUO -> DUO_DATA_ONLY
+            else -> null
+        }
+    }
+
+    @JvmStatic fun isSceneKey(key: String?): Boolean {        return "scene_state" == key || "preview_dark" == key
     }
 
     @JvmStatic fun isReportKey(key: String?): Boolean {

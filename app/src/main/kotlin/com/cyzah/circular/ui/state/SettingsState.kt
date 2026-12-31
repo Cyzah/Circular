@@ -177,6 +177,14 @@ open class SettingsState(context: Context, restored: Bundle?) {
     fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
     fun int(key: String, default: Int) = prefs.getInt(key, default)
     fun style(): DualStyle = styles.selected()
+    fun dataOnly(style: DualStyle): Boolean {
+        val key = SettingsSchema.dataOnlyKey(style) ?: return false
+        return prefs.getBoolean(key, false)
+    }
+    fun setSignalDataOnly(style: DualStyle, dataOnly: Boolean) {
+        val key = SettingsSchema.dataOnlyKey(style) ?: return
+        setBoolean(key, dataOnly)
+    }
     fun notifySettings() = publisher.publishNow()
     fun flushSettings() = publisher.flush()
     protected fun write(change: SettingsMutation, continuous: Boolean = false) {

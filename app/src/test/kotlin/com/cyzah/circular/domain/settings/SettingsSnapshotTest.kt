@@ -193,6 +193,33 @@ class SettingsSnapshotTest {
         Assert.assertEquals(29, snapshot.batterySize().toLong())
     }
 
+    @Test
+    fun dataOnlySignalDisplayIsRememberedPerDualStyleAndInvalidatesAppearance() {
+        val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
+        values[SettingsSchema.GROUPED_DOTS] = true
+        values[SettingsSchema.CAPSULE_DATA_ONLY] = true
+        values[SettingsSchema.DUO_DATA_ONLY] = true
+        val grouped = SettingsSnapshot.from(MapValues(values))
+
+        Assert.assertEquals(DualStyle.GROUPED, grouped.dualStyle())
+        Assert.assertFalse("Grouped style only has its own data-only flag", grouped.dataOnly())
+        Assert.assertTrue(grouped.dataOnlyFor(DualStyle.CAPSULE))
+        Assert.assertTrue(grouped.dataOnlyFor(DualStyle.DUO))
+        Assert.assertFalse(grouped.dataOnlyFor(DualStyle.LAYERED))
+
+        values[SettingsSchema.CAPSULE_DUAL] = true
+        values.remove(SettingsSchema.GROUPED_DOTS)
+        val capsule = SettingsSnapshot.from(MapValues(values))
+        Assert.assertEquals(DualStyle.CAPSULE, capsule.dualStyle())
+        Assert.assertTrue(capsule.dataOnly())
+
+        values[SettingsSchema.CAPSULE_DATA_ONLY] = false
+        val dual = SettingsSnapshot.from(MapValues(values))
+        Assert.assertFalse(dual.dataOnly())
+        Assert.assertTrue("Other styles keep their own remembered choice", dual.dataOnlyFor(DualStyle.DUO))
+        Assert.assertFalse(capsule.sameAppearanceAs(dual))
+    }
+
     private class MapValues(private val values: MutableMap<String?, Any?>) : SettingsValues {
         override fun contains(key: String?): Boolean {
             return values.containsKey(key)

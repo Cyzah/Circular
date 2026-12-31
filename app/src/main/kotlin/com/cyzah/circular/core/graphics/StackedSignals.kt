@@ -52,6 +52,10 @@ class StackedSignals {
         /** 形变到中心的那一排（0/1）；-1 表示两排文本都只做淡出  */
         @JvmField var centreRow: Int = -1
 
+        /** 控制中心保持双卡布局时，随展开进度渐显的那一排（-1 表示没有延迟渐显排）  */
+        @JvmField var lateFadeRow: Int = -1
+        @JvmField var lateFadeAlpha: Float = 0f
+
         /** 形变过程中要并到同组前一个元素上并淡出的元素（下标 0..7）  */
         @JvmField val mergeFade: BooleanArray = BooleanArray(ELEMENTS)
         @JvmField var preserveRetainedDots: Boolean = false
@@ -188,6 +192,32 @@ class StackedSignals {
                 (fBaseline + DEFAULT_GAP
                         + (BOTTOM_ROW_HEIGHT / 2.0f))) * scale))
             val iLevel = if (levels == null || row >= levels.size) 0 else max(0, min(BARS, levels[row]))
+            if (row == target.lateFadeRow) {
+                val fade = Motion.clamp(target.lateFadeAlpha)
+                if (fade > 0.0f) {
+                    for (i in 0..<BARS) {
+                        val fBarHeight = if (row == 0) {
+                            if (this.rows == 1) singleRowBarHeight(i) else TOP_ROW_BASE + (i * TOP_ROW_RISE)
+                        } else {
+                            BOTTOM_ROW_HEIGHT
+                        }
+                        var fBarX = if (singleRow) SINGLE_ROW_X[i] else BAR_FIRST_X + (i * BAR_STEP)
+                        if (rtl) fBarX = barSpan - fBarX
+                        val x = rowLeft + ((fBarX + (if (rtl) -LEFT_PAD_DP else LEFT_PAD_DP)) * scale)
+                        val y = centerY + ((if (row == 0) fBaseline - (fBarHeight / 2.0f)
+                            else fBaseline + DEFAULT_GAP + (BOTTOM_ROW_HEIGHT / 2.0f)) * scale)
+                        val width = (if (singleRow) SINGLE_ROW_WIDTH else BAR_WIDTH) * scale
+                        val height = fBarHeight * scale
+                        val opacity = (if (i < iLevel) 1.0f else DIMMED_ROW) * fade
+                        this.barPaint.setAlpha(DisplayPolicy.paintAlpha(tint, 255, opacity))
+                        this.rect.set(x - (width / 2.0f), y - (height / 2.0f),
+                            x + (width / 2.0f), y + (height / 2.0f))
+                        val radius = min(width, height) / 2.0f
+                        canvas.drawRoundRect(this.rect, radius, radius, this.barPaint)
+                    }
+                }
+                continue
+            }
             for (i in 0..<BARS) {
                 val iElement: Int = (row * BARS) + i
                 val fBarHeight: Float = if (row == 0) {
@@ -416,6 +446,20 @@ class StackedSignals {
             val trim = SignalMotionPolicy.trimProgress(expansion)
             val move = SignalMotionPolicy.moveProgress(expansion)
             val spread = SignalMotionPolicy.barProgress(expansion)
+            if (row == target.lateFadeRow) {
+                val sourceAlpha = Motion.clamp(sourceFillAlpha) * Motion.clamp(nativeAlpha)
+                val destinationAlpha = Motion.clamp(target.alpha[element]) * Motion.clamp(nativeAlpha)
+                val alpha = SignalMotionPolicy.elementAlpha(
+                    sourceAlpha, destinationAlpha, spread, target.mergeFade[element]
+                )
+                if (!alpha.isFinite()) return false
+                out[0] = sourceX
+                out[1] = sourceY
+                out[2] = sourceBarWidth
+                out[3] = sourceBarHeight
+                out[4] = alpha
+                return true
+            }
             val retainedDot = target.preserveRetainedDots && !target.mergeFade[element]
             val localTrim = if (retainedDot) trim else SignalMotionPolicy.dotTrim(barIndex, trim)
             val x = if (retainedDot)

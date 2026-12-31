@@ -1,5 +1,11 @@
 package com.cyzah.circular.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +55,21 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
                 darkTheme = state.darkTheme,
                 onSelect = { state.selectStyle(availableStyles[it]) },
             )
+            val showSignalDisplay = state.dualSimAvailable && (style == DualStyle.GROUPED
+                    || style == DualStyle.CAPSULE || style == DualStyle.DUO)
+            val dataOnly = state.dataOnly(style)
+            AnimatedVisibility(
+                visible = showSignalDisplay,
+                enter = fadeIn(tween(220)) + expandVertically(tween(260)),
+                exit = fadeOut(tween(180)) + shrinkVertically(tween(220)),
+            ) {
+                ChoicePreference(
+                    title = "信号显示",
+                    options = listOf("仅数据卡", "双卡"),
+                    selected = if (dataOnly) 0 else 1,
+                    darkTheme = state.darkTheme,
+                ) { index -> state.setSignalDataOnly(style, index == 0) }
+            }
         }
     }
     Section("外观调整") {

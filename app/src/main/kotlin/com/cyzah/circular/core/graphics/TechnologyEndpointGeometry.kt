@@ -29,14 +29,14 @@ fun IconPainter.technologyEndpoint(state: IconState, text: String, out: Technolo
             out.centreX = 60f + contentX(2)
             out.baseline = DuoLayout.technologyBaseline() + contentY(2)
             out.textSize = duoTechnologyTextSize(state)
-            out.compact = state.dualSim()
+            out.compact = state.iconDualSim()
         }
         else -> {
             val slot = technologyContentSlot(state)
             out.centreX = 60f + contentX(slot)
             out.baseline = centreBaseline(state)
             out.textSize = centreTextSize()
-            out.compact = state.dualSim()
+            out.compact = state.iconDualSim()
         }
     }
     if (!out.centreX.isFinite() || !out.baseline.isFinite()

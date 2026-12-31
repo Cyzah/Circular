@@ -477,7 +477,7 @@ class DuoStyleRenderer(private val owner: IconPainter, private val signals: DuoS
         val ringWeight = this.owner.weight
         val signalWeight = this.owner.signalWeight
         val singleDotWeight = DuoLayout.singleSignalCrossWeight(1f, signalWeight, owner.duoSingleDotWeight)
-        val dual = state.dualSim()
+        val dual = state.iconDualSim()
         val dotRadius = if (dual) signalWeight * 4.9f else DuoLayout.singleSignalWidth(1f, signalWeight, singleDotWeight) / 2f
         val dockedSignalWidth = if (dual)
             (DuoLayout.dotX(3, signalWeight) + dotRadius) - (DuoLayout.dotX(0, signalWeight) - dotRadius)

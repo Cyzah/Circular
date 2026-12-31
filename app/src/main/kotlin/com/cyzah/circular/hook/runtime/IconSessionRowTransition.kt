@@ -556,6 +556,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
             ).toLong()
         )
         hash = rowHash(hash, settings.dualStyle().ordinal.toLong())
+        hash = rowHash(hash, (if (settings.dataOnly()) 1 else 0).toLong())
         hash = rowHash(
             hash,
             settings.batteryNumberPlacement().ordinal.toLong()
@@ -579,6 +580,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
                 hash,
                 statusSettings.dualStyle().ordinal.toLong()
             )
+            hash = rowHash(hash, (if (statusSettings.dataOnly()) 1 else 0).toLong())
             hash = rowHash(
                 hash, statusSettings
                     .batteryNumberPlacement().ordinal.toLong()
@@ -615,6 +617,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
         hash = rowHash(hash, state.mobileSlot.toLong())
         hash = rowHash(hash, state.secondarySlot.toLong())
         hash = rowHash(hash, (if (state.simPresent) 1 else 0).toLong())
+        hash = rowHash(hash, (if (state.dataOnlyDual) 1 else 0).toLong())
         hash = rowHash(
             hash,
             (if (state.secondarySimPresent) 1 else 0).toLong()

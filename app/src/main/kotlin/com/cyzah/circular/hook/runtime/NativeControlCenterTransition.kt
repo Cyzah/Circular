@@ -697,7 +697,7 @@ class NativeControlCenterTransition {
             settings.wifiWeight(), settings.technologyWeight(), settings.wifiScale(),
             settings.technologyScale(), settings.percentScale(), settings.percentWeight(),
             settings.dualStyle(), settings.swapContents(), settings.groupedDots(),
-            settings.capsuleDual(), settings.duoDual(), settings.coloured(),
+            settings.capsuleDual(), settings.duoDual(), settings.coloured(), settings.dataOnly(),
             settings.showPercent(), settings.batteryNumberPlacement(), settings.contentOffsets(),
             settings.appearance().fixedBottomOpening(), settings.appearance().fixedBottomOpeningAngleTenths()
         ).hashCode()

@@ -131,7 +131,7 @@ class ContentOffsetsSettingsTest {
         val legacyPixels = intArrayOf(-23, -23, 21, 4, 23, 24)
         for (i in OFFSET_KEYS.indices) values.values.put(OFFSET_KEYS[i], raw[i])
         val columns = SettingsSchema.CURSOR_COLUMNS
-        Assert.assertEquals(54, columns.size.toLong())
+        Assert.assertEquals(57, columns.size.toLong())
         Assert.assertArrayEquals(
             arrayOf<String>(
                 "mode", "size", "colour", "weight", "lockscreen", "aod",
@@ -156,6 +156,9 @@ class ContentOffsetsSettingsTest {
         Assert.assertEquals(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, columns[51])
         Assert.assertEquals(SettingsSchema.STATUS_BAR_ICON_OFFSET_X_HALF_PX, columns[52])
         Assert.assertEquals(SettingsSchema.STATUS_BAR_ICON_OFFSET_Y_HALF_PX, columns[53])
+        Assert.assertEquals(SettingsSchema.GROUPED_DATA_ONLY, columns[54])
+        Assert.assertEquals(SettingsSchema.CAPSULE_DATA_ONLY, columns[55])
+        Assert.assertEquals(SettingsSchema.DUO_DATA_ONLY, columns[56])
         val row = SettingsRowSerializer.create(values)!!
         val restored = Values()
         for (i in columns.indices) restored.values.put(columns[i], row[i])

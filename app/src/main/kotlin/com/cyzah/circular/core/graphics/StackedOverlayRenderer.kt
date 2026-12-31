@@ -225,7 +225,9 @@ class StackedOverlayRenderer {
             return
         }
         val dual = state.dualSim()
-        this.compactEndpoint = dual && dualStyle != DualStyle.CAPSULE
+        val dataOnly = dual && state.dataOnlyDual && (dualStyle == DualStyle.GROUPED
+                || dualStyle == DualStyle.CAPSULE || dualStyle == DualStyle.DUO)
+        this.compactEndpoint = dual && !dataOnly && dualStyle != DualStyle.CAPSULE
         val signalMotion = SignalMotionPolicy.signalProgress(morph)
         val signalXMotion =
             SignalMotionPolicy.signalProgress(signalXProgress)
@@ -235,6 +237,8 @@ class StackedOverlayRenderer {
         stacked.setRows(if (dual) 2 else 1)
         bars[0] = if (dual) state.card1Bars() else state.singleBars()
         bars[1] = if (dual) state.card2Bars() else 0
+        val dataCardRow = if (state.mobileIsSlot0()) 0 else 1
+        val lateFadeRow = if (dataOnly) 1 - dataCardRow else -1
 
         val capsuleWifi = dualStyle == DualStyle.CAPSULE && state.showWifi()
         val centreRow = if (!this.labelsEnabled
@@ -306,6 +310,8 @@ class StackedOverlayRenderer {
         val radius = IconGeometry.dotRadius(signalWeightPercent) * unit
         target.width.fill(0.0f)
         target.height.fill(0.0f)
+        target.lateFadeRow = lateFadeRow
+        target.lateFadeAlpha = if (dataOnly) Motion.ease(Motion.clamp(morph)) else 0f
         // Capsule rows keep three real dots; only their duplicated fourth slot merges away.
         target.preserveRetainedDots = dualStyle == DualStyle.CAPSULE
         val secondaryAlpha = IconGeometry.innerDotAlpha(signalMotion)
@@ -335,12 +341,31 @@ class StackedOverlayRenderer {
                     && state.card1InService() && !state.airplane
             val cardTwoOk = state.card2Present() && state.card2Known()
                     && state.card2InService() && !state.airplane
+            val singleAvailable = state.simPresent && state.mobileKnown
+                    && state.inService && !state.airplane
             for (element in 0..<(if (dual) StackedSignals.ELEMENTS else StackedSignals.BARS)) {
                 val row: Int = element / StackedSignals.Companion.BARS
                 val slot: Int = element % StackedSignals.Companion.BARS
-                if (dual) {
-                    target.x[element] = trinityLeft + (DuoLayout.dotX(slot, signalWeight) * unit)
-                    target.y[element] = trinityTop + DuoLayout.dotY(row, duoWifiProgress, signalWeight) * unit
+                val fadeRow = dataOnly && row == lateFadeRow
+                if (dual && !fadeRow) {
+                    if (dataOnly) {
+                        val dotWeight = endpointPainter.duoSingleDotWeight
+                        val top = DuoLayout.singleSignalTop(slot, duoWifiProgress, signalWeight, dotWeight)
+                        val bottom = DuoLayout.singleSignalBottom(slot, duoWifiProgress, signalWeight, dotWeight)
+                        val width = DuoLayout.singleSignalWidth(duoWifiProgress, signalWeight, dotWeight)
+                        target.x[element] = trinityLeft + DuoLayout.singleSignalX(slot, duoWifiProgress, signalWeight, dotWeight) * unit
+                        target.y[element] = trinityTop + (top + bottom) / 2f * unit
+                        target.radius[element] = width / 2f * unit
+                        target.width[element] = width * unit
+                        target.height[element] = (bottom - top + width) * unit
+                    } else {
+                        target.x[element] = trinityLeft + (DuoLayout.dotX(slot, signalWeight) * unit)
+                        target.y[element] = trinityTop + DuoLayout.dotY(row, duoWifiProgress, signalWeight) * unit
+                        target.radius[element] = radius
+                    }
+                } else if (dual) {
+                    target.x[element] = trinityLeft + (60f * unit)
+                    target.y[element] = trinityTop + (60f * unit)
                     target.radius[element] = radius
                 } else {
                     val dotWeight = endpointPainter.duoSingleDotWeight
@@ -353,8 +378,8 @@ class StackedOverlayRenderer {
                     target.width[element] = width * unit
                     target.height[element] = (bottom - top + width) * unit
                 }
-                target.alpha[element] = DuoLayout.dotAlpha(
-                    if (!dual) state.simPresent && state.mobileKnown && state.inService && !state.airplane
+                target.alpha[element] = if (fadeRow) 0.0f else DuoLayout.dotAlpha(
+                    if (!dual || dataOnly) singleAvailable
                     else if (row == 0) cardOneOk else cardTwoOk,
                     bars[row],
                     slot
@@ -366,6 +391,7 @@ class StackedOverlayRenderer {
             for (element in 0..<StackedSignals.Companion.ELEMENTS) {
                 val row: Int = element / StackedSignals.Companion.BARS
                 val slot: Int = element % StackedSignals.Companion.BARS
+                val fadeRow = dataOnly && row == lateFadeRow
                 if (row >= capsuleRows) {
                     target.x[element] = trinityLeft
                     target.y[element] = trinityTop
@@ -376,7 +402,7 @@ class StackedOverlayRenderer {
                 }
                 val retainedSlot = min(slot, IconPainter.Companion.CAPSULE_DOTS - 1)
                 val dot = if (rtl) IconPainter.Companion.CAPSULE_DOTS - 1 - retainedSlot else retainedSlot
-                val capsuleRow = if (dual) row else 1
+                val capsuleRow = if (dataOnly) 1 else if (dual) row else 1
                 target.x[element] = (trinityLeft
                         + (endpointPainter.capsuleDotX(state, capsuleRow, dot)
                         * capsuleUnit))
@@ -386,9 +412,10 @@ class StackedOverlayRenderer {
                 target.radius[element] = capsuleRadius
                 val rowBars = if (dual) bars[row] else state.singleBars()
                 val fill = Motion.clamp((rowBars - (dot * span)) / span)
-                target.alpha[element] = (((48.0f + (fill * 207.0f)) / 255.0f)
-                        * (if (!dual || row == 0) 1.0f else secondaryAlpha))
-                target.mergeFade[element] = slot == StackedSignals.Companion.BARS - 1
+                target.alpha[element] = if (fadeRow) 0.0f else
+                    (((48.0f + (fill * 207.0f)) / 255.0f)
+                        * (if (!dual || dataOnly || row == 0) 1.0f else secondaryAlpha))
+                target.mergeFade[element] = !fadeRow && slot == StackedSignals.Companion.BARS - 1
             }
         } else if (dual && dualStyle == DualStyle.GROUPED) {
             val groupSecondary =
@@ -396,6 +423,17 @@ class StackedOverlayRenderer {
             for (element in 0..<StackedSignals.Companion.ELEMENTS) {
                 val row: Int = element / StackedSignals.Companion.BARS
                 val slot: Int = element % StackedSignals.Companion.BARS
+                if (dataOnly) {
+                    target.x[element] = (trinityLeft
+                            + (IconGeometry.singleDotX(slot, signalWeight) * unit))
+                    target.y[element] = (trinityTop
+                            + (IconGeometry.singleDotY(slot, signalWeight) * unit))
+                    target.radius[element] = radius
+                    target.alpha[element] = if (row == dataCardRow)
+                        (if (bars[row] > slot) 1.0f else 0.188f) else 0.0f
+                    target.mergeFade[element] = false
+                    continue
+                }
                 val dot = (row * 2) + (if (slot < 2) 0 else 1)
                 target.x[element] = (trinityLeft
                         + (IconGeometry.groupedDotX(
@@ -585,8 +623,29 @@ class StackedOverlayRenderer {
         val signalWeight = AppearanceScale.ringWeight(signalWeightPercent)
         val contentX = endpointPainter.contentX(2)
         val contentY = endpointPainter.contentY(2)
+        val dataOnly = dual && state.dataOnlyDual && (dualStyle == DualStyle.GROUPED
+                || dualStyle == DualStyle.CAPSULE || dualStyle == DualStyle.DUO)
+        val dataCardRow = if (state.mobileIsSlot0()) 0 else 1
         for (row in 0 until rows) {
+            if (dataOnly && row != dataCardRow) {
+                target.rowCrossX[row] = 0f
+                target.rowCrossY[row] = 0f
+                target.rowCrossWeight[row] = 0f
+                continue
+            }
             val cross = when {
+                dataOnly && dualStyle == DualStyle.DUO -> {
+                    val offsetX = Motion.mix(endpointPainter.contentX(1), contentX, duoWifiProgress)
+                    val offsetY = Motion.mix(endpointPainter.contentY(1), contentY, duoWifiProgress)
+                    val y = DuoLayout.singleSignalCrossY(duoWifiProgress, endpointPainter.duoSingleDotWeight)
+                    (trinityLeft + (60f + offsetX) * unit) to (trinityTop + (y + offsetY) * unit)
+                }
+                dataOnly && dualStyle == DualStyle.GROUPED ->
+                    (trinityLeft + (60f + contentX) * unit) to
+                            (trinityTop + (IconGeometry.singleDotY(1, signalWeight) + contentY) * unit)
+                dataOnly && dualStyle == DualStyle.CAPSULE ->
+                    (trinityLeft + endpointPainter.capsuleDotX(state, 1, 1) * capsuleUnit) to
+                            (trinityTop + endpointPainter.capsuleDotY(state, 1) * capsuleUnit)
                 dual && dualStyle == DualStyle.DUO -> {
                     val offsetX = Motion.mix(endpointPainter.contentX(1), contentX, duoWifiProgress)
                     val offsetY = Motion.mix(endpointPainter.contentY(1), contentY, duoWifiProgress)
@@ -625,7 +684,7 @@ class StackedOverlayRenderer {
             }
             target.rowCrossX[row] = cross.first
             target.rowCrossY[row] = cross.second
-            target.rowCrossWeight[row] = (if (!dual && dualStyle == DualStyle.DUO)
+            target.rowCrossWeight[row] = (if ((!dual || dataOnly) && dualStyle == DualStyle.DUO)
                 DuoLayout.singleSignalCrossWeight(duoWifiProgress, endpointPainter.signalWeight, endpointPainter.duoSingleDotWeight)
             else endpointPainter.signalWeight) * unit
         }
@@ -706,7 +765,7 @@ class StackedOverlayRenderer {
                 row == target.centreRow,
                 capsuleWifi,
                 wifiVisible
-            )
+            ) * (if (row == target.lateFadeRow) target.lateFadeAlpha else 1f)
             if (alpha <= 0.0f) {
                 continue
             }

@@ -18,6 +18,35 @@ class IconStateTest {
     }
 
     @Test
+    fun dataOnlyDualKeepsPhysicalDualForControlCenterButDrawsSingleIcon() {
+        val state = IconState()
+        state.simPresent = true
+        state.secondarySimPresent = true
+        state.mobileKnown = true
+        state.secondaryKnown = true
+        state.inService = true
+        state.secondaryInService = true
+        state.mobileLevel = 3
+        state.secondaryLevel = 4
+
+        Assert.assertTrue(state.dualSim())
+        Assert.assertTrue(state.iconDualSim())
+        state.dataOnlyDual = true
+        Assert.assertTrue(state.dualSim())
+        Assert.assertFalse(state.iconDualSim())
+        Assert.assertEquals(3, state.singleBars())
+        Assert.assertTrue(state.stackedReady())
+
+        state.secondaryInService = false
+        Assert.assertTrue("Data-only display only requires the default data card", state.stackedReady())
+
+        val copy = IconState()
+        Assert.assertTrue(copy.copyFrom(state))
+        Assert.assertTrue(copy.dataOnlyDual)
+        Assert.assertFalse(copy.iconDualSim())
+    }
+
+    @Test
     fun singleCardCrossIsShownForNoServiceOrAirplaneMode() {
         val state = IconState()
         state.simPresent = true

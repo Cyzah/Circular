@@ -25,7 +25,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 @Composable
 internal fun IconScaleScreen(state: SettingsState) {
     val style = remember(state.revision) { state.style() }
-    val singleDuo = !state.dualSimAvailable && style == DualStyle.DUO
+    val singleDuo = style == DualStyle.DUO && (!state.dualSimAvailable || state.dataOnly(DualStyle.DUO))
     Section("图标比例") {
         IntSlider("整体尺寸", DisplayPolicy.size(state.int("size", 24)), SizePolicy.minimum(style), SizePolicy.maximum(style), suffix = " dp", onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("size", it) }) { state.setIntContinuously("size", it) }
         IntSlider("电量环粗细", ConfigProvider.ringWeight(state.prefs), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("weight_v2", it) }) { state.setIntContinuously("weight_v2", it) }

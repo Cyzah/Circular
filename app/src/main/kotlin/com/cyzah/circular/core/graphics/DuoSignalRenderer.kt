@@ -27,7 +27,7 @@ class DuoSignalRenderer {
         if ((mask and IconPainter.Companion.MASK_HIDE_SIGNALS) != 0) {
             return
         }
-        if (!state.dualSim()) {
+        if (!state.iconDualSim()) {
             drawSingle(canvas, state, tint, weight, singleDotWeight, opacity, wifiProgress)
             return
         }

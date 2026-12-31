@@ -27,7 +27,7 @@ object PainterConfigurator {
         painter.setBatteryText(settings.percentScale())
         painter.setBatteryWeightPercent(settings.percentWeight())
         painter.setSwapContents(settings.swapContents())
-        painter.setGroupedDots(settings.groupedDots())
+        painter.setGroupedDots(settings.groupedDots() && !settings.dataOnly())
         painter.setCapsuleDual(settings.capsuleDual())
         painter.setDuoDual(settings.duoDual())
         painter.setDuoWifiProgress(duoWifiProgress)

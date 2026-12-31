@@ -50,7 +50,7 @@ class SwappedWifiTransfer {
             1,
             owner.module.state
         )
-        val dualOffset = if (owner.module.state.dualSim()) 2.0f else 0.0f
+        val dualOffset = if (owner.module.state.iconDualSim()) 2.0f else 0.0f
         val sourceCentreX = (sourceOriginX + (sourceMinimum / 2.0f)
                 + owner.painter.contentX(owner.painter.wifiContentSlot(owner.module.state)) * sourceMinimum / 120.0f)
         val glyphWidth = owner.painter.wifiHalfWidth(1.0f) * 2.0f
