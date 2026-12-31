@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.cyzah.circular.domain.settings.ContentOffsets
 import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.domain.settings.SettingsRowSerializer
+import com.cyzah.circular.domain.settings.StatusBarIconOffset
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.data.settings.SharedPreferencesSettingsStore
 import com.cyzah.circular.ui.state.SettingsState
@@ -40,9 +41,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun ContentPositionControls(state: SettingsState) {
+    var statusBarOpen by rememberSaveable { mutableStateOf(false) }
     var topOpen by rememberSaveable { mutableStateOf(false) }
     var centerOpen by rememberSaveable { mutableStateOf(false) }
     var bottomOpen by rememberSaveable { mutableStateOf(false) }
+    ExpandableSection("状态栏整图标位置", statusBarOpen, state.darkTheme, { statusBarOpen = !statusBarOpen }) {
+        StatusBarIconPositionControls(state)
+    }
     ExpandableSection("上部开口内容", topOpen, state.darkTheme, { topOpen = !topOpen }) {
         ContentPositionSlot(state, "上部开口内容", "top_content_offset_x_half_px", "top_content_offset_y_half_px")
     }
@@ -53,6 +58,52 @@ internal fun ContentPositionControls(state: SettingsState) {
         ContentPositionSlot(state, "下部开口内容", "bottom_content_offset_x_half_px", "bottom_content_offset_y_half_px")
     }
     FixedBottomOpeningControls(state)
+}
+
+@Composable
+private fun StatusBarIconPositionControls(state: SettingsState) {
+    val revision = state.revision
+    val values = remember(state) { SharedPreferencesSettingsStore(state.prefs) }
+    val offset = remember(revision) { SettingsRowSerializer.statusBarIconOffset(values) }
+    val xKey = SettingsSchema.STATUS_BAR_ICON_OFFSET_X_HALF_PX
+    val yKey = SettingsSchema.STATUS_BAR_ICON_OFFSET_Y_HALF_PX
+    Column(modifier = Modifier.fillMaxWidth().padding(
+        start = SettingsContentPadding, end = SettingsContentPadding, top = SettingsContentPadding
+    )) {
+        Text(
+            "仅作用于状态栏折叠态。向左移动时左侧图标会自动让出空间，保持原间距且不会重叠；展开和收起动画从实际位置衔接到控制中心位置，防烧屏漂移继续生效。",
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(SettingsContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("X ${pixelValue(offset.xHalfPx)} · Y ${pixelValue(offset.yHalfPx)}", style = MiuixTheme.textStyles.body1,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        TextButton(
+            text = "复位",
+            enabled = offset.xHalfPx != 0 || offset.yHalfPx != 0,
+            modifier = Modifier.semantics { contentDescription = "复位状态栏整图标位置" },
+            onClick = {
+                state.setInt(xKey, 0)
+                state.setInt(yKey, 0)
+                state.flushSettings()
+            },
+        )
+    }
+    ContentPositionAxis(
+        state, "状态栏整图标", "X 横向", xKey, offset.xHalfPx,
+        minimum = StatusBarIconOffset.MIN_HALF_STEPS,
+        maximum = StatusBarIconOffset.MAX_HALF_STEPS
+    ) { SettingsRowSerializer.statusBarIconOffset(values).xHalfPx }
+    ContentPositionAxis(
+        state, "状态栏整图标", "Y 纵向", yKey, offset.yHalfPx,
+        minimum = StatusBarIconOffset.MIN_HALF_STEPS,
+        maximum = StatusBarIconOffset.MAX_HALF_STEPS
+    ) { SettingsRowSerializer.statusBarIconOffset(values).yHalfPx }
 }
 
 @Composable
@@ -184,9 +235,9 @@ private fun ContentPositionSlot(state: SettingsState, title: String, xKey: Strin
 
 @Composable
 private fun ContentPositionAxis(state: SettingsState, slot: String, axis: String, key: String, value: Int,
+                                minimum: Int = ContentOffsets.MIN_HALF_STEPS,
+                                maximum: Int = ContentOffsets.MAX_HALF_STEPS,
                                 readCurrent: () -> Int) {
-    val minimum = ContentOffsets.MIN_HALF_STEPS
-    val maximum = ContentOffsets.MAX_HALF_STEPS
     IntSlider(
         title = axis,
         value = value,

@@ -175,6 +175,10 @@ class AppearanceSettings private constructor(
         return if (controlCenterProfile == null) snapshot.contentOffsets() else ContentOffsets.DEFAULT
     }
 
+    fun statusBarIconOffset(): StatusBarIconOffset {
+        return if (controlCenterProfile == null) snapshot.statusBarIconOffset() else StatusBarIconOffset.DEFAULT
+    }
+
     fun coloured(): Boolean {
         return snapshot.coloured()
     }

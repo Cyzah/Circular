@@ -49,6 +49,27 @@ class IconSessionPainter {
             shapeHost.synchronizeControlCenterRowTransition()
         }
         frame.prepare(owner, appearanceSettings(owner))
+        val offsetX = owner.statusBarIconOffsetX()
+        val offsetY = owner.statusBarIconOffsetY()
+        if (offsetX == 0f && offsetY == 0f) {
+            paintFrame(owner, canvas, nativeDraw)
+            return
+        }
+        val save = canvas.save()
+        var drawFailure: Throwable? = null
+        try {
+            canvas.translate(offsetX, offsetY)
+            paintFrame(owner, canvas, nativeDraw)
+        } catch (error: Throwable) {
+            drawFailure = error
+            throw error
+        } finally {
+            NativeSessionDraw.restoreCanvas(canvas, save, drawFailure)
+        }
+    }
+
+    @Throws(Throwable::class)
+    private fun paintFrame(owner: IconSession, canvas: Canvas, nativeDraw: NativeDraw?) {
         if (owner.notificationCopy()) {
             drawMergedNotificationCopy(owner, canvas)
             recordPaint(owner)

@@ -56,6 +56,8 @@ object SettingsSchema {
     const val BOTTOM_CONTENT_OFFSET_Y_HALF_PX: String = "bottom_content_offset_y_half_px"
     const val FIXED_BOTTOM_OPENING: String = "fixed_bottom_opening"
     const val FIXED_BOTTOM_OPENING_ANGLE_TENTHS: String = "fixed_bottom_opening_angle_tenths"
+    const val STATUS_BAR_ICON_OFFSET_X_HALF_PX: String = "status_bar_icon_offset_x_half_px"
+    const val STATUS_BAR_ICON_OFFSET_Y_HALF_PX: String = "status_bar_icon_offset_y_half_px"
 
     @JvmField val DEFINITIONS: List<Definition>
     @JvmField val CURSOR_COLUMNS: Array<String>
@@ -117,6 +119,8 @@ object SettingsSchema {
         // Append this new wire column so existing provider column positions stay stable.
         add(definitions, SIGNAL_WEIGHT_V2, SIGNAL_WEIGHT_V2, Kind.INTEGER)
         add(definitions, DUO_SINGLE_DOT_WEIGHT, DUO_SINGLE_DOT_WEIGHT, Kind.INTEGER)
+        add(definitions, STATUS_BAR_ICON_OFFSET_X_HALF_PX, STATUS_BAR_ICON_OFFSET_X_HALF_PX, Kind.INTEGER)
+        add(definitions, STATUS_BAR_ICON_OFFSET_Y_HALF_PX, STATUS_BAR_ICON_OFFSET_Y_HALF_PX, Kind.INTEGER)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }

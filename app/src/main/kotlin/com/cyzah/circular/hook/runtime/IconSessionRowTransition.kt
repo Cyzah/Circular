@@ -64,9 +64,10 @@ class IconSessionRowTransition(private val owner: IconSession) {
             return
         }
         val component = ControlCenterRowComponent.WIFI.ordinal
+        val shiftedCenterX = centerX + owner.statusBarIconOffsetX()
         this.collapsedRowVisible[component] = true
-        this.collapsedRowLeft[component] = centerX - (width / 2.0f)
-        this.collapsedRowRight[component] = centerX + (width / 2.0f)
+        this.collapsedRowLeft[component] = shiftedCenterX - (width / 2.0f)
+        this.collapsedRowRight[component] = shiftedCenterX + (width / 2.0f)
         this.collapsedRowWidth[component] = width
     }
 
@@ -74,19 +75,22 @@ class IconSessionRowTransition(private val owner: IconSession) {
         if (!this.capturingCollapsedRow || !java.lang.Float.isFinite(left) || !java.lang.Float.isFinite(right) || right <= left) {
             return
         }
+        val offset = owner.statusBarIconOffsetX()
+        val shiftedLeft = left + offset
+        val shiftedRight = right + offset
         val component = ControlCenterRowComponent.CELLULAR.ordinal
         if (!this.collapsedRowVisible[component]) {
             this.collapsedRowVisible[component] = true
-            this.collapsedRowLeft[component] = left
-            this.collapsedRowRight[component] = right
+            this.collapsedRowLeft[component] = shiftedLeft
+            this.collapsedRowRight[component] = shiftedRight
         } else {
             this.collapsedRowLeft[component] = min(
                 this.collapsedRowLeft[component],
-                left
+                shiftedLeft
             )
             this.collapsedRowRight[component] = max(
                 this.collapsedRowRight[component],
-                right
+                shiftedRight
             )
         }
         this.collapsedRowWidth[component] =
@@ -146,6 +150,7 @@ class IconSessionRowTransition(private val owner: IconSession) {
         ) {
             batteryLeft -= minimum - frameMinimum
         }
+        batteryLeft += owner.statusBarIconOffsetX()
         val batteryWidth =
             ControlCenterRowMeasurementPolicy.batteryWidth(
                 configuredMinimum,
@@ -595,6 +600,9 @@ class IconSessionRowTransition(private val owner: IconSession) {
             )
             hash = rowHash(hash, statusSettings.percentScale().toLong())
             hash = rowHash(hash, statusSettings.percentWeight().toLong())
+            val statusOffset = statusSettings.statusBarIconOffset()
+            hash = rowHash(hash, statusOffset.xHalfPx.toLong())
+            hash = rowHash(hash, statusOffset.yHalfPx.toLong())
         }
         hash = rowHash(hash, state.battery.toLong())
         hash = rowHash(hash, state.wifiLevel.toLong())

@@ -20,6 +20,8 @@ public final class IconSession {
     public final SwappedWifiTransfer swappedWifiTransfer = new SwappedWifiTransfer();
     public final BatteryTransferRingRenderer batteryRingRenderer = new BatteryTransferRingRenderer();
     public int dp(int value) { return value * 2; }
+    public float statusBarIconOffsetX() { return 0f; }
+    public float statusBarIconOffsetY() { return 0f; }
     public boolean coversSignals() { return false; }
     public boolean rowWifiVisible(boolean liveVisible) { return liveVisible; }
 }

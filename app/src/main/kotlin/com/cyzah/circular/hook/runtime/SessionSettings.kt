@@ -6,6 +6,7 @@ import com.cyzah.circular.domain.settings.ContentOffsets
 import com.cyzah.circular.domain.settings.DualStyle
 import com.cyzah.circular.domain.settings.SettingsSnapshot
 import com.cyzah.circular.domain.settings.SettingsValues
+import com.cyzah.circular.domain.settings.StatusBarIconOffset
 
 /** Hook compatibility and visibility wrap the shared drawing appearance.  */
 class SessionSettings private constructor(
@@ -145,6 +146,10 @@ class SessionSettings private constructor(
 
     fun contentOffsets(): ContentOffsets {
         return appearance.contentOffsets()
+    }
+
+    fun statusBarIconOffset(): StatusBarIconOffset {
+        return appearance.statusBarIconOffset()
     }
 
     private class EmptySettingsValues : SettingsValues {

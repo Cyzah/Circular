@@ -8,6 +8,7 @@ import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.domain.settings.SettingsSnapshot
+import com.cyzah.circular.domain.settings.StatusBarIconOffset
 import com.cyzah.circular.domain.settings.StatusColors
 import com.cyzah.circular.domain.settings.StyleSettings
 import java.util.LinkedHashMap
@@ -150,6 +151,9 @@ class SettingsMutation private constructor(key: String?, value: Any?) {
                 SettingsSchema.LOW_BATTERY_THRESHOLD -> normalized = DisplayPolicy.lowBatteryThreshold(value)
                 SettingsSchema.FIXED_BOTTOM_OPENING_ANGLE_TENTHS ->
                     normalized = RingGapPolicy.clampFixedBottomOpeningTenths(value)
+                SettingsSchema.STATUS_BAR_ICON_OFFSET_X_HALF_PX,
+                SettingsSchema.STATUS_BAR_ICON_OFFSET_Y_HALF_PX ->
+                    normalized = StatusBarIconOffset.clampHalfSteps(value)
                 SettingsSchema.CHARGE_COLOR, SettingsSchema.LOW_COLOR, SettingsSchema.SAVER_COLOR, SettingsSchema.PERFORMANCE_COLOR -> normalized =
                     StatusColors.opaque(value)
 

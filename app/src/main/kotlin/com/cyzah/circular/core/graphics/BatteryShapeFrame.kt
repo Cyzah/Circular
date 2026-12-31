@@ -110,8 +110,9 @@ class BatteryShapeFrame {
         )
         val originX: Float = SessionPaintGeometry.Companion.batteryShapeOriginX(
             source, minimum, stockWidth, row, rowActive, translation
-        )
-        val originY: Float = SessionPaintGeometry.Companion.batteryShapeOriginY(source, minimum)
+        ) + source.statusBarIconOffsetX()
+        val originY: Float = SessionPaintGeometry.Companion.batteryShapeOriginY(source, minimum) +
+                source.statusBarIconOffsetY()
         val rowShowsBattery = rowActive
                 && row.visible(ControlCenterRowComponent.BATTERY)
         val horizontalTranslation = if (rowShowsBattery) translation else 0.0f

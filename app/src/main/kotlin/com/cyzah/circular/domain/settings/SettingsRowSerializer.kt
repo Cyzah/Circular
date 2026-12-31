@@ -105,7 +105,17 @@ object SettingsRowSerializer {
         )
         row.put(SettingsSchema.SIGNAL_WEIGHT_V2, signalWeight(prefs))
         row.put(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, duoSingleDotWeight(prefs))
+        val statusOffset = statusBarIconOffset(prefs)
+        row.put(SettingsSchema.STATUS_BAR_ICON_OFFSET_X_HALF_PX, statusOffset.xHalfPx)
+        row.put(SettingsSchema.STATUS_BAR_ICON_OFFSET_Y_HALF_PX, statusOffset.yHalfPx)
         return row.build()
+    }
+
+    @JvmStatic fun statusBarIconOffset(values: SettingsValues): StatusBarIconOffset {
+        return StatusBarIconOffset(
+            values.getInt(SettingsSchema.STATUS_BAR_ICON_OFFSET_X_HALF_PX, 0),
+            values.getInt(SettingsSchema.STATUS_BAR_ICON_OFFSET_Y_HALF_PX, 0)
+        )
     }
 
     @JvmStatic fun contentOffsets(values: SettingsValues): ContentOffsets {

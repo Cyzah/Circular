@@ -3,6 +3,8 @@ package com.cyzah.circular.hook.runtime
 import android.view.View
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.geometry.CompactGeometry
+import com.cyzah.circular.domain.settings.StatusBarIconOffset
+import kotlin.math.max
 import kotlin.math.min
 
 /** Reserves the same attached row that the painter projects into each host.  */
@@ -18,12 +20,25 @@ object ControlCenterRowReservation {
             Math.round(unit * module.capsuleReserveUnits() / 120f) else size
         val solved = measuredWidth(session)
         if (solved > 0) return solved
-        if (!session.merge) return closed
+        if (!session.merge) return reserveStatusBarOffset(session, closed)
         val base = SessionPaintPolicy.measuredControlCenterHostBaseWidth(
             closed, componentSize, session.stockWidth, session.progress,
             controlCenter && !module.stackedOn() && !module.oemKeepMergedShade()
         )
-        return SessionPaintPolicy.mergedControlCenterWidth(base, session.networkWidth, session.progress)
+        return reserveStatusBarOffset(
+            session,
+            SessionPaintPolicy.mergedControlCenterWidth(base, session.networkWidth, session.progress)
+        )
+    }
+
+    /** Keeps the icon's left neighbour gap fixed while its status-bar offset changes. */
+    private fun reserveStatusBarOffset(session: IconSession, width: Int): Int {
+        if (session.from != 0 || session.ambient) {
+            return width
+        }
+        val offset = session.module.sessionSettings().statusBarIconOffset()
+        val rtl = session.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+        return max(1, width + StatusBarIconOffset.reservedWidthDelta(offset.xHalfPx, rtl))
     }
 
     @JvmStatic fun measuredWidth(session: IconSession): Int {

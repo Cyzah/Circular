@@ -327,6 +327,23 @@ class IconSession(
         return Math.round(i * this.battery.getResources().getDisplayMetrics().density)
     }
 
+    /** Collapsed status-bar merged icon offset, faded out across the control-center handoff. */
+    fun statusBarIconOffsetX(): Float {
+        if (this.from != 0 || this.ambient) {
+            return 0f
+        }
+        val offset = this.module.sessionSettings().statusBarIconOffset()
+        return offset.xPx() * BurnInDrift.Companion.fade(this.progress)
+    }
+
+    fun statusBarIconOffsetY(): Float {
+        if (this.from != 0 || this.ambient) {
+            return 0f
+        }
+        val offset = this.module.sessionSettings().statusBarIconOffset()
+        return offset.yPx() * BurnInDrift.Companion.fade(this.progress)
+    }
+
     fun captureRealLockFrame() {
         this.diagnostics.captureRealLockFrame(this)
     }

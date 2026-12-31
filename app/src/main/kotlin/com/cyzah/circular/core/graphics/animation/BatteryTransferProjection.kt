@@ -61,10 +61,10 @@ class BatteryTransferProjection {
             ringHost.battery.getWidth().toFloat(), minimum,
             ringHost.battery.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL,
             ringHost.driftX
-        )
+        ) + ringHost.statusBarIconOffsetX()
         this.ringOriginY = BatteryRingFrame.closedOriginY(
             ringHost.battery.getHeight().toFloat(), minimum, ringHost.driftY
-        )
+        ) + ringHost.statusBarIconOffsetY()
 
         toScreen(
             ringHost.battery,

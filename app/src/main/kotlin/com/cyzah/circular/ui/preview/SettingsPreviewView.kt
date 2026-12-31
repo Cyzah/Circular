@@ -299,9 +299,10 @@ class SettingsPreviewView(
         this.painter.setMotion(0.0f)
         this.painter.setCapsuleCentred(true)
         val rightCentre = (getWidth() + width) / 2.0f
+        val statusOffset = settings.statusBarIconOffset()
         this.painter.draw(
-            canvas, rightCentre - actualIconSize / 2.0f,
-            centreY - actualIconSize / 2.0f, actualIconSize,
+            canvas, rightCentre - actualIconSize / 2.0f + statusOffset.xPx(),
+            centreY - actualIconSize / 2.0f + statusOffset.yPx(), actualIconSize,
             this.state, tint, settings.coloured()
         )
         this.paint.setColor(this.runtime.captionTint())
