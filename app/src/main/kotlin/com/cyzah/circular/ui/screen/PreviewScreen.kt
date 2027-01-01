@@ -52,6 +52,7 @@ internal fun PreviewScreen(state: SettingsState) {
             val labels = when (style) {
                 DualStyle.CAPSULE, DualStyle.DUO -> "卡一信号（上排四点）" to "卡二信号（下排四点）"
                 DualStyle.GROUPED -> "卡一信号（左组两点）" to "卡二信号（右组两点）"
+                DualStyle.EQUAL_RING -> "卡一信号（左半 4 段）" to "卡二信号（右半 4 段）"
                 else -> "卡一信号（内侧三点）" to "卡二信号（外侧四点）"
             }
             IntSlider(labels.first, scene.secondaryLevel.coerceAtLeast(0), 0, 4, suffix = "/4",

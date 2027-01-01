@@ -108,6 +108,14 @@ class SessionSettings private constructor(
         return appearance.duoDual()
     }
 
+    fun equalRingDual(): Boolean {
+        return appearance.equalRingDual()
+    }
+
+    fun equalRingDataOnly(): Boolean {
+        return appearance.equalRingDataOnly()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return appearance.dataOnlyFor(style)
     }

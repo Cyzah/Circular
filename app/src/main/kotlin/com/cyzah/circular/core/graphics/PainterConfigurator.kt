@@ -30,6 +30,7 @@ object PainterConfigurator {
         painter.setGroupedDots(settings.groupedDots() && !settings.dataOnly())
         painter.setCapsuleDual(settings.capsuleDual())
         painter.setDuoDual(settings.duoDual())
+        painter.setEqualRingDual(settings.equalRingDual())
         painter.setDuoWifiProgress(duoWifiProgress)
         painter.setStatusColors(
             settings.chargeColor(),

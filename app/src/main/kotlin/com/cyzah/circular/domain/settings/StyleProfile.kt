@@ -47,6 +47,12 @@ class StyleProfile @JvmOverloads constructor(
             if (style == DualStyle.DUO) {
                 return StyleProfile(26, 100, 95, 110, 95, 110, true, 100, 140, false)
             }
+            if (style == DualStyle.EQUAL_RING) {
+                return StyleProfile(
+                    27, 80, 58, 110, 50, 120, true, 112, 115, false,
+                    ContentOffsets.DEFAULT, 100
+                )
+            }
             return null
         }
 

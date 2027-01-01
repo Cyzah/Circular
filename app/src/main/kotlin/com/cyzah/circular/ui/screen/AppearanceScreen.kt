@@ -24,8 +24,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val dualStyleLabels = listOf("双层信号", "四点分组", "双卡胶囊", "DUO")
-private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "DUO")
+private val dualStyleLabels = listOf("双层信号", "四点分组", "双卡胶囊", "DUO", "等分环")
+private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "DUO", "等分环")
 
 @Composable
 internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage) -> Unit) {
@@ -56,7 +56,7 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
                 onSelect = { state.selectStyle(availableStyles[it]) },
             )
             val showSignalDisplay = state.dualSimAvailable && (style == DualStyle.GROUPED
-                    || style == DualStyle.CAPSULE || style == DualStyle.DUO)
+                    || style == DualStyle.CAPSULE || style == DualStyle.DUO || style == DualStyle.EQUAL_RING)
             val dataOnly = state.dataOnly(style)
             AnimatedVisibility(
                 visible = showSignalDisplay,
@@ -82,7 +82,7 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
         AppearanceSubpagePreference("状态颜色", "充电、低电量、省电与性能模式") {
             onSubpage(SettingsSubpage.STATUS_COLORS)
         }
-        AppearanceSubpagePreference("内容位置微调", "上下开口和电量环中的内容位置细调", onClick = {
+        if (style != DualStyle.EQUAL_RING) AppearanceSubpagePreference("内容位置微调", "上下开口和电量环中的内容位置细调", onClick = {
             onSubpage(SettingsSubpage.CONTENT_POSITIONS)
         })
         AppearanceSubpagePreference("网络制式文本", "读取本机支持的网络制式，分别自定义显示文本") {

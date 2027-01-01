@@ -10,6 +10,7 @@ class DualStyleAvailabilityTest {
         Assert.assertFalse(DualStyleAvailability.allows(DualStyle.GROUPED, false))
         Assert.assertTrue(DualStyleAvailability.allows(DualStyle.CAPSULE, false))
         Assert.assertTrue(DualStyleAvailability.allows(DualStyle.DUO, false))
+        Assert.assertTrue(DualStyleAvailability.allows(DualStyle.EQUAL_RING, false))
     }
 
     @Test
@@ -30,6 +31,8 @@ class DualStyleAvailabilityTest {
             DualStyleAvailability.fallback(DualStyle.DUO, true)
                     == DualStyle.DUO
         )
+        Assert.assertEquals(DualStyle.EQUAL_RING, DualStyleAvailability.fallback(DualStyle.EQUAL_RING, false))
+        Assert.assertEquals(DualStyle.EQUAL_RING, DualStyleAvailability.fallback(DualStyle.EQUAL_RING, true))
     }
 
     @Test
@@ -40,5 +43,6 @@ class DualStyleAvailabilityTest {
         Assert.assertFalse(enabled[DualStyle.GROUPED.ordinal])
         Assert.assertTrue(enabled[DualStyle.CAPSULE.ordinal])
         Assert.assertTrue(enabled[DualStyle.DUO.ordinal])
+        Assert.assertTrue(enabled[DualStyle.EQUAL_RING.ordinal])
     }
 }

@@ -666,7 +666,8 @@ class IconSessionPainter {
         val dualStyle: DualStyle? = DualStyle.Companion.from(
             appearanceSettings(owner)!!.groupedDots(),
             appearanceSettings(owner)!!.capsuleDual(),
-            appearanceSettings(owner)!!.duoDual()
+            appearanceSettings(owner)!!.duoDual(),
+            appearanceSettings(owner)!!.equalRingDual()
         )
         val density = owner.battery.getResources()
             .getDisplayMetrics().density

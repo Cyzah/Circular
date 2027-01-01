@@ -29,7 +29,8 @@ class SettingsRowSerializerTest {
                 0, 24, 1, 120, 1, 1, "", 20, 0, 100, 120, 130, 0, 100,
                 -0xff6000, -0xd9da, -0x5b00, -0xd07f13, 130, 0, 100, 100,
                 120, 100, 100, 100, 0, 1, 0, 0, 0, "", 2, "", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100, 100, 0, 0, 0, 0, 0
+                0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100, 100, 0, 0, 0, 0, 0,
+                0, 0
             ), SettingsRowSerializer.create(MapValues(HashMap<String?, Any?>()))
         )
     }
@@ -45,9 +46,29 @@ class SettingsRowSerializerTest {
                 -0xddccbc, -0xaa9989, -0x776656, -0x443323, 180, 1, 145, 125,
                 162, 115, 95, 135, 1, 0, 1, 0, 0, "LTE=4G;5G=5G+", 1,
                 "v1|27|100|95|110|95|110|1|100|140|0", 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165, 150, 0, 0, 0, 0, 1
+                0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165, 150, 0, 0, 0, 0, 1,
+                0, 0
             ), row
         )
+    }
+
+    @Test
+    fun equalRingFlagsRoundTripThroughProviderAndSnapshot() {
+        val preferences = distinctPreferences()
+        preferences[SettingsSchema.GROUPED_DOTS] = false
+        preferences[SettingsSchema.CAPSULE_DUAL] = false
+        preferences[SettingsSchema.DUO_DUAL] = false
+        preferences[SettingsSchema.EQUAL_RING_DUAL] = true
+        preferences[SettingsSchema.EQUAL_RING_DATA_ONLY] = true
+        val wire = CursorValues(SettingsRowSerializer.create(MapValues(preferences))!!)
+        val snapshot = SettingsSnapshot.from(wire)
+
+        Assert.assertTrue(wire.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false))
+        Assert.assertTrue(wire.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false))
+        Assert.assertEquals(DualStyle.EQUAL_RING, snapshot.dualStyle())
+        Assert.assertTrue(snapshot.equalRingDual())
+        Assert.assertTrue(snapshot.equalRingDataOnly())
+        Assert.assertTrue(snapshot.dataOnly())
     }
 
     @Test
@@ -100,6 +121,7 @@ class SettingsRowSerializerTest {
         Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.GROUPED))
         Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.CAPSULE))
         Assert.assertTrue(snapshot.dataOnlyFor(DualStyle.DUO))
+        Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.EQUAL_RING))
         Assert.assertFalse(snapshot.dataOnlyFor(DualStyle.LAYERED))
         Assert.assertEquals(-0xddccbc, snapshot.chargeColor().toLong())
         Assert.assertEquals(-0xaa9989, snapshot.lowColor().toLong())

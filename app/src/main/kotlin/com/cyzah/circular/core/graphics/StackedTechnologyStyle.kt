@@ -11,6 +11,7 @@ object StackedTechnologyStyle {
 
     @JvmStatic fun usesStatusBarEndpoint(style: DualStyle?): Boolean {
         return style == DualStyle.GROUPED || style == DualStyle.LAYERED || style == DualStyle.DUO
+                || style == DualStyle.EQUAL_RING
     }
 
     @JvmStatic fun endpointAlpha(opacity: Float, expansion: Float): Float {

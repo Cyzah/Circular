@@ -31,6 +31,12 @@ fun IconPainter.technologyEndpoint(state: IconState, text: String, out: Technolo
             out.textSize = duoTechnologyTextSize(state)
             out.compact = state.iconDualSim()
         }
+        DualStyle.EQUAL_RING -> {
+            out.centreX = ring.centerX()
+            out.baseline = centreBaseline(state)
+            out.textSize = centreTextSize()
+            out.compact = false
+        }
         else -> {
             val slot = technologyContentSlot(state)
             out.centreX = 60f + contentX(slot)

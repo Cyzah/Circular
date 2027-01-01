@@ -37,6 +37,8 @@ class SettingsSnapshotTest {
         Assert.assertTrue(snapshot.coloured())
         Assert.assertFalse(snapshot.showPercent())
         Assert.assertFalse(snapshot.showChargeGlyph())
+        Assert.assertFalse(snapshot.equalRingDual())
+        Assert.assertFalse(snapshot.equalRingDataOnly())
         Assert.assertEquals(
             BatteryNumberPlacement.OUTSIDE,
             snapshot.batteryNumberPlacement()
@@ -141,6 +143,30 @@ class SettingsSnapshotTest {
         Assert.assertFalse(snapshot.groupedDots())
         Assert.assertFalse(snapshot.capsuleDual())
         Assert.assertTrue(snapshot.duoDual())
+    }
+
+    @Test
+    fun equalRingFlagWinsOverOtherStyleFlagsAndHasIndependentDataOnlyMemory() {
+        val values: MutableMap<String?, Any?> = HashMap<String?, Any?>()
+        values["dual_dots_grouped"] = true
+        values["capsule_dual"] = true
+        values["duo_dual"] = true
+        values[SettingsSchema.EQUAL_RING_DUAL] = true
+        values[SettingsSchema.EQUAL_RING_DATA_ONLY] = true
+        val equalRing = SettingsSnapshot.from(MapValues(values))
+
+        Assert.assertEquals(DualStyle.EQUAL_RING, equalRing.dualStyle())
+        Assert.assertTrue(equalRing.equalRingDual())
+        Assert.assertFalse(equalRing.groupedDots())
+        Assert.assertFalse(equalRing.capsuleDual())
+        Assert.assertFalse(equalRing.duoDual())
+        Assert.assertTrue(equalRing.dataOnly())
+        Assert.assertFalse(equalRing.dataOnlyFor(DualStyle.DUO))
+
+        values[SettingsSchema.EQUAL_RING_DATA_ONLY] = false
+        val dual = SettingsSnapshot.from(MapValues(values))
+        Assert.assertFalse(dual.dataOnly())
+        Assert.assertFalse(equalRing.sameAppearanceAs(dual))
     }
 
     @Test

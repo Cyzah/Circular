@@ -134,6 +134,14 @@ class AppearanceSettings private constructor(
         return snapshot.duoDual()
     }
 
+    fun equalRingDual(): Boolean {
+        return snapshot.equalRingDual()
+    }
+
+    fun equalRingDataOnly(): Boolean {
+        return snapshot.equalRingDataOnly()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return snapshot.dataOnlyFor(style)
     }

@@ -209,11 +209,11 @@ class ConfigProvider : ContentProvider() {
                 return technologyText(sharedPreferencesPrefs)
             }
             // 布尔型设置（开关）：返回 "1" / "0"
-            if (SettingsSchema.CAPSULE_DUAL == str) {
-                return if (sharedPreferencesPrefs.getBoolean(SettingsSchema.CAPSULE_DUAL, false))
-                    "1"
-                else
-                    "0"
+            if (SettingsSchema.CAPSULE_DUAL == str
+                || SettingsSchema.EQUAL_RING_DUAL == str
+                || SettingsSchema.EQUAL_RING_DATA_ONLY == str
+            ) {
+                return if (sharedPreferencesPrefs.getBoolean(str, false)) "1" else "0"
             }
             return if (str == null) "" else TechnologyText.Companion.sanitize(sharedPreferencesPrefs.getString(str, ""))
         }

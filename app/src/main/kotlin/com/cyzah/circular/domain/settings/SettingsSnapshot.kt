@@ -43,7 +43,9 @@ class SettingsSnapshot private constructor(
     private val duoSingleDotWeight: Int,
     private val groupedDataOnly: Boolean,
     private val capsuleDataOnly: Boolean,
-    private val duoDataOnly: Boolean
+    private val duoDataOnly: Boolean,
+    private val equalRingDual: Boolean,
+    private val equalRingDataOnly: Boolean
 ) {
     fun mode(): Int {
         return mode
@@ -61,6 +63,8 @@ class SettingsSnapshot private constructor(
                 && groupedDataOnly == other.groupedDataOnly
                 && capsuleDataOnly == other.capsuleDataOnly
                 && duoDataOnly == other.duoDataOnly
+                && equalRingDual == other.equalRingDual
+                && equalRingDataOnly == other.equalRingDataOnly
     }
 
     fun size(): Int {
@@ -133,8 +137,16 @@ class SettingsSnapshot private constructor(
         return duoDual
     }
 
+    fun equalRingDual(): Boolean {
+        return equalRingDual
+    }
+
+    fun equalRingDataOnly(): Boolean {
+        return equalRingDataOnly
+    }
+
     fun dualStyle(): DualStyle {
-        return DualStyle.Companion.from(groupedDots, capsuleDual, duoDual)
+        return DualStyle.Companion.from(groupedDots, capsuleDual, duoDual, equalRingDual)
     }
 
     fun dataOnlyFor(style: DualStyle?): Boolean {
@@ -142,6 +154,7 @@ class SettingsSnapshot private constructor(
             DualStyle.GROUPED -> groupedDataOnly
             DualStyle.CAPSULE -> capsuleDataOnly
             DualStyle.DUO -> duoDataOnly
+            DualStyle.EQUAL_RING -> equalRingDataOnly
             else -> false
         }
     }
@@ -305,7 +318,8 @@ class SettingsSnapshot private constructor(
             val grouped = values.getBoolean(SettingsSchema.GROUPED_DOTS, false)
             val capsule = values.getBoolean(SettingsSchema.CAPSULE_DUAL, false)
             val duo = values.getBoolean(SettingsSchema.DUO_DUAL, false)
-            val style: DualStyle? = DualStyle.Companion.from(grouped, capsule, duo)
+            val equalRing = values.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false)
+            val style: DualStyle? = DualStyle.Companion.from(grouped, capsule, duo, equalRing)
             val activeSize = DisplayPolicy.size(values.getInt(SettingsSchema.SIZE, 24))
             val batterySize = if (style == DualStyle.DUO)
                 activeSize
@@ -397,7 +411,9 @@ class SettingsSnapshot private constructor(
                 SettingsRowSerializer.duoSingleDotWeight(values),
                 values.getBoolean(SettingsSchema.GROUPED_DATA_ONLY, false),
                 values.getBoolean(SettingsSchema.CAPSULE_DATA_ONLY, false),
-                values.getBoolean(SettingsSchema.DUO_DATA_ONLY, false)
+                values.getBoolean(SettingsSchema.DUO_DATA_ONLY, false),
+                style == DualStyle.EQUAL_RING,
+                values.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false)
             )
         }
 

@@ -111,6 +111,8 @@ object SettingsRowSerializer {
         row.put(SettingsSchema.GROUPED_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.GROUPED_DATA_ONLY, false)) 1 else 0)
         row.put(SettingsSchema.CAPSULE_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.CAPSULE_DATA_ONLY, false)) 1 else 0)
         row.put(SettingsSchema.DUO_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.DUO_DATA_ONLY, false)) 1 else 0)
+        row.put(SettingsSchema.EQUAL_RING_DUAL, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false)) 1 else 0)
+        row.put(SettingsSchema.EQUAL_RING_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false)) 1 else 0)
         return row.build()
     }
 

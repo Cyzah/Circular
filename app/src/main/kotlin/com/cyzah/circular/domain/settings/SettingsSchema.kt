@@ -31,6 +31,8 @@ object SettingsSchema {
     const val GROUPED_DATA_ONLY: String = "grouped_data_only"
     const val CAPSULE_DATA_ONLY: String = "capsule_data_only"
     const val DUO_DATA_ONLY: String = "duo_data_only"
+    const val EQUAL_RING_DUAL: String = "equal_ring_dual"
+    const val EQUAL_RING_DATA_ONLY: String = "equal_ring_data_only"
     const val CHARGE_COLOR: String = "charge_color"
     const val LOW_COLOR: String = "low_color"
     const val SAVER_COLOR: String = "saver_color"
@@ -127,6 +129,8 @@ object SettingsSchema {
         add(definitions, GROUPED_DATA_ONLY, GROUPED_DATA_ONLY, Kind.BOOLEAN)
         add(definitions, CAPSULE_DATA_ONLY, CAPSULE_DATA_ONLY, Kind.BOOLEAN)
         add(definitions, DUO_DATA_ONLY, DUO_DATA_ONLY, Kind.BOOLEAN)
+        add(definitions, EQUAL_RING_DUAL, EQUAL_RING_DUAL, Kind.BOOLEAN)
+        add(definitions, EQUAL_RING_DATA_ONLY, EQUAL_RING_DATA_ONLY, Kind.BOOLEAN)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }
@@ -136,6 +140,7 @@ object SettingsSchema {
             DualStyle.GROUPED -> GROUPED_DATA_ONLY
             DualStyle.CAPSULE -> CAPSULE_DATA_ONLY
             DualStyle.DUO -> DUO_DATA_ONLY
+            DualStyle.EQUAL_RING -> EQUAL_RING_DATA_ONLY
             else -> null
         }
     }

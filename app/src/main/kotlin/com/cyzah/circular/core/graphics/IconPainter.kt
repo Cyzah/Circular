@@ -9,6 +9,7 @@ import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.ContentPositionGeometry
 import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
+import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
@@ -45,6 +46,8 @@ class IconPainter {
     @JvmField val wifiGlyphs: WifiGlyphRenderer = WifiGlyphRenderer()
     internal val capsuleRenderer = CapsuleStyleRenderer()
     private val duoSignals = DuoSignalRenderer()
+    internal val equalRingRenderer: EqualRingRenderer = EqualRingRenderer()
+    @JvmField var equalRingDual: Boolean = false
     internal val duoRenderer: DuoStyleRenderer
     @JvmField val textPaint: StatusNumberPaint = StatusNumberPaint()
     @JvmField val networkPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -503,9 +506,8 @@ class IconPainter {
     fun setCapsuleDual(z: Boolean) {
         this.capsuleDual = z
     }
-    fun setDuoDual(z: Boolean) {
-        this.duoRenderer.setEnabled(z)
-    }
+    fun setDuoDual(z: Boolean) { this.duoRenderer.setEnabled(z) }
+    fun setEqualRingDual(z: Boolean) { this.equalRingDual = z }
     fun setDuoWifiProgress(f: Float) {
         this.duoWifiProgressValue = Motion.clamp(f)
         this.duoRenderer.setWifiProgress(this.duoWifiProgressValue)
@@ -537,6 +539,10 @@ class IconPainter {
         }
         if (this.duoRenderer.enabled()) {
             this.duoRenderer.updateRingGeometry(this, iconState)
+            return
+        }
+        if (this.equalRingDual) {
+            this.batteryRingGeometry.setCircularOpenings(DualStyle.EQUAL_RING, ring.left, ring.top, ring.right, ring.bottom, 0f, 0f, 0f, 0f, 7.5f * this.weight)
             return
         }
         val digits: String = (if (!this.showPercent || iconState.battery < 0)
@@ -575,6 +581,7 @@ class IconPainter {
         val savedAlign = this.textPaint.getTextAlign()
         try {
             this.textPaint.setTextAlign(Align.LEFT)
+            if (this.equalRingDual) { this.equalRingRenderer.readoutBounds(this, state, out, includeGlyph); return }
             if (this.capsuleDual) {
                 this.capsuleRenderer.batteryReadoutBounds(this, state, out, includeGlyph)
                 return
@@ -660,6 +667,7 @@ class IconPainter {
                 - (bounds.top + bounds.bottom) / 2.0f)
     }
     fun anchorY(i: Int, iconState: IconState): Float {
+        if (this.equalRingDual) return anchorYInternal(i, iconState)
         return anchorYInternal(i, iconState) + (if (i == 1) contentY(wifiContentSlot(iconState)) else 0f)
     }
     fun technologyText(canvas: Canvas, str: String, f: Float, f2: Float, i: Int) {
@@ -672,6 +680,15 @@ class IconPainter {
         return min(0.0f, 84.0f - (((this.wifiGlyphs.bounds().bottom - 57.0f) * this.wifiScale) + 57.0f)) + 57.0f
     }
     private fun anchorYInternal(i: Int, iconState: IconState): Float {
+        if (this.equalRingDual) {
+            val centred = !this.showPercent
+            if (i == 1) return when {
+                iconState.showWifi() -> if (centred) ring.centerY() else EqualRingGeometry.wifiEyebrowY(ring.centerY())
+                centred -> ring.centerY()
+                else -> EqualRingGeometry.techEyebrowY(ring.centerY())
+            }
+            return this.ring.centerY()
+        }
         if (i == 1 && this.capsuleDual && iconState.showWifi()) {
             // 胶囊样式里的 Wi-Fi 在左槽位、竖直居中于胶囊，也就是 120 坐标系的 60；
             // 这个值同时决定「原生 Wi-Fi 视图形变动画」的起点，指错就会在胶囊 Wi-Fi
@@ -851,9 +868,8 @@ class IconPainter {
         }
     }
     internal fun currentDualStyle(): DualStyle {
-        if (this.capsuleDual) {
-            return DualStyle.CAPSULE
-        }
+        if (this.equalRingDual) return DualStyle.EQUAL_RING
+        if (this.capsuleDual) return DualStyle.CAPSULE
         if (this.duoRenderer.enabled()) {
             return DualStyle.DUO
         }
@@ -903,6 +919,13 @@ class IconPainter {
         }
     }
     fun centreBaseline(iconState: IconState): Float {
+        if (this.equalRingDual) {
+            this.compactTechnology = false
+            this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(this.technologyPercent))
+            this.networkPaint.getFontMetrics(this.textMetrics)
+            val centreY = if (this.showPercent) EqualRingGeometry.techEyebrowY(this.ring.centerY()) else this.ring.centerY()
+            return centreY - ((this.textMetrics.ascent + this.textMetrics.descent) / 2.0f)
+        }
         this.compactTechnology = iconState.iconDualSim() && !this.capsuleDual
         if (this.swapContents) {
             prepareNetworkHeader(iconState)
@@ -919,6 +942,7 @@ class IconPainter {
                 + contentY(technologyContentSlot(iconState)))
     }
     fun centreTextSize(): Float {
+        if (this.equalRingDual) return AppearanceScale.technologyTextSize(this.technologyPercent)
         return this.networkPaint.getTextSize()
     }
     fun duoTechnologyTextSize(state: IconState): Float {
@@ -1012,25 +1036,19 @@ class IconPainter {
         return this.wifiScale
     }
     fun wifiReadoutCentreX(state: IconState): Float {
-        return if (this.capsuleDual)
-            capsuleTextX(state)
-        else
-            60.0f + contentX(wifiContentSlot(state))
+        if (this.equalRingDual) return this.ring.centerX()
+        return if (this.capsuleDual) capsuleTextX(state) else 60.0f + contentX(wifiContentSlot(state))
     }
     fun wifiReadoutCentreY(state: IconState): Float {
-        if (this.swapContents) {
-            prepareNetworkHeader(state)
-        }
+        if (this.equalRingDual) return if (this.showPercent) EqualRingGeometry.wifiEyebrowY(this.ring.centerY()) else this.ring.centerY()
+        if (this.swapContents) prepareNetworkHeader(state)
         return (WifiEndpointGeometry.centreY(
             currentDualStyle(), state.iconDualSim(), this.swapContents, this.showPercent, normalWifiY(), this.headerY, this.wifiGlyphs.bounds().centerY(), this.wifiScale
-        )
-                + contentY(wifiContentSlot(state)))
+        ) + contentY(wifiContentSlot(state)))
     }
     fun wifiReadoutScale(state: IconState): Float {
-        return if (this.capsuleDual)
-            capsuleWifiScale(state)
-        else
-            this.wifiScale
+        if (this.equalRingDual) return this.wifiScale
+        return if (this.capsuleDual) capsuleWifiScale(state) else this.wifiScale
     }
     fun wifiGlyphLevel(state: IconState): Int {
         return this.duoRenderer.wifiLevelFor(state)
@@ -1154,6 +1172,13 @@ class IconPainter {
             val iBatteryTint = DisplayPolicy.batteryTint(
                 iconState.battery, iconState.charging, iconState.powerSave, iconState.performanceMode, z, i, this.lowBatteryThreshold, this.chargeColor, this.lowColor, this.saverColor, this.performanceColor
             )
+            if (this.equalRingDual) {
+                if ((i2 and 1) != 0) {
+                    updateBatteryRingGeometry(iconState)
+                    equalRingRenderer.draw(canvas2, this, iconState, iBatteryTint, i, i2)
+                }
+                return
+            }
             if (this.capsuleDual) {
                 // 胶囊样式自成一套排版（整条胶囊一次画完）。
                 // Wi-Fi 不在这里单独飞：控制中心那一行的 Wi-Fi 是**原生视图**，

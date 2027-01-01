@@ -329,6 +329,7 @@ class SettingsPreviewView(
         target.setStatusFont(statusFont)
         target.setCapsuleDual(settings.capsuleDual())
         target.setDuoDual(settings.duoDual())
+        target.setEqualRingDual(settings.equalRingDual())
         target.setCapsuleAspect(IconPainter.Companion.CAPSULE_ASPECT)
         target.setCapsuleCentred(false)
         target.setMotion(0.0f)

@@ -1,0 +1,98 @@
+package com.cyzah.circular.core.graphics.geometry
+
+import org.junit.Assert
+import org.junit.Test
+
+class EqualRingGeometryTest {
+    @Test
+    fun singleSignalRingUsesFourEqualSegmentsWithFourteenDegreeGaps() {
+        val centers = EqualRingGeometry.segmentCenters(false, false)
+        Assert.assertEquals(4, centers.size)
+        Assert.assertArrayEquals(floatArrayOf(135f, 225f, 315f, 45f), centers, EPSILON)
+        Assert.assertEquals(38f, EqualRingGeometry.halfSpan(false), EPSILON)
+        val sweep = EqualRingGeometry.halfSpan(false) * 2f
+        Assert.assertEquals(76f, sweep, EPSILON)
+        Assert.assertEquals(14f, 90f - sweep, EPSILON)
+    }
+
+    @Test
+    fun dualSignalRingSplitsIntoEightEqualSegmentsWithFifteenDegreeGaps() {
+        val primary = EqualRingGeometry.segmentCenters(true, false)
+        val secondary = EqualRingGeometry.segmentCenters(true, true)
+        Assert.assertArrayEquals(floatArrayOf(112.5f, 157.5f, 202.5f, 247.5f), primary, EPSILON)
+        Assert.assertArrayEquals(floatArrayOf(67.5f, 22.5f, 337.5f, 292.5f), secondary, EPSILON)
+        Assert.assertEquals(15f, EqualRingGeometry.halfSpan(true), EPSILON)
+        val sweep = EqualRingGeometry.halfSpan(true) * 2f
+        Assert.assertEquals(30f, sweep, EPSILON)
+        Assert.assertEquals(15f, 45f - sweep, EPSILON)
+    }
+
+    @Test
+    fun dualCardsFillFromBottomToTopOnTheirOwnHalves() {
+        val primary = EqualRingGeometry.segmentCenters(true, false)
+        val secondary = EqualRingGeometry.segmentCenters(true, true)
+        for (i in 0..3) {
+            val px = EqualRingGeometry.pointX(0f, EqualRingGeometry.SIGNAL_RADIUS, primary[i])
+            val py = EqualRingGeometry.pointY(0f, EqualRingGeometry.SIGNAL_RADIUS, primary[i])
+            val sx = EqualRingGeometry.pointX(0f, EqualRingGeometry.SIGNAL_RADIUS, secondary[i])
+            val sy = EqualRingGeometry.pointY(0f, EqualRingGeometry.SIGNAL_RADIUS, secondary[i])
+            Assert.assertTrue("primary card stays left", px < 0f)
+            Assert.assertTrue("secondary card stays right", sx > 0f)
+            if (i > 0) {
+                val previousPrimaryY = EqualRingGeometry.pointY(0f, EqualRingGeometry.SIGNAL_RADIUS, primary[i - 1])
+                val previousSecondaryY = EqualRingGeometry.pointY(0f, EqualRingGeometry.SIGNAL_RADIUS, secondary[i - 1])
+                Assert.assertTrue("left half lights bottom to top", py < previousPrimaryY)
+                Assert.assertTrue("right half lights bottom to top", sy < previousSecondaryY)
+            }
+        }
+    }
+
+    @Test
+    fun signalStrokeAndAlphaFollowConfiguredWeightAndSoftenSecondaryCard() {
+        Assert.assertEquals(5.8f, EqualRingGeometry.signalStroke(1.2f), EPSILON)
+        Assert.assertEquals(4.8333f, EqualRingGeometry.signalStroke(1.0f), 0.001f)
+        Assert.assertEquals(0.72f, EqualRingGeometry.SECONDARY_LIT_ALPHA, EPSILON)
+        Assert.assertEquals(0.17f, EqualRingGeometry.UNLIT_ALPHA, EPSILON)
+        Assert.assertEquals(0, EqualRingGeometry.litCount(-1))
+        Assert.assertEquals(3, EqualRingGeometry.litCount(3))
+        Assert.assertEquals(4, EqualRingGeometry.litCount(9))
+    }
+
+    @Test
+    fun arcBoundsStayInsideTheSignalRingForEachCard() {
+        val single = EqualRingGeometry.arcBounds(false, false, 60f, 58f, 5.8f)
+        Assert.assertTrue(single[0] < 25f && single[2] > 95f)
+        Assert.assertTrue(single[1] < 20f && single[3] > 90f)
+
+        val primary = EqualRingGeometry.arcBounds(true, false, 60f, 58f, 5.8f)
+        val secondary = EqualRingGeometry.arcBounds(true, true, 60f, 58f, 5.8f)
+        Assert.assertTrue("primary card occupies the left half", primary[2] < 62f)
+        Assert.assertTrue("secondary card occupies the right half", secondary[0] > 58f)
+        Assert.assertTrue(primary[0] < secondary[0])
+    }
+
+    @Test
+    fun centreStackOffsetsAndReadoutLimitAreFixed() {
+        Assert.assertEquals(60f, EqualRingGeometry.CENTER_X, EPSILON)
+        Assert.assertEquals(58f, EqualRingGeometry.CENTER_Y, EPSILON)
+        Assert.assertEquals(-18.5f, EqualRingGeometry.WIFI_EYEBROW_DY, EPSILON)
+        Assert.assertEquals(-17f, EqualRingGeometry.TECH_EYEBROW_DY, EPSILON)
+        Assert.assertEquals(9.5f, EqualRingGeometry.DIGITS_DY, EPSILON)
+        Assert.assertEquals(54f, EqualRingGeometry.READOUT_MAX_WIDTH, EPSILON)
+        Assert.assertEquals(39.5f, EqualRingGeometry.wifiEyebrowY(58f), EPSILON)
+        Assert.assertEquals(41f, EqualRingGeometry.techEyebrowY(58f), EPSILON)
+        Assert.assertEquals(67.5f, EqualRingGeometry.digitsY(58f), EPSILON)
+    }
+
+    @Test
+    fun threeDigitReadoutShrinksToTheConfiguredLimitWhileTwoDigitsStayUnchanged() {
+        val shrunk = EqualRingGeometry.fitReadoutWidth(37.8f, 54f) { size -> size * 1.8f }
+        Assert.assertEquals(54f / 1.8f, shrunk, EPSILON)
+        val unchanged = EqualRingGeometry.fitReadoutWidth(37.8f, 54f) { size -> size * 1.2f }
+        Assert.assertEquals(37.8f, unchanged, EPSILON)
+    }
+
+    companion object {
+        private const val EPSILON = 0.001f
+    }
+}

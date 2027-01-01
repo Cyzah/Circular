@@ -16,6 +16,7 @@ class StyleSettingsTest {
             store.values[SettingsSchema.GROUPED_DOTS] = source == DualStyle.GROUPED
             store.values[SettingsSchema.CAPSULE_DUAL] = source == DualStyle.CAPSULE
             store.values[SettingsSchema.DUO_DUAL] = source == DualStyle.DUO
+            store.values[SettingsSchema.EQUAL_RING_DUAL] = source == DualStyle.EQUAL_RING
             store.values[SettingsSchema.TOP_CONTENT_OFFSET_X_HALF_PX] = 13
             store.values[SettingsSchema.BOTTOM_CONTENT_OFFSET_Y_HALF_PX] = -7
             store.values[SettingsSchema.FIXED_BOTTOM_OPENING] = true

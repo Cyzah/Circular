@@ -148,6 +148,16 @@ class StackedTechnologyStyleTest {
         )
     }
 
+    @Test
+    fun equalRingStartsFromTheStatusBarEyebrowSize() {
+        Assert.assertTrue(StackedTechnologyStyle.usesStatusBarEndpoint(DualStyle.EQUAL_RING))
+        Assert.assertEquals(
+            4.5f,
+            StackedTechnologyStyle.targetSize(DualStyle.EQUAL_RING, 4.5f, 8.9f),
+            EPSILON
+        )
+    }
+
     companion object {
         private const val EPSILON = 0.0001f
     }

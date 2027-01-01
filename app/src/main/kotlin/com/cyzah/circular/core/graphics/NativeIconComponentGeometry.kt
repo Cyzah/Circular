@@ -2,6 +2,7 @@ package com.cyzah.circular.core.graphics
 
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.geometry.DuoLayout
+import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 import com.cyzah.circular.core.network.IconState
@@ -93,6 +94,11 @@ internal object NativeIconComponentGeometry {
         val centreY: Float
         val scale: Float
         when {
+            equalRingDual -> {
+                centreX = ring.centerX()
+                centreY = if (showPercent) EqualRingGeometry.wifiEyebrowY(ring.centerY()) else ring.centerY()
+                scale = wifiScale
+            }
             capsuleDual -> {
                 centreX = capsuleTextX(state)
                 centreY = 60f + contentY(1)
@@ -136,6 +142,35 @@ internal object NativeIconComponentGeometry {
         var included = false
         val offsetX = contentX(2)
         val offsetY = contentY(2)
+        if (equalRingDual) {
+            val cx = ring.centerX()
+            val cy = ring.centerY()
+            val stroke = EqualRingGeometry.signalStroke(signalWeight)
+            val radius = EqualRingGeometry.SIGNAL_RADIUS
+            if (!state.iconDualSim()) {
+                val bounds = EqualRingGeometry.arcBounds(false, false, cx, cy, stroke)
+                included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
+                if (state.showMobileCross()) {
+                    included = includeCross(painter, out, cx, cy + radius, stroke / 2f, included)
+                }
+                return@with included && finiteRect(out)
+            }
+            if (cardIndex == -1 || cardIndex == 0) {
+                val bounds = EqualRingGeometry.arcBounds(true, false, cx, cy, stroke)
+                included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
+                if (state.card1Cross()) {
+                    included = includeCross(painter, out, cx - radius, cy, stroke / 2f, included)
+                }
+            }
+            if (cardIndex == -1 || cardIndex == 1) {
+                val bounds = EqualRingGeometry.arcBounds(true, true, cx, cy, stroke)
+                included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
+                if (state.card2Cross()) {
+                    included = includeCross(painter, out, cx + radius, cy, stroke / 2f, included)
+                }
+            }
+            return@with included && finiteRect(out)
+        }
         if (capsuleDual) {
             if (state.iconDualSim()) {
                 for (row in 0..1) {

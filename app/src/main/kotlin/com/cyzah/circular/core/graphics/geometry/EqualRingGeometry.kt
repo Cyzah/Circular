@@ -1,0 +1,135 @@
+package com.cyzah.circular.core.graphics.geometry
+
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Geometry and fixed proportions for the "等分环" (equal-ring) merged status style.
+ *
+ * All values use the 120-unit icon frame. The outer battery ring uses the painter's
+ * regular circular ring; the signal ring and the centre stack live inside it.
+ */
+object EqualRingGeometry {
+    const val CENTER_X: Float = 60.0f
+    const val CENTER_Y: Float = 58.0f
+
+    const val SIGNAL_RADIUS: Float = 39.0f
+    /** Signal-ring stroke at signal weight 100% (IconPainter stores 1.2 for 100%). */
+    const val SIGNAL_STROKE: Float = 5.8f
+    const val SIGNAL_STROKE_REFERENCE: Float = 1.2f
+
+    /** Secondary-card lit strokes stay slightly softer so both cards remain distinguishable. */
+    const val SECONDARY_LIT_ALPHA: Float = 0.72f
+    const val UNLIT_ALPHA: Float = 0.17f
+
+    /** Centre stack offsets relative to the ring centre. */
+    const val WIFI_EYEBROW_DY: Float = -18.5f
+    const val TECH_EYEBROW_DY: Float = -17.0f
+    const val DIGITS_DY: Float = 9.5f
+    /** Maximum width of the centre digits + optional charge bolt. */
+    const val READOUT_MAX_WIDTH: Float = 54.0f
+
+    val SINGLE_CENTERS: FloatArray = floatArrayOf(135.0f, 225.0f, 315.0f, 45.0f)
+    const val SINGLE_HALF_SPAN: Float = 38.0f
+
+    /** Dual SIM: left half fills bottom -> top clockwise; right half bottom -> top counter-clockwise. */
+    val DUAL_PRIMARY_CENTERS: FloatArray = floatArrayOf(112.5f, 157.5f, 202.5f, 247.5f)
+    val DUAL_SECONDARY_CENTERS: FloatArray = floatArrayOf(67.5f, 22.5f, 337.5f, 292.5f)
+    const val DUAL_HALF_SPAN: Float = 15.0f
+
+    @JvmStatic fun signalStroke(signalWeight: Float): Float {
+        return SIGNAL_STROKE * (signalWeight / SIGNAL_STROKE_REFERENCE)
+    }
+
+    @JvmStatic fun wifiEyebrowY(centerY: Float): Float {
+        return centerY + WIFI_EYEBROW_DY
+    }
+
+    @JvmStatic fun techEyebrowY(centerY: Float): Float {
+        return centerY + TECH_EYEBROW_DY
+    }
+
+    @JvmStatic fun digitsY(centerY: Float): Float {
+        return centerY + DIGITS_DY
+    }
+
+    @JvmStatic fun segmentCenters(dual: Boolean, secondary: Boolean): FloatArray {
+        if (!dual) {
+            return SINGLE_CENTERS
+        }
+        return if (secondary) DUAL_SECONDARY_CENTERS else DUAL_PRIMARY_CENTERS
+    }
+
+    @JvmStatic fun halfSpan(dual: Boolean): Float {
+        return if (dual) DUAL_HALF_SPAN else SINGLE_HALF_SPAN
+    }
+
+    @JvmStatic fun litCount(level: Int): Int {
+        return max(0, min(4, level))
+    }
+
+    @JvmStatic fun pointX(centerX: Float, radius: Float, angleDegrees: Float): Float {
+        return centerX + radius * cos(Math.toRadians(angleDegrees.toDouble())).toFloat()
+    }
+
+    @JvmStatic fun pointY(centerY: Float, radius: Float, angleDegrees: Float): Float {
+        return centerY + radius * sin(Math.toRadians(angleDegrees.toDouble())).toFloat()
+    }
+
+    /** Radius available inside the signal ring stroke for the centre stack. */
+    @JvmStatic fun innerRadius(stroke: Float): Float {
+        return SIGNAL_RADIUS - stroke / 2.0f
+    }
+
+    /**
+     * Bounds of the 4 arcs belonging to one card, including stroke width. Used by
+     * [com.cyzah.circular.core.graphics.NativeIconComponentGeometry].
+     */
+    @JvmStatic fun arcBounds(dual: Boolean, secondary: Boolean, centerX: Float, centerY: Float, stroke: Float): FloatArray {
+        val out = FloatArray(4)
+        val centers = segmentCenters(dual, secondary)
+        val half = halfSpan(dual)
+        val halfStroke = stroke / 2.0f
+        var left = Float.MAX_VALUE
+        var top = Float.MAX_VALUE
+        var right = -Float.MAX_VALUE
+        var bottom = -Float.MAX_VALUE
+        for (center in centers) {
+            var angle = center - half
+            val end = center + half
+            while (angle <= end + 0.001f) {
+                val x = pointX(centerX, SIGNAL_RADIUS, angle)
+                val y = pointY(centerY, SIGNAL_RADIUS, angle)
+                left = min(left, x - halfStroke)
+                right = max(right, x + halfStroke)
+                top = min(top, y - halfStroke)
+                bottom = max(bottom, y + halfStroke)
+                angle += 2.0f
+            }
+        }
+        out[0] = left
+        out[1] = top
+        out[2] = right
+        out[3] = bottom
+        return out
+    }
+
+    /** The centre digits stack needs slightly more room for three digits; shrink size to fit. */
+    @JvmStatic fun fitReadoutWidth(startSize: Float, maxWidth: Float, measureAtSize: (Float) -> Float): Float {
+        val width = measureAtSize(startSize)
+        if (width <= 0.0f || maxWidth <= 0.0f || width <= maxWidth) {
+            return startSize
+        }
+        return startSize * (maxWidth / width)
+    }
+
+    @JvmStatic fun chordHalfWidth(centerY: Float, ringY: Float, stroke: Float): Float {
+        val dy = max(0.0f, Math.abs(centerY - ringY))
+        val inner = innerRadius(stroke)
+        if (dy >= inner) return 0.0f
+        return sqrt(max(0.0f, inner * inner - dy * dy))
+    }
+}

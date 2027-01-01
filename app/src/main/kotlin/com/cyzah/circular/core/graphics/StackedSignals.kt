@@ -6,9 +6,11 @@ import android.graphics.Paint.Align
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import com.cyzah.circular.core.graphics.animation.EqualRingSignalMotion
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
 import com.cyzah.circular.core.graphics.animation.SignalMotionPolicy
+import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import kotlin.math.max
@@ -78,6 +80,7 @@ class StackedSignals {
     private val crossPath = Path()
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val arcOval = RectF()
     private val nativeFrame = FloatArray(5)
     private val metrics = Paint.FontMetrics()
     private var technology = true
@@ -312,6 +315,145 @@ class StackedSignals {
                 this.rect.set(fX - (fWidth / 2.0f), fY - (fHeight / 2.0f), fX + (fWidth / 2.0f), fY + (fHeight / 2.0f))
                 val fRadius = min(fWidth, fHeight) / 2.0f
                 canvas.drawRoundRect(this.rect, fRadius, fRadius, this.barPaint)
+            }
+        }
+    }
+
+    /**
+     * 等分环专用：先让信号弧段向各自中点收缩成圆头种子，再飞向展开排的格位并长成圆角信号条，
+     * 收起时严格反向。展开进度 0 为等分环折叠态，1 为展开双排/单排。
+     */
+    fun drawEqualRingElements(
+        canvas: Canvas,
+        rowLeft: Float,
+        centerY: Float,
+        scale: Float,
+        morph: Float,
+        xProgress: Float,
+        tint: Int,
+        levels: IntArray?,
+        rtl: Boolean,
+        target: Target,
+        arcCenterX: Float,
+        arcCenterY: Float,
+        arcRadius: Float,
+        arcStroke: Float,
+        arcScaleX: Float,
+        dual: Boolean,
+        dataOnly: Boolean,
+        dataCardRow: Int
+    ) {
+        if (scale <= 0.0f) {
+            return
+        }
+        val p = Motion.clamp(morph)
+        if (xProgress.isNaN()) {
+            return
+        }
+        val arcExtent = EqualRingSignalMotion.arcExtent(p)
+        val arcHalfSpan = if (!dual || dataOnly) EqualRingGeometry.SINGLE_HALF_SPAN else EqualRingGeometry.DUAL_HALF_SPAN
+        val fBaseline = topBaseline()
+        val singleRow = this.rows == 1
+        val barSpan = if (singleRow) SINGLE_ROW_SPAN else BAR_SPAN
+        this.barPaint.setColor(tint)
+        this.barPaint.setStyle(Paint.Style.FILL)
+        if (arcExtent > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f) {
+            this.arcOval.set(
+                arcCenterX - arcRadius, arcCenterY - arcRadius,
+                arcCenterX + arcRadius, arcCenterY + arcRadius
+            )
+        }
+
+        for (row in 0..<this.rows) {
+            val iLevel = if (levels == null || row >= levels.size) 0 else max(0, min(BARS, levels[row]))
+            if (row == target.lateFadeRow) {
+                val fade = Motion.clamp(target.lateFadeAlpha)
+                if (fade > 0.0f) {
+                    this.barPaint.style = Paint.Style.FILL
+                    for (i in 0..<BARS) {
+                        val fBarHeight = if (row == 0) {
+                            if (this.rows == 1) singleRowBarHeight(i) else TOP_ROW_BASE + (i * TOP_ROW_RISE)
+                        } else {
+                            BOTTOM_ROW_HEIGHT
+                        }
+                        var fBarX = if (singleRow) SINGLE_ROW_X[i] else BAR_FIRST_X + (i * BAR_STEP)
+                        if (rtl) fBarX = barSpan - fBarX
+                        val x = rowLeft + ((fBarX + (if (rtl) -LEFT_PAD_DP else LEFT_PAD_DP)) * scale)
+                        val y = centerY + ((if (row == 0) fBaseline - (fBarHeight / 2.0f)
+                            else fBaseline + DEFAULT_GAP + (BOTTOM_ROW_HEIGHT / 2.0f)) * scale)
+                        val width = (if (singleRow) SINGLE_ROW_WIDTH else BAR_WIDTH) * scale
+                        val height = fBarHeight * scale
+                        val opacity = (if (i < iLevel) 1.0f else DIMMED_ROW) * fade
+                        this.barPaint.setAlpha(DisplayPolicy.paintAlpha(tint, 255, opacity))
+                        this.rect.set(
+                            x - (width / 2.0f), y - (height / 2.0f),
+                            x + (width / 2.0f), y + (height / 2.0f)
+                        )
+                        val radius = min(width, height) / 2.0f
+                        canvas.drawRoundRect(this.rect, radius, radius, this.barPaint)
+                    }
+                }
+                continue
+            }
+            for (i in 0..<BARS) {
+                val element: Int = (row * BARS) + i
+                val angle = EqualRingSignalMotion.arcAngle(dual, dataOnly, dataCardRow, row, i)
+                val sourceAlpha = Motion.clamp(target.alpha[element])
+                val drawArc = !angle.isNaN() && arcExtent > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f
+                if (drawArc) {
+                    this.barPaint.style = Paint.Style.STROKE
+                    this.barPaint.strokeCap = Paint.Cap.ROUND
+                    this.barPaint.strokeWidth = max(0.1f, arcStroke)
+                    this.barPaint.alpha = DisplayPolicy.paintAlpha(tint, 255, sourceAlpha)
+                    val sweep = EqualRingSignalMotion.arcSweepDegrees(arcHalfSpan, p)
+                    val scaleSave = if (arcScaleX != 1f && arcScaleX > 0f) canvas.save() else -1
+                    if (scaleSave >= 0) {
+                        canvas.translate(arcCenterX, arcCenterY)
+                        canvas.scale(arcScaleX, 1f)
+                        canvas.translate(-arcCenterX, -arcCenterY)
+                    }
+                    canvas.drawArc(this.arcOval, angle - sweep / 2.0f, sweep, false, this.barPaint)
+                    if (scaleSave >= 0) {
+                        canvas.restoreToCount(scaleSave)
+                    }
+                    // The shrinking arc already ends as a round seed at its midpoint;
+                    // keep the seed circle hidden until the arc has fully collapsed so
+                    // semi-transparent unlit strokes are not blended twice.
+                    continue
+                }
+
+                val fBarHeight: Float = if (row == 0) {
+                    if (this.rows == 1) singleRowBarHeight(i) else TOP_ROW_BASE + (i * TOP_ROW_RISE)
+                } else {
+                    BOTTOM_ROW_HEIGHT
+                }
+                var fBarX: Float = if (singleRow) SINGLE_ROW_X[i] else BAR_FIRST_X + (i * BAR_STEP)
+                if (rtl) {
+                    fBarX = barSpan - fBarX
+                }
+                val destX = rowLeft + ((fBarX + (if (rtl) -LEFT_PAD_DP else LEFT_PAD_DP)) * scale)
+                val destY = centerY + ((if (row == 0) fBaseline - (fBarHeight / 2.0f)
+                    else fBaseline + DEFAULT_GAP + (BOTTOM_ROW_HEIGHT / 2.0f)) * scale)
+                val destWidth = (if (singleRow) SINGLE_ROW_WIDTH else BAR_WIDTH) * scale
+                val destHeight = fBarHeight * scale
+                val seedDiameter = max(0.0f, target.radius[element] * 2.0f)
+                val x = EqualRingSignalMotion.coordinate(target.x[element], destX, p)
+                val y = EqualRingSignalMotion.coordinate(target.y[element], destY, p)
+                val width = EqualRingSignalMotion.barWidth(seedDiameter, destWidth, p)
+                val height = EqualRingSignalMotion.barHeight(seedDiameter, destHeight, p)
+                val destAlpha = if (i < iLevel) 1.0f else DIMMED_ROW
+                val alpha = EqualRingSignalMotion.alpha(sourceAlpha, destAlpha, p)
+                if (width <= 0.001f || height <= 0.001f || alpha <= 0.0f) {
+                    continue
+                }
+                this.barPaint.style = Paint.Style.FILL
+                this.barPaint.alpha = DisplayPolicy.paintAlpha(tint, 255, alpha)
+                this.rect.set(
+                    x - (width / 2.0f), y - (height / 2.0f),
+                    x + (width / 2.0f), y + (height / 2.0f)
+                )
+                val radius = min(width, height) / 2.0f
+                canvas.drawRoundRect(this.rect, radius, radius, this.barPaint)
             }
         }
     }
