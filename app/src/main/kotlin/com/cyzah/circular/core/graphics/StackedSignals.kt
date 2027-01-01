@@ -342,7 +342,8 @@ class StackedSignals {
         dual: Boolean,
         dataOnly: Boolean,
         dataCardRow: Int,
-        vertical: Boolean
+        vertical: Boolean,
+        dataCardEnd: Boolean
     ) {
         if (scale <= 0.0f) {
             return
@@ -398,7 +399,7 @@ class StackedSignals {
             }
             for (i in 0..<BARS) {
                 val element: Int = (row * BARS) + i
-                val angle = EqualRingSignalMotion.arcAngle(dual, dataOnly, dataCardRow, row, i, vertical)
+                val angle = EqualRingSignalMotion.arcAngle(dual, dataOnly, dataCardRow, row, i, vertical, dataCardEnd)
                 val sourceAlpha = Motion.clamp(target.alpha[element])
                 val drawArc = !angle.isNaN() && arcExtent > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f
                 if (drawArc) {

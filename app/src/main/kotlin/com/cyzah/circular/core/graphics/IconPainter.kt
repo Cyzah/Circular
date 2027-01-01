@@ -47,7 +47,7 @@ class IconPainter {
     internal val capsuleRenderer = CapsuleStyleRenderer()
     private val duoSignals = DuoSignalRenderer()
     internal val equalRingRenderer: EqualRingRenderer = EqualRingRenderer()
-    @JvmField var equalRingDual: Boolean = false; @JvmField var equalRingVertical: Boolean = false
+    @JvmField var equalRingDual: Boolean = false; @JvmField var equalRingVertical: Boolean = false; @JvmField var equalRingDataCardEnd: Boolean = false
     internal val duoRenderer: DuoStyleRenderer
     @JvmField val textPaint: StatusNumberPaint = StatusNumberPaint()
     @JvmField val networkPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -507,7 +507,7 @@ class IconPainter {
         this.capsuleDual = z
     }
     fun setDuoDual(z: Boolean) { this.duoRenderer.setEnabled(z) }
-    fun setEqualRingDual(z: Boolean, vertical: Boolean = false) { this.equalRingDual = z; this.equalRingVertical = vertical }
+    fun setEqualRingDual(z: Boolean, vertical: Boolean = false, dataCardEnd: Boolean = false) { this.equalRingDual = z; this.equalRingVertical = vertical; this.equalRingDataCardEnd = dataCardEnd }
     fun setDuoWifiProgress(f: Float) {
         this.duoWifiProgressValue = Motion.clamp(f)
         this.duoRenderer.setWifiProgress(this.duoWifiProgressValue)

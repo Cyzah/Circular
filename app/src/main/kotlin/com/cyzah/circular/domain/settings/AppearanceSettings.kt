@@ -146,6 +146,10 @@ class AppearanceSettings private constructor(
         return snapshot.equalRingVertical()
     }
 
+    fun equalRingDataCardEnd(): Boolean {
+        return snapshot.equalRingDataCardEnd()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return snapshot.dataOnlyFor(style)
     }

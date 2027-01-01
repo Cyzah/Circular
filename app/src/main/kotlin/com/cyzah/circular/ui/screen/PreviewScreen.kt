@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import com.cyzah.circular.domain.settings.DualStyle
+import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.ui.preview.PreviewPowerMode
 import com.cyzah.circular.ui.preview.PreviewSceneOperations
 import com.cyzah.circular.ui.state.SettingsState
@@ -52,7 +53,14 @@ internal fun PreviewScreen(state: SettingsState) {
             val labels = when (style) {
                 DualStyle.CAPSULE, DualStyle.DUO -> "卡一信号（上排四点）" to "卡二信号（下排四点）"
                 DualStyle.GROUPED -> "卡一信号（左组两点）" to "卡二信号（右组两点）"
-                DualStyle.EQUAL_RING -> "卡一信号（左半 4 段）" to "卡二信号（右半 4 段）"
+                DualStyle.EQUAL_RING -> {
+                    val vertical = state.bool(SettingsSchema.EQUAL_RING_VERTICAL, false)
+                    val dataCardEnd = state.bool(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)
+                    val dataCardRow = if (scene.mobileIsSlot0()) 0 else 1
+                    val cardOneEnd = if (dataCardRow == 0) dataCardEnd else !dataCardEnd
+                    "卡一信号（${equalRingSide(vertical, cardOneEnd)}）" to
+                        "卡二信号（${equalRingSide(vertical, !cardOneEnd)}）"
+                }
                 else -> "卡一信号（内侧三点）" to "卡二信号（外侧四点）"
             }
             IntSlider(labels.first, scene.secondaryLevel.coerceAtLeast(0), 0, 4, suffix = "/4",
@@ -74,5 +82,13 @@ internal fun PreviewScreen(state: SettingsState) {
         Toggle("飞行模式", scene.airplane) { state.editScene { s -> s.airplane = it } }
     }
     Note("首次使用请先在 LSPosed 启用模块，并重新加载系统界面。")
+}
+
+private fun equalRingSide(vertical: Boolean, endSide: Boolean): String {
+    return if (vertical) {
+        if (endSide) "下半 4 段" else "上半 4 段"
+    } else {
+        if (endSide) "右半 4 段" else "左半 4 段"
+    }
 }
 

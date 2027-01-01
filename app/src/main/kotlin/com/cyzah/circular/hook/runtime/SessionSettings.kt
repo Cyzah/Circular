@@ -120,6 +120,10 @@ class SessionSettings private constructor(
         return appearance.equalRingVertical()
     }
 
+    fun equalRingDataCardEnd(): Boolean {
+        return appearance.equalRingDataCardEnd()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return appearance.dataOnlyFor(style)
     }

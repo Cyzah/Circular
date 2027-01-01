@@ -344,6 +344,7 @@ class StackedOverlayRenderer {
             val strokePx = EqualRingGeometry.signalStroke(endpointPainter.signalWeight) * unit
             val seedRadius = strokePx / 2.0f
             val vertical = endpointPainter.equalRingVertical
+            val dataCardEnd = endpointPainter.equalRingDataCardEnd
             target.mergeFade.fill(false)
             if (!dual) {
                 val level = EqualRingGeometry.litCount(state.singleBars())
@@ -383,15 +384,18 @@ class StackedOverlayRenderer {
             } else {
                 val primaryLevel = EqualRingGeometry.litCount(state.card1Bars())
                 val secondaryLevel = EqualRingGeometry.litCount(state.card2Bars())
-                val primary = EqualRingGeometry.segmentCenters(true, false, vertical)
+                val cardOneEnd = EqualRingGeometry.endSideForRow(0, dataCardRow, dataCardEnd)
+                val primaryLitAlpha = if (dataCardRow == 0) 1.0f else EqualRingGeometry.SECONDARY_LIT_ALPHA
+                val secondaryLitAlpha = if (dataCardRow == 1) 1.0f else EqualRingGeometry.SECONDARY_LIT_ALPHA
+                val primary = EqualRingGeometry.segmentCenters(true, cardOneEnd, vertical)
                 for (i in 0..<StackedSignals.BARS) {
                     val angle = primary[i]
                     target.x[i] = ringCx + EqualRingGeometry.pointX(0.0f, radiusPx, angle)
                     target.y[i] = ringCy + EqualRingGeometry.pointY(0.0f, radiusPx, angle)
                     target.radius[i] = seedRadius
-                    target.alpha[i] = if (i < primaryLevel) 1.0f else EqualRingGeometry.UNLIT_ALPHA
+                    target.alpha[i] = if (i < primaryLevel) primaryLitAlpha else EqualRingGeometry.UNLIT_ALPHA
                 }
-                val secondary = EqualRingGeometry.segmentCenters(true, true, vertical)
+                val secondary = EqualRingGeometry.segmentCenters(true, !cardOneEnd, vertical)
                 for (i in 0..<StackedSignals.BARS) {
                     val element = StackedSignals.BARS + i
                     val angle = secondary[i]
@@ -399,7 +403,7 @@ class StackedOverlayRenderer {
                     target.y[element] = ringCy + EqualRingGeometry.pointY(0.0f, radiusPx, angle)
                     target.radius[element] = seedRadius
                     target.alpha[element] = if (i < secondaryLevel) {
-                        EqualRingGeometry.SECONDARY_LIT_ALPHA
+                        secondaryLitAlpha
                     } else {
                         EqualRingGeometry.UNLIT_ALPHA
                     }
@@ -678,7 +682,8 @@ class StackedOverlayRenderer {
                 dual,
                 dataOnly,
                 dataCardRow,
-                endpointPainter.equalRingVertical
+                endpointPainter.equalRingVertical,
+                endpointPainter.equalRingDataCardEnd
             )
         } else {
             stacked.drawElements(
@@ -739,6 +744,7 @@ class StackedOverlayRenderer {
             val ringCy = trinityTop + endpointPainter.ring.centerY() * unit
             val radius = EqualRingGeometry.SIGNAL_RADIUS * unit
             val vertical = endpointPainter.equalRingVertical
+            val dataCardEnd = endpointPainter.equalRingDataCardEnd
             val crossDual = dual && !dataOnly
             for (row in 0 until rows) {
                 if (dataOnly && row != dataCardRow) {
@@ -747,7 +753,8 @@ class StackedOverlayRenderer {
                     target.rowCrossWeight[row] = 0f
                     continue
                 }
-                val angle = EqualRingGeometry.crossAngle(crossDual, vertical, row == 1)
+                val endSide = EqualRingGeometry.endSideForRow(row, dataCardRow, dataCardEnd)
+                val angle = EqualRingGeometry.crossAngle(crossDual, vertical, endSide)
                 target.rowCrossX[row] = ringCx + EqualRingGeometry.pointX(0f, radius, angle)
                 target.rowCrossY[row] = ringCy + EqualRingGeometry.pointY(0f, radius, angle)
                 target.rowCrossWeight[row] = endpointPainter.signalWeight * unit

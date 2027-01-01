@@ -59,25 +59,31 @@ object EqualRingGeometry {
         return centerY + DIGITS_DY
     }
 
-    @JvmStatic fun segmentCenters(dual: Boolean, secondary: Boolean, vertical: Boolean = false): FloatArray {
+    /** Horizontal left/right or vertical top/bottom segment centres; `endSide` selects right or bottom. */
+    @JvmStatic fun segmentCenters(dual: Boolean, endSide: Boolean, vertical: Boolean = false): FloatArray {
         if (!dual) {
             return SINGLE_CENTERS
         }
         if (vertical) {
-            return if (secondary) DUAL_VERTICAL_SECONDARY_CENTERS else DUAL_VERTICAL_PRIMARY_CENTERS
+            return if (endSide) DUAL_VERTICAL_SECONDARY_CENTERS else DUAL_VERTICAL_PRIMARY_CENTERS
         }
-        return if (secondary) DUAL_SECONDARY_CENTERS else DUAL_PRIMARY_CENTERS
+        return if (endSide) DUAL_SECONDARY_CENTERS else DUAL_PRIMARY_CENTERS
     }
 
     /** Angle of the no-service cross gap for one card: bottom for single, left/right or top/bottom for dual. */
-    @JvmStatic fun crossAngle(dual: Boolean, vertical: Boolean, secondary: Boolean): Float {
+    @JvmStatic fun crossAngle(dual: Boolean, vertical: Boolean, endSide: Boolean): Float {
         if (!dual) {
             return 90.0f
         }
         if (vertical) {
-            return if (secondary) 90.0f else 270.0f
+            return if (endSide) 90.0f else 270.0f
         }
-        return if (secondary) 0.0f else 180.0f
+        return if (endSide) 0.0f else 180.0f
+    }
+
+    /** Maps a physical card row to the ring side it occupies for the chosen data-card layout. */
+    @JvmStatic fun endSideForRow(row: Int, dataCardRow: Int, dataCardEnd: Boolean): Boolean {
+        return if (row == dataCardRow) dataCardEnd else !dataCardEnd
     }
 
     @JvmStatic fun halfSpan(dual: Boolean): Float {

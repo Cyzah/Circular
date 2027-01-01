@@ -148,6 +148,8 @@ internal object NativeIconComponentGeometry {
             val stroke = EqualRingGeometry.signalStroke(signalWeight)
             val radius = EqualRingGeometry.SIGNAL_RADIUS
             val vertical = equalRingVertical
+            val cardOneEnd = EqualRingGeometry.endSideForRow(0, if (state.mobileIsSlot0()) 0 else 1, equalRingDataCardEnd)
+            val cardTwoEnd = !cardOneEnd
             if (!state.iconDualSim()) {
                 val bounds = EqualRingGeometry.arcBounds(false, false, cx, cy, stroke)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
@@ -163,10 +165,10 @@ internal object NativeIconComponentGeometry {
                 return@with included && finiteRect(out)
             }
             if (cardIndex == -1 || cardIndex == 0) {
-                val bounds = EqualRingGeometry.arcBounds(true, false, cx, cy, stroke, vertical)
+                val bounds = EqualRingGeometry.arcBounds(true, cardOneEnd, cx, cy, stroke, vertical)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.card1Cross()) {
-                    val angle = EqualRingGeometry.crossAngle(true, vertical, false)
+                    val angle = EqualRingGeometry.crossAngle(true, vertical, cardOneEnd)
                     included = includeCross(
                         painter, out,
                         EqualRingGeometry.pointX(cx, radius, angle),
@@ -176,10 +178,10 @@ internal object NativeIconComponentGeometry {
                 }
             }
             if (cardIndex == -1 || cardIndex == 1) {
-                val bounds = EqualRingGeometry.arcBounds(true, true, cx, cy, stroke, vertical)
+                val bounds = EqualRingGeometry.arcBounds(true, cardTwoEnd, cx, cy, stroke, vertical)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.card2Cross()) {
-                    val angle = EqualRingGeometry.crossAngle(true, vertical, true)
+                    val angle = EqualRingGeometry.crossAngle(true, vertical, cardTwoEnd)
                     included = includeCross(
                         painter, out,
                         EqualRingGeometry.pointX(cx, radius, angle),

@@ -72,6 +72,26 @@ class EqualRingSignalMotionTest {
         Assert.assertEquals(22.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 3, true), EPSILON)
         Assert.assertEquals(135f, EqualRingSignalMotion.arcAngle(true, true, 1, 1, 0, true), EPSILON)
         Assert.assertTrue(EqualRingSignalMotion.arcAngle(true, true, 1, 0, 0, true).isNaN())
+
+        // Horizontal layout with the data card on the right swaps the two card sides.
+        Assert.assertEquals(67.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 0, 0, false, true), EPSILON)
+        Assert.assertEquals(292.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 0, 3, false, true), EPSILON)
+        Assert.assertEquals(112.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 0, false, true), EPSILON)
+        Assert.assertEquals(247.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 3, false, true), EPSILON)
+
+        // Row 1 is the data card: it takes the selected side and the other physical row moves opposite.
+        Assert.assertEquals(67.5f, EqualRingSignalMotion.arcAngle(true, false, 1, 0, 0, false, false), EPSILON)
+        Assert.assertEquals(112.5f, EqualRingSignalMotion.arcAngle(true, false, 1, 1, 0, false, false), EPSILON)
+        Assert.assertEquals(112.5f, EqualRingSignalMotion.arcAngle(true, false, 1, 0, 0, false, true), EPSILON)
+        Assert.assertEquals(67.5f, EqualRingSignalMotion.arcAngle(true, false, 1, 1, 0, false, true), EPSILON)
+
+        // Vertical layout with the data card at the bottom puts its row on the lower half.
+        Assert.assertEquals(157.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 0, 0, true, true), EPSILON)
+        Assert.assertEquals(22.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 0, 3, true, true), EPSILON)
+        Assert.assertEquals(202.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 0, true, true), EPSILON)
+        Assert.assertEquals(337.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 3, true, true), EPSILON)
+        Assert.assertEquals(157.5f, EqualRingSignalMotion.arcAngle(true, false, 1, 0, 0, true, false), EPSILON)
+        Assert.assertEquals(202.5f, EqualRingSignalMotion.arcAngle(true, false, 1, 1, 0, true, false), EPSILON)
     }
 
     @Test

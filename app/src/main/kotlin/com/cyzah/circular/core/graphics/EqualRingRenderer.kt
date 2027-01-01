@@ -112,20 +112,25 @@ class EqualRingRenderer {
             return
         }
 
+        val dataCardRow = if (state.mobileIsSlot0()) 0 else 1
+        val dataCardEnd = painter.equalRingDataCardEnd
         val primaryLevel = EqualRingGeometry.litCount(state.card1Bars())
         val secondaryLevel = EqualRingGeometry.litCount(state.card2Bars())
         val vertical = painter.equalRingVertical
-        val primary = EqualRingGeometry.segmentCenters(true, false, vertical)
+        val cardOneEnd = EqualRingGeometry.endSideForRow(0, dataCardRow, dataCardEnd)
+        val primaryLitAlpha = if (dataCardRow == 0) 1.0f else EqualRingGeometry.SECONDARY_LIT_ALPHA
+        val secondaryLitAlpha = if (dataCardRow == 1) 1.0f else EqualRingGeometry.SECONDARY_LIT_ALPHA
+        val primary = EqualRingGeometry.segmentCenters(true, cardOneEnd, vertical)
         for (i in primary.indices) {
-            drawArc(canvas, primary[i], half, stroke, tint, if (i < primaryLevel) 1.0f else EqualRingGeometry.UNLIT_ALPHA, painter.opacity)
+            drawArc(canvas, primary[i], half, stroke, tint, if (i < primaryLevel) primaryLitAlpha else EqualRingGeometry.UNLIT_ALPHA, painter.opacity)
         }
-        val secondary = EqualRingGeometry.segmentCenters(true, true, vertical)
+        val secondary = EqualRingGeometry.segmentCenters(true, !cardOneEnd, vertical)
         for (i in secondary.indices) {
-            val alpha = if (i < secondaryLevel) EqualRingGeometry.SECONDARY_LIT_ALPHA else EqualRingGeometry.UNLIT_ALPHA
+            val alpha = if (i < secondaryLevel) secondaryLitAlpha else EqualRingGeometry.UNLIT_ALPHA
             drawArc(canvas, secondary[i], half, stroke, tint, alpha, painter.opacity)
         }
         if (state.card1Cross()) {
-            val angle = EqualRingGeometry.crossAngle(true, vertical, false)
+            val angle = EqualRingGeometry.crossAngle(true, vertical, cardOneEnd)
             painter.drawSignalCross(
                 canvas, tint,
                 EqualRingGeometry.pointX(cx, radius, angle),
@@ -133,7 +138,7 @@ class EqualRingRenderer {
             )
         }
         if (state.card2Cross()) {
-            val angle = EqualRingGeometry.crossAngle(true, vertical, true)
+            val angle = EqualRingGeometry.crossAngle(true, vertical, !cardOneEnd)
             painter.drawSignalCross(
                 canvas, tint,
                 EqualRingGeometry.pointX(cx, radius, angle),

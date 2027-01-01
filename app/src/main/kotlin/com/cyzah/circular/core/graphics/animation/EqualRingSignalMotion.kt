@@ -51,7 +51,8 @@ object EqualRingSignalMotion {
         dataCardRow: Int,
         row: Int,
         slot: Int,
-        vertical: Boolean = false
+        vertical: Boolean = false,
+        dataCardEnd: Boolean = false
     ): Float {
         if (!dual) {
             return EqualRingGeometry.SINGLE_CENTERS[slot]
@@ -59,7 +60,8 @@ object EqualRingSignalMotion {
         if (dataOnly) {
             return if (row == dataCardRow) EqualRingGeometry.SINGLE_CENTERS[slot] else Float.NaN
         }
-        return EqualRingGeometry.segmentCenters(true, row == 1, vertical)[slot]
+        val endSide = EqualRingGeometry.endSideForRow(row, dataCardRow, dataCardEnd)
+        return EqualRingGeometry.segmentCenters(true, endSide, vertical)[slot]
     }
 
     private fun smooth(value: Float, start: Float, end: Float): Float {

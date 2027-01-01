@@ -114,6 +114,7 @@ object SettingsRowSerializer {
         row.put(SettingsSchema.EQUAL_RING_DUAL, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false)) 1 else 0)
         row.put(SettingsSchema.EQUAL_RING_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false)) 1 else 0)
         row.put(SettingsSchema.EQUAL_RING_VERTICAL, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_VERTICAL, false)) 1 else 0)
+        row.put(SettingsSchema.EQUAL_RING_DATA_CARD_END, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)) 1 else 0)
         return row.build()
     }
 

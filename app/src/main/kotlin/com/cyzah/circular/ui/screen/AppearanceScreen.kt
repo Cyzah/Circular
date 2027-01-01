@@ -72,6 +72,8 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
                 ) { index -> state.setSignalDataOnly(style, index == 0) }
             }
             val showEqualRingLayout = showSignalDisplay && style == DualStyle.EQUAL_RING && !dataOnly
+            val equalRingVertical = state.bool(SettingsSchema.EQUAL_RING_VERTICAL, false)
+            val equalRingDataCardEnd = state.bool(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)
             AnimatedVisibility(
                 visible = showEqualRingLayout,
                 enter = fadeIn(tween(220)) + expandVertically(tween(260)),
@@ -79,10 +81,18 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
             ) {
                 ChoicePreference(
                     title = "信号环排布",
-                    options = listOf("左右排布", "上下排布"),
-                    selected = if (state.bool(SettingsSchema.EQUAL_RING_VERTICAL, false)) 1 else 0,
+                    options = listOf(
+                        "左右排布（数据卡在左）",
+                        "左右排布（数据卡在右）",
+                        "上下排布（数据卡在上）",
+                        "上下排布（数据卡在下）",
+                    ),
+                    selected = (if (equalRingVertical) 2 else 0) + (if (equalRingDataCardEnd) 1 else 0),
                     darkTheme = state.darkTheme,
-                ) { index -> state.setBoolean(SettingsSchema.EQUAL_RING_VERTICAL, index == 1) }
+                ) { index ->
+                    state.setBoolean(SettingsSchema.EQUAL_RING_VERTICAL, index >= 2)
+                    state.setBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, index % 2 == 1)
+                }
             }
         }
     }

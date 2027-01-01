@@ -74,6 +74,20 @@ class EqualRingGeometryTest {
     }
 
     @Test
+    fun dataCardRowMapsToTheChosenEndSideAndOtherCardTakesTheOppositeSide() {
+        // Row 0 is the data card.
+        Assert.assertFalse(EqualRingGeometry.endSideForRow(0, 0, false))
+        Assert.assertTrue(EqualRingGeometry.endSideForRow(1, 0, false))
+        Assert.assertTrue(EqualRingGeometry.endSideForRow(0, 0, true))
+        Assert.assertFalse(EqualRingGeometry.endSideForRow(1, 0, true))
+        // Row 1 is the data card.
+        Assert.assertTrue(EqualRingGeometry.endSideForRow(0, 1, false))
+        Assert.assertFalse(EqualRingGeometry.endSideForRow(1, 1, false))
+        Assert.assertFalse(EqualRingGeometry.endSideForRow(0, 1, true))
+        Assert.assertTrue(EqualRingGeometry.endSideForRow(1, 1, true))
+    }
+
+    @Test
     fun crossAnglesFollowSingleAndDualArrangement() {
         Assert.assertEquals(90f, EqualRingGeometry.crossAngle(false, false, false), EPSILON)
         Assert.assertEquals(90f, EqualRingGeometry.crossAngle(false, true, false), EPSILON)

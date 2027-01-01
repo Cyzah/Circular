@@ -34,6 +34,7 @@ object SettingsSchema {
     const val EQUAL_RING_DUAL: String = "equal_ring_dual"
     const val EQUAL_RING_DATA_ONLY: String = "equal_ring_data_only"
     const val EQUAL_RING_VERTICAL: String = "equal_ring_vertical"
+    const val EQUAL_RING_DATA_CARD_END: String = "equal_ring_data_card_end"
     const val CHARGE_COLOR: String = "charge_color"
     const val LOW_COLOR: String = "low_color"
     const val SAVER_COLOR: String = "saver_color"
@@ -133,6 +134,7 @@ object SettingsSchema {
         add(definitions, EQUAL_RING_DUAL, EQUAL_RING_DUAL, Kind.BOOLEAN)
         add(definitions, EQUAL_RING_DATA_ONLY, EQUAL_RING_DATA_ONLY, Kind.BOOLEAN)
         add(definitions, EQUAL_RING_VERTICAL, EQUAL_RING_VERTICAL, Kind.BOOLEAN)
+        add(definitions, EQUAL_RING_DATA_CARD_END, EQUAL_RING_DATA_CARD_END, Kind.BOOLEAN)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }
