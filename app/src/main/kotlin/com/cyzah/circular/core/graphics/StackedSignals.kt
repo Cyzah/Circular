@@ -328,6 +328,7 @@ class StackedSignals {
         centerY: Float,
         scale: Float,
         morph: Float,
+        arcExtent: Float,
         xProgress: Float,
         tint: Int,
         levels: IntArray?,
@@ -352,13 +353,13 @@ class StackedSignals {
         if (xProgress.isNaN()) {
             return
         }
-        val arcExtent = EqualRingSignalMotion.arcExtent(p)
+        val arcFactor = Motion.clamp(arcExtent)
         val fBaseline = topBaseline()
         val singleRow = this.rows == 1
         val barSpan = if (singleRow) SINGLE_ROW_SPAN else BAR_SPAN
         this.barPaint.setColor(tint)
         this.barPaint.setStyle(Paint.Style.FILL)
-        if (arcExtent > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f) {
+        if (arcFactor > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f) {
             this.arcOval.set(
                 arcCenterX - arcRadius, arcCenterY - arcRadius,
                 arcCenterX + arcRadius, arcCenterY + arcRadius
@@ -400,13 +401,13 @@ class StackedSignals {
                 val element: Int = (row * BARS) + i
                 val angle = EqualRingSignalMotion.arcAngle(dual, dataOnly, dataCardRow, row, i, vertical, dataCardEnd)
                 val sourceAlpha = Motion.clamp(target.alpha[element])
-                val drawArc = !angle.isNaN() && arcExtent > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f
+                val drawArc = !angle.isNaN() && arcFactor > 0.001f && arcStroke > 0.0f && arcRadius > 0.0f
                 if (drawArc) {
                     this.barPaint.style = Paint.Style.STROKE
                     this.barPaint.strokeCap = Paint.Cap.ROUND
                     this.barPaint.strokeWidth = max(0.1f, arcStroke)
                     this.barPaint.alpha = DisplayPolicy.paintAlpha(tint, 255, sourceAlpha)
-                    val sweep = EqualRingSignalMotion.arcSweepDegrees(arcHalfSpan, p)
+                    val sweep = arcHalfSpan * 2.0f * arcFactor
                     val scaleSave = if (arcScaleX != 1f && arcScaleX > 0f) canvas.save() else -1
                     if (scaleSave >= 0) {
                         canvas.translate(arcCenterX, arcCenterY)

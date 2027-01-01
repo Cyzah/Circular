@@ -6,6 +6,8 @@ import android.graphics.Paint.Align
 import android.graphics.Rect
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.BatteryTransferPolicy
+import com.cyzah.circular.core.graphics.animation.EqualRingSignalTransfer
+import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.ChargeGlyphLayout
 import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.network.IconState
@@ -30,11 +32,21 @@ class EqualRingRenderer {
     private var readoutHasGlyph: Boolean = false
     private var singleGapDegrees: Float = EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES.toFloat()
     private var dualGapDegrees: Float = EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES.toFloat()
+    private var signalTransfer: Boolean = false
+    private var signalTransferTrace: Float = 0f
+    private var signalTransferFill: Float = 0f
     private val metrics = Paint.FontMetrics()
 
     fun setSignalGaps(singleGapDegrees: Float, dualGapDegrees: Float) {
         this.singleGapDegrees = singleGapDegrees
         this.dualGapDegrees = dualGapDegrees
+    }
+
+    /** Follows the outer battery ring's trace and restore phases while standing in the status bar. */
+    fun setSignalTransfer(active: Boolean, traceProgress: Float, fillProgress: Float) {
+        this.signalTransfer = active
+        this.signalTransferTrace = traceProgress
+        this.signalTransferFill = fillProgress
     }
 
     fun singleSignalGap(): Float = singleGapDegrees
@@ -89,7 +101,16 @@ class EqualRingRenderer {
         }
 
         if ((mask and BatteryTransferPolicy.MASK_HIDE_SIGNALS) == 0) {
-            drawSignalRing(canvas, painter, state, statusTint, cx, cy)
+            if (signalTransfer) {
+                drawSignalTransfer(
+                    canvas, painter, state, statusTint, cx, cy,
+                    EqualRingGeometry.SIGNAL_RADIUS,
+                    EqualRingGeometry.signalStroke(painter.signalWeight),
+                    signalTransferTrace, signalTransferFill
+                )
+            } else {
+                drawSignalRing(canvas, painter, state, statusTint, cx, cy)
+            }
         }
     }
 
@@ -156,6 +177,185 @@ class EqualRingRenderer {
                 EqualRingGeometry.pointY(cy, radius, angle)
             )
         }
+    }
+
+    /**
+     * Mirrors the outer battery ring transfer: every segment traces counter-clockwise
+     * in the no-signal colour, then fills clockwise to the real signal strength.
+     */
+    @JvmOverloads
+    fun drawSignalTransfer(
+        canvas: Canvas,
+        painter: IconPainter,
+        state: IconState,
+        tint: Int,
+        centerX: Float,
+        centerY: Float,
+        radius: Float,
+        stroke: Float,
+        traceProgress: Float,
+        fillProgress: Float,
+        horizontalScale: Float = 1f
+    ) {
+        if (radius <= 0f || stroke <= 0f) return
+        val opacity = painter.opacity
+        if (opacity <= 0f) return
+        arcOval.set(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+        arcPaint.style = Paint.Style.STROKE
+        arcPaint.strokeCap = Paint.Cap.ROUND
+        arcPaint.strokeJoin = Paint.Join.ROUND
+        arcPaint.strokeWidth = max(0.1f, stroke)
+        val scaled = horizontalScale.isFinite() && horizontalScale > 0f && horizontalScale != 1f
+        val scaleSave = if (scaled) {
+            val save = canvas.save()
+            canvas.translate(centerX, centerY)
+            canvas.scale(horizontalScale, 1f)
+            canvas.translate(-centerX, -centerY)
+            save
+        } else {
+            -1
+        }
+        try {
+            val dual = state.iconDualSim()
+            val half = EqualRingGeometry.halfSpan(dual, if (dual) dualGapDegrees else singleGapDegrees)
+            val trace = Motion.clamp(traceProgress)
+            val fill = Motion.clamp(fillProgress)
+            val vertical = painter.equalRingVertical
+            val dataCardEnd = painter.equalRingDataCardEnd
+            val dataCardRow = if (state.mobileIsSlot0()) 0 else 1
+            val cardOneEnd = EqualRingGeometry.endSideForRow(0, dataCardRow, dataCardEnd)
+            if (fill <= 0f) {
+                val sweep = EqualRingSignalTransfer.traceSweepDegrees(half, trace)
+                if (sweep <= 0.001f) return
+                if (!dual) {
+                    for (center in EqualRingGeometry.SINGLE_CENTERS) {
+                        drawTransferArc(
+                            canvas, EqualRingSignalTransfer.traceStartDegrees(center, half, trace),
+                            sweep, stroke, tint, EqualRingGeometry.UNLIT_ALPHA, opacity
+                        )
+                    }
+                    return
+                }
+                for (center in EqualRingGeometry.segmentCenters(true, cardOneEnd, vertical)) {
+                    drawTransferArc(
+                        canvas, EqualRingSignalTransfer.traceStartDegrees(center, half, trace),
+                        sweep, stroke, tint, EqualRingGeometry.UNLIT_ALPHA, opacity
+                    )
+                }
+                for (center in EqualRingGeometry.segmentCenters(true, !cardOneEnd, vertical)) {
+                    drawTransferArc(
+                        canvas, EqualRingSignalTransfer.traceStartDegrees(center, half, trace),
+                        sweep, stroke, tint, EqualRingGeometry.UNLIT_ALPHA, opacity
+                    )
+                }
+                return
+            }
+            val fillSweep = EqualRingSignalTransfer.fillSweepDegrees(half, fill)
+            if (!dual) {
+                val level = EqualRingGeometry.litCount(state.singleBars())
+                val centers = EqualRingGeometry.SINGLE_CENTERS
+                for (i in centers.indices) {
+                    val alpha = if (i < level) 1.0f else EqualRingGeometry.UNLIT_ALPHA
+                    drawTransferFillSegment(
+                        canvas, centers[i], half, fill, fillSweep, stroke, tint, alpha, opacity
+                    )
+                }
+                if (fill >= 0.999f && state.showMobileCross()) {
+                    painter.drawSignalCross(canvas, tint, centerX, centerY + radius)
+                }
+                return
+            }
+            val primaryLevel = EqualRingGeometry.litCount(state.card1Bars())
+            val secondaryLevel = EqualRingGeometry.litCount(state.card2Bars())
+            val primaryLitAlpha = if (dataCardRow == 0) 1.0f else EqualRingGeometry.SECONDARY_LIT_ALPHA
+            val secondaryLitAlpha = if (dataCardRow == 1) 1.0f else EqualRingGeometry.SECONDARY_LIT_ALPHA
+            val primary = EqualRingGeometry.segmentCenters(true, cardOneEnd, vertical)
+            for (i in primary.indices) {
+                val alpha = if (i < primaryLevel) primaryLitAlpha else EqualRingGeometry.UNLIT_ALPHA
+                drawTransferFillSegment(
+                    canvas, primary[i], half, fill, fillSweep, stroke, tint, alpha, opacity
+                )
+            }
+            val secondary = EqualRingGeometry.segmentCenters(true, !cardOneEnd, vertical)
+            for (i in secondary.indices) {
+                val alpha = if (i < secondaryLevel) secondaryLitAlpha else EqualRingGeometry.UNLIT_ALPHA
+                drawTransferFillSegment(
+                    canvas, secondary[i], half, fill, fillSweep, stroke, tint, alpha, opacity
+                )
+            }
+            if (fill >= 0.999f) {
+                if (state.card1Cross()) {
+                    val angle = EqualRingGeometry.crossAngle(true, vertical, cardOneEnd)
+                    painter.drawSignalCross(
+                        canvas, tint,
+                        EqualRingGeometry.pointX(centerX, radius, angle),
+                        EqualRingGeometry.pointY(centerY, radius, angle)
+                    )
+                }
+                if (state.card2Cross()) {
+                    val angle = EqualRingGeometry.crossAngle(true, vertical, !cardOneEnd)
+                    painter.drawSignalCross(
+                        canvas, tint,
+                        EqualRingGeometry.pointX(centerX, radius, angle),
+                        EqualRingGeometry.pointY(centerY, radius, angle)
+                    )
+                }
+            }
+        } finally {
+            if (scaleSave >= 0) {
+                canvas.restoreToCount(scaleSave)
+            }
+        }
+    }
+
+    private fun drawTransferFillSegment(
+        canvas: Canvas,
+        centerDegrees: Float,
+        halfSpan: Float,
+        fillProgress: Float,
+        fillSweep: Float,
+        stroke: Float,
+        tint: Int,
+        finalAlpha: Float,
+        opacity: Float
+    ) {
+        val fullSpan = halfSpan * 2.0f
+        if (finalAlpha <= EqualRingGeometry.UNLIT_ALPHA + 0.001f) {
+            drawTransferArc(
+                canvas, centerDegrees - halfSpan, fullSpan, stroke, tint,
+                EqualRingGeometry.UNLIT_ALPHA, opacity
+            )
+            return
+        }
+        val remaining = fullSpan - fillSweep
+        if (remaining > 0.001f) {
+            drawTransferArc(
+                canvas,
+                EqualRingSignalTransfer.remainderStartDegrees(centerDegrees, halfSpan, fillProgress),
+                remaining, stroke, tint, EqualRingGeometry.UNLIT_ALPHA, opacity
+            )
+        }
+        if (fillSweep > 0.001f) {
+            drawTransferArc(
+                canvas, EqualRingSignalTransfer.fillStartDegrees(centerDegrees, halfSpan),
+                fillSweep, stroke, tint, finalAlpha, opacity
+            )
+        }
+    }
+
+    private fun drawTransferArc(
+        canvas: Canvas,
+        startDegrees: Float,
+        sweepDegrees: Float,
+        stroke: Float,
+        tint: Int,
+        alpha: Float,
+        opacity: Float
+    ) {
+        arcPaint.color = tint
+        arcPaint.strokeWidth = max(0.1f, stroke)
+        arcPaint.alpha = DisplayPolicy.paintAlpha(tint, Math.round(alpha * 255f), opacity)
+        canvas.drawArc(arcOval, startDegrees, sweepDegrees, false, arcPaint)
     }
 
     private fun drawArc(

@@ -240,12 +240,24 @@ class IconSessionPainter {
             7 or SessionPaintPolicy.ringHostContentMask(true)
         else
             (if (frame.batteryReplacementActive) 1 or IconPainter.Companion.MASK_HIDE_BATTERY else 7)
-        owner.painter.setMotion(0f)
-        owner.painter.drawPartMasked(
-            canvas, left, top, frame.minimum,
-            owner.module.state, frame.currentTextColor,
-            appearanceSettings(owner)!!.coloured() && !owner.ambient, mask or extraMask, 1.0f
-        )
+        val transfer = if (frame.ringTransferOwner) frame.transferState else null
+        if (transfer != null) {
+            owner.painter.equalRingRenderer.setSignalTransfer(
+                transfer.ringTransferVisible(), transfer.ringTraceProgress(), transfer.restoreProgress()
+            )
+        }
+        try {
+            owner.painter.setMotion(0f)
+            owner.painter.drawPartMasked(
+                canvas, left, top, frame.minimum,
+                owner.module.state, frame.currentTextColor,
+                appearanceSettings(owner)!!.coloured() && !owner.ambient, mask or extraMask, 1.0f
+            )
+        } finally {
+            if (transfer != null) {
+                owner.painter.equalRingRenderer.setSignalTransfer(false, 0f, 0f)
+            }
+        }
         if (frame.ringTransferOwner) {
             drawBatteryRingTransfer(
                 owner, canvas, frame.currentTextColor,

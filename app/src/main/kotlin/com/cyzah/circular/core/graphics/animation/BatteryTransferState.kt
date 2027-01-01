@@ -191,6 +191,10 @@ class BatteryTransferState(private val timeline: BatteryTransferTimeline) {
         return ratio
     }
 
+    fun restoreProgress(): Float {
+        return Motion.clamp(this.restoreProgress)
+    }
+
     fun temporaryTraceAlpha(): Float {
         if (this.phase == Phase.PATH_TO_LOWER_LEFT) {
             return 1.0f

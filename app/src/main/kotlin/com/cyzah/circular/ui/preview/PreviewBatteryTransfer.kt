@@ -87,6 +87,10 @@ class PreviewBatteryTransfer {
         return this.transfer.fillProgress(battery)
     }
 
+    fun restoreProgress(): Float {
+        return this.transfer.restoreProgress()
+    }
+
     companion object {
         @JvmStatic fun copyClosedRing(source: RingGeometry?, target: RingGeometry) {
             target.copyForTransferFrom(source)

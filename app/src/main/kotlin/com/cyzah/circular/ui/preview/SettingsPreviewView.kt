@@ -797,6 +797,10 @@ class SettingsPreviewView(
         this.stackedOverlay.setLabelsEnabled(
             SessionPaintPolicy.showsStackedTechnology(true, progress)
         )
+        val transfer = this.runtime.batteryTransfer()
+        this.stackedOverlay.setEqualRingSignalTransfer(
+            transfer.active(), transfer.traceProgress(), transfer.restoreProgress()
+        )
         this.stackedOverlay.draw(
             canvas, this.rowPainter, this.painter,
             this.stacked, this.stackedTarget, this.state,

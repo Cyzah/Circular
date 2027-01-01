@@ -3,6 +3,7 @@ package com.cyzah.circular.core.graphics
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import com.cyzah.circular.core.graphics.animation.EqualRingSignalMotion
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
 import com.cyzah.circular.core.graphics.animation.OpeningTechnologyClearance
@@ -73,6 +74,11 @@ class StackedOverlayRenderer {
     private var labelLeft = 0f
     private var labelsEnabled = true
     private var targetOnly = false
+    private var equalRingSignalTransfer = false
+    private var equalRingSignalTrace = 0f
+    private var equalRingSignalFill = 0f
+    private var equalRingMorph = 0f
+    private var equalRingCollapsing = false
     private val nativeTargetSignals = StackedSignals()
     private var compactEndpoint = false
     private val batteryObstacle = RectF()
@@ -114,6 +120,12 @@ class StackedOverlayRenderer {
 
     fun setEndpointHorizontalScale(scale: Float) {
         this.endpointHorizontalScale = if (scale.isFinite() && scale > 0f) scale else 1f
+    }
+
+    fun setEqualRingSignalTransfer(active: Boolean, traceProgress: Float, fillProgress: Float) {
+        this.equalRingSignalTransfer = active
+        this.equalRingSignalTrace = traceProgress
+        this.equalRingSignalFill = fillProgress
     }
 
     fun frame(
@@ -230,6 +242,15 @@ class StackedOverlayRenderer {
                 || dualStyle == DualStyle.CAPSULE || dualStyle == DualStyle.DUO
                 || dualStyle == DualStyle.EQUAL_RING)
         this.compactEndpoint = dual && !dataOnly && dualStyle != DualStyle.CAPSULE
+        if (dualStyle == DualStyle.EQUAL_RING) {
+            val delta = this.morph - this.equalRingMorph
+            if (delta < -0.00001f) {
+                this.equalRingCollapsing = true
+            } else if (delta > 0.00001f) {
+                this.equalRingCollapsing = false
+            }
+            this.equalRingMorph = this.morph
+        }
         val signalMotion = SignalMotionPolicy.signalProgress(morph)
         val signalXMotion =
             SignalMotionPolicy.signalProgress(signalXProgress)
@@ -669,29 +690,47 @@ class StackedOverlayRenderer {
             } else {
                 EqualRingGeometry.halfSpan(false, ringRenderer.singleSignalGap())
             }
-            stacked.drawEqualRingElements(
-                canvas!!,
-                this.barLeft,
-                centreY,
-                density,
-                signalMotion,
-                signalXMotion,
-                tint,
-                bars,
-                rtl,
-                target,
-                ringCx,
-                ringCy,
-                radiusPx,
-                strokePx,
-                arcHalfSpan,
-                hScale,
-                dual,
-                dataOnly,
-                dataCardRow,
-                endpointPainter.equalRingVertical,
-                endpointPainter.equalRingDataCardEnd
-            )
+            if (this.equalRingSignalTransfer) {
+                ringRenderer.drawSignalTransfer(
+                    canvas!!,
+                    endpointPainter,
+                    state,
+                    tint,
+                    ringCx,
+                    ringCy,
+                    radiusPx,
+                    strokePx,
+                    this.equalRingSignalTrace,
+                    this.equalRingSignalFill,
+                    hScale
+                )
+            } else {
+                val arcExtent = if (this.equalRingCollapsing) 0f else EqualRingSignalMotion.arcExtent(signalMotion)
+                stacked.drawEqualRingElements(
+                    canvas!!,
+                    this.barLeft,
+                    centreY,
+                    density,
+                    signalMotion,
+                    arcExtent,
+                    signalXMotion,
+                    tint,
+                    bars,
+                    rtl,
+                    target,
+                    ringCx,
+                    ringCy,
+                    radiusPx,
+                    strokePx,
+                    arcHalfSpan,
+                    hScale,
+                    dual,
+                    dataOnly,
+                    dataCardRow,
+                    endpointPainter.equalRingVertical,
+                    endpointPainter.equalRingDataCardEnd
+                )
+            }
         } else {
             stacked.drawElements(
                 canvas!!,
