@@ -30,7 +30,7 @@ class SettingsRowSerializerTest {
                 -0xff6000, -0xd9da, -0x5b00, -0xd07f13, 130, 0, 100, 100,
                 120, 100, 100, 100, 0, 1, 0, 0, 0, "", 2, "", 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, "default", 0, 0, 0, 100, 100, 0, 0, 0, 0, 0,
-                0, 0, 0, 0
+                0, 0, 0, 0, 14, 15
             ), SettingsRowSerializer.create(MapValues(HashMap<String?, Any?>()))
         )
     }
@@ -47,7 +47,7 @@ class SettingsRowSerializerTest {
                 162, 115, 95, 135, 1, 0, 1, 0, 0, "LTE=4G;5G=5G+", 1,
                 "v1|27|100|95|110|95|110|1|100|140|0", 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, "default", 1, 0, 0, 165, 150, 0, 0, 0, 0, 1,
-                0, 0, 0, 0
+                0, 0, 0, 0, 14, 15
             ), row
         )
     }
@@ -62,6 +62,8 @@ class SettingsRowSerializerTest {
         preferences[SettingsSchema.EQUAL_RING_DATA_ONLY] = true
         preferences[SettingsSchema.EQUAL_RING_VERTICAL] = true
         preferences[SettingsSchema.EQUAL_RING_DATA_CARD_END] = true
+        preferences[SettingsSchema.EQUAL_RING_SINGLE_GAP] = 20
+        preferences[SettingsSchema.EQUAL_RING_DUAL_GAP] = 22
         val wire = CursorValues(SettingsRowSerializer.create(MapValues(preferences))!!)
         val snapshot = SettingsSnapshot.from(wire)
 
@@ -74,6 +76,8 @@ class SettingsRowSerializerTest {
         Assert.assertTrue(snapshot.equalRingDataOnly())
         Assert.assertTrue(snapshot.equalRingVertical())
         Assert.assertTrue(snapshot.equalRingDataCardEnd())
+        Assert.assertEquals(20, snapshot.equalRingSingleGap())
+        Assert.assertEquals(22, snapshot.equalRingDualGap())
         Assert.assertTrue(snapshot.dataOnly())
     }
 
@@ -198,6 +202,8 @@ class SettingsRowSerializerTest {
         preferences.put("percent_weight_v2", -1)
         preferences.put("low_battery_threshold", 0)
         preferences.put("battery_number_placement", 42)
+        preferences.put(SettingsSchema.EQUAL_RING_SINGLE_GAP, 0)
+        preferences.put(SettingsSchema.EQUAL_RING_DUAL_GAP, 100)
         val wire = CursorValues(SettingsRowSerializer.create(MapValues(preferences))!!)
 
         Assert.assertEquals(0, wire.getInt("mode", -1).toLong())
@@ -213,6 +219,8 @@ class SettingsRowSerializerTest {
         Assert.assertEquals(50, wire.getInt("percent_weight_v2", -1).toLong())
         Assert.assertEquals(1, wire.getInt("low_battery_threshold", -1).toLong())
         Assert.assertEquals(2, wire.getInt("battery_number_placement", -1).toLong())
+        Assert.assertEquals(8, wire.getInt(SettingsSchema.EQUAL_RING_SINGLE_GAP, -1).toLong())
+        Assert.assertEquals(30, wire.getInt(SettingsSchema.EQUAL_RING_DUAL_GAP, -1).toLong())
     }
 
     private class MapValues(private val values: MutableMap<String?, Any?>) : SettingsValues {

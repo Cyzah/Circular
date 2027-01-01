@@ -148,10 +148,12 @@ internal object NativeIconComponentGeometry {
             val stroke = EqualRingGeometry.signalStroke(signalWeight)
             val radius = EqualRingGeometry.SIGNAL_RADIUS
             val vertical = equalRingVertical
+            val singleGap = equalRingRenderer.singleSignalGap()
+            val dualGap = equalRingRenderer.dualSignalGap()
             val cardOneEnd = EqualRingGeometry.endSideForRow(0, if (state.mobileIsSlot0()) 0 else 1, equalRingDataCardEnd)
             val cardTwoEnd = !cardOneEnd
             if (!state.iconDualSim()) {
-                val bounds = EqualRingGeometry.arcBounds(false, false, cx, cy, stroke)
+                val bounds = EqualRingGeometry.arcBounds(false, false, cx, cy, stroke, false, singleGap)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.showMobileCross()) {
                     val angle = EqualRingGeometry.crossAngle(false, vertical, false)
@@ -165,7 +167,7 @@ internal object NativeIconComponentGeometry {
                 return@with included && finiteRect(out)
             }
             if (cardIndex == -1 || cardIndex == 0) {
-                val bounds = EqualRingGeometry.arcBounds(true, cardOneEnd, cx, cy, stroke, vertical)
+                val bounds = EqualRingGeometry.arcBounds(true, cardOneEnd, cx, cy, stroke, vertical, dualGap)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.card1Cross()) {
                     val angle = EqualRingGeometry.crossAngle(true, vertical, cardOneEnd)
@@ -178,7 +180,7 @@ internal object NativeIconComponentGeometry {
                 }
             }
             if (cardIndex == -1 || cardIndex == 1) {
-                val bounds = EqualRingGeometry.arcBounds(true, cardTwoEnd, cx, cy, stroke, vertical)
+                val bounds = EqualRingGeometry.arcBounds(true, cardTwoEnd, cx, cy, stroke, vertical, dualGap)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.card2Cross()) {
                     val angle = EqualRingGeometry.crossAngle(true, vertical, cardTwoEnd)

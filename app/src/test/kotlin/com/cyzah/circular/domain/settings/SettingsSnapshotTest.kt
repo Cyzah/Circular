@@ -41,6 +41,8 @@ class SettingsSnapshotTest {
         Assert.assertFalse(snapshot.equalRingDataOnly())
         Assert.assertFalse(snapshot.equalRingVertical())
         Assert.assertFalse(snapshot.equalRingDataCardEnd())
+        Assert.assertEquals(14, snapshot.equalRingSingleGap())
+        Assert.assertEquals(15, snapshot.equalRingDualGap())
         Assert.assertEquals(
             BatteryNumberPlacement.OUTSIDE,
             snapshot.batteryNumberPlacement()
@@ -179,6 +181,15 @@ class SettingsSnapshotTest {
         val dataCardEnd = SettingsSnapshot.from(MapValues(values))
         Assert.assertTrue(dataCardEnd.equalRingDataCardEnd())
         Assert.assertFalse(vertical.sameAppearanceAs(dataCardEnd))
+
+        values[SettingsSchema.EQUAL_RING_SINGLE_GAP] = 20
+        val singleGap = SettingsSnapshot.from(MapValues(values))
+        Assert.assertEquals(20, singleGap.equalRingSingleGap())
+        Assert.assertFalse(dataCardEnd.sameAppearanceAs(singleGap))
+        values[SettingsSchema.EQUAL_RING_DUAL_GAP] = 22
+        val dualGap = SettingsSnapshot.from(MapValues(values))
+        Assert.assertEquals(22, dualGap.equalRingDualGap())
+        Assert.assertFalse(singleGap.sameAppearanceAs(dualGap))
     }
 
     @Test

@@ -124,6 +124,14 @@ class SessionSettings private constructor(
         return appearance.equalRingDataCardEnd()
     }
 
+    fun equalRingSingleGap(): Int {
+        return appearance.equalRingSingleGap()
+    }
+
+    fun equalRingDualGap(): Int {
+        return appearance.equalRingDualGap()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return appearance.dataOnlyFor(style)
     }

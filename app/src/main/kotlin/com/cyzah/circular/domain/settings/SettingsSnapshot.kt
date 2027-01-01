@@ -47,7 +47,9 @@ class SettingsSnapshot private constructor(
     private val equalRingDual: Boolean,
     private val equalRingDataOnly: Boolean,
     private val equalRingVertical: Boolean,
-    private val equalRingDataCardEnd: Boolean
+    private val equalRingDataCardEnd: Boolean,
+    private val equalRingSingleGap: Int,
+    private val equalRingDualGap: Int
 ) {
     fun mode(): Int {
         return mode
@@ -69,6 +71,8 @@ class SettingsSnapshot private constructor(
                 && equalRingDataOnly == other.equalRingDataOnly
                 && equalRingVertical == other.equalRingVertical
                 && equalRingDataCardEnd == other.equalRingDataCardEnd
+                && equalRingSingleGap == other.equalRingSingleGap
+                && equalRingDualGap == other.equalRingDualGap
     }
 
     fun size(): Int {
@@ -155,6 +159,14 @@ class SettingsSnapshot private constructor(
 
     fun equalRingDataCardEnd(): Boolean {
         return equalRingDataCardEnd
+    }
+
+    fun equalRingSingleGap(): Int {
+        return equalRingSingleGap
+    }
+
+    fun equalRingDualGap(): Int {
+        return equalRingDualGap
     }
 
     fun dualStyle(): DualStyle {
@@ -427,7 +439,9 @@ class SettingsSnapshot private constructor(
                 style == DualStyle.EQUAL_RING,
                 values.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false),
                 values.getBoolean(SettingsSchema.EQUAL_RING_VERTICAL, false),
-                values.getBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)
+                values.getBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false),
+                SettingsRowSerializer.equalRingSingleGap(values),
+                SettingsRowSerializer.equalRingDualGap(values)
             )
         }
 

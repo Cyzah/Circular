@@ -16,6 +16,24 @@ class EqualRingGeometryTest {
     }
 
     @Test
+    fun customGapChangesArcSweepAndClampsToSafeRange() {
+        Assert.assertEquals(35f, EqualRingGeometry.halfSpan(false, 20f), EPSILON)
+        Assert.assertEquals(70f, EqualRingGeometry.halfSpan(false, 20f) * 2f, EPSILON)
+        Assert.assertEquals(20f, 90f - EqualRingGeometry.halfSpan(false, 20f) * 2f, EPSILON)
+        Assert.assertEquals(10f, EqualRingGeometry.halfSpan(true, 25f), EPSILON)
+        Assert.assertEquals(20f, EqualRingGeometry.halfSpan(true, 25f) * 2f, EPSILON)
+        Assert.assertEquals(25f, 45f - EqualRingGeometry.halfSpan(true, 25f) * 2f, EPSILON)
+
+        Assert.assertEquals(8, EqualRingGeometry.clampGapDegrees(0))
+        Assert.assertEquals(30, EqualRingGeometry.clampGapDegrees(99))
+        Assert.assertEquals(14, EqualRingGeometry.clampGapDegrees(14))
+        Assert.assertEquals(8f, 90f - EqualRingGeometry.halfSpan(false, 0f) * 2f, EPSILON)
+        Assert.assertEquals(30f, 90f - EqualRingGeometry.halfSpan(false, 100f) * 2f, EPSILON)
+        Assert.assertEquals(8f, 45f - EqualRingGeometry.halfSpan(true, 0f) * 2f, EPSILON)
+        Assert.assertEquals(30f, 45f - EqualRingGeometry.halfSpan(true, 100f) * 2f, EPSILON)
+    }
+
+    @Test
     fun dualSignalRingSplitsIntoEightEqualSegmentsWithFifteenDegreeGaps() {
         val primary = EqualRingGeometry.segmentCenters(true, false)
         val secondary = EqualRingGeometry.segmentCenters(true, true)
@@ -85,6 +103,15 @@ class EqualRingGeometryTest {
         Assert.assertFalse(EqualRingGeometry.endSideForRow(1, 1, false))
         Assert.assertFalse(EqualRingGeometry.endSideForRow(0, 1, true))
         Assert.assertTrue(EqualRingGeometry.endSideForRow(1, 1, true))
+    }
+
+    @Test
+    fun roundCapExtensionKeepsBatteryRingZeroInkOnBottomAxis() {
+        val extension = EqualRingGeometry.roundCapExtensionDegrees(7.5f, 50f)
+        Assert.assertEquals(4.30f, extension, 0.02f)
+        Assert.assertTrue(EqualRingGeometry.roundCapExtensionDegrees(9f, 50f) > extension)
+        Assert.assertEquals(0f, EqualRingGeometry.roundCapExtensionDegrees(0f, 50f), EPSILON)
+        Assert.assertEquals(0f, EqualRingGeometry.roundCapExtensionDegrees(7.5f, 0f), EPSILON)
     }
 
     @Test

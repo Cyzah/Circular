@@ -1,5 +1,6 @@
 package com.cyzah.circular.core.graphics.geometry
 
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -33,7 +34,12 @@ object EqualRingGeometry {
     const val READOUT_MAX_WIDTH: Float = 54.0f
 
     val SINGLE_CENTERS: FloatArray = floatArrayOf(135.0f, 225.0f, 315.0f, 45.0f)
+    /** Default half sweep at 14-degree single-card gaps. */
     const val SINGLE_HALF_SPAN: Float = 38.0f
+    const val MIN_GAP_DEGREES: Int = 8
+    const val MAX_GAP_DEGREES: Int = 30
+    const val DEFAULT_SINGLE_GAP_DEGREES: Int = 14
+    const val DEFAULT_DUAL_GAP_DEGREES: Int = 15
 
     /** Dual SIM left/right: left half fills bottom -> top clockwise; right half bottom -> top counter-clockwise. */
     val DUAL_PRIMARY_CENTERS: FloatArray = floatArrayOf(112.5f, 157.5f, 202.5f, 247.5f)
@@ -41,6 +47,7 @@ object EqualRingGeometry {
     /** Dual SIM top/bottom: top four (card one) fill left -> right; bottom four (card two) fill left -> right. */
     val DUAL_VERTICAL_PRIMARY_CENTERS: FloatArray = floatArrayOf(202.5f, 247.5f, 292.5f, 337.5f)
     val DUAL_VERTICAL_SECONDARY_CENTERS: FloatArray = floatArrayOf(157.5f, 112.5f, 67.5f, 22.5f)
+    /** Default half sweep at 15-degree dual-card gaps. */
     const val DUAL_HALF_SPAN: Float = 15.0f
 
     @JvmStatic fun signalStroke(signalWeight: Float): Float {
@@ -86,8 +93,17 @@ object EqualRingGeometry {
         return if (row == dataCardRow) dataCardEnd else !dataCardEnd
     }
 
-    @JvmStatic fun halfSpan(dual: Boolean): Float {
-        return if (dual) DUAL_HALF_SPAN else SINGLE_HALF_SPAN
+    @JvmStatic fun clampGapDegrees(gapDegrees: Int): Int {
+        return gapDegrees.coerceIn(MIN_GAP_DEGREES, MAX_GAP_DEGREES)
+    }
+
+    @JvmStatic fun halfSpan(dual: Boolean, gapDegrees: Float = Float.NaN): Float {
+        val gap = if (gapDegrees.isFinite()) {
+            gapDegrees.coerceIn(MIN_GAP_DEGREES.toFloat(), MAX_GAP_DEGREES.toFloat())
+        } else {
+            (if (dual) DEFAULT_DUAL_GAP_DEGREES else DEFAULT_SINGLE_GAP_DEGREES).toFloat()
+        }
+        return ((if (dual) 45.0f else 90.0f) - gap) / 2.0f
     }
 
     @JvmStatic fun litCount(level: Int): Int {
@@ -117,11 +133,12 @@ object EqualRingGeometry {
         centerX: Float,
         centerY: Float,
         stroke: Float,
-        vertical: Boolean = false
+        vertical: Boolean = false,
+        gapDegrees: Float = Float.NaN
     ): FloatArray {
         val out = FloatArray(4)
         val centers = segmentCenters(dual, secondary, vertical)
-        val half = halfSpan(dual)
+        val half = halfSpan(dual, gapDegrees)
         val halfStroke = stroke / 2.0f
         var left = Float.MAX_VALUE
         var top = Float.MAX_VALUE
@@ -161,5 +178,15 @@ object EqualRingGeometry {
         val inner = innerRadius(stroke)
         if (dy >= inner) return 0.0f
         return sqrt(max(0.0f, inner * inner - dy * dy))
+    }
+
+    /** Visible ink of a round cap reaches this far past its arc endpoint. */
+    @JvmStatic fun roundCapExtensionDegrees(strokeWidth: Float, radius: Float): Float {
+        if (!strokeWidth.isFinite() || !radius.isFinite() || strokeWidth <= 0.0f || radius <= 0.0f) {
+            return 0.0f
+        }
+        val ratio = (strokeWidth / 2.0f) / (2.0f * radius)
+        if (!ratio.isFinite() || ratio <= 0.0f || ratio >= 1.0f) return 0.0f
+        return Math.toDegrees(2.0 * asin(ratio.toDouble())).toFloat()
     }
 }

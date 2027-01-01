@@ -2,6 +2,7 @@ package com.cyzah.circular.domain.settings
 
 import com.cyzah.circular.core.graphics.BatteryHeader
 import com.cyzah.circular.core.graphics.TechnologyText
+import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
 
 /** The provider's wire values, including compatibility columns for older clients.  */
@@ -115,6 +116,8 @@ object SettingsRowSerializer {
         row.put(SettingsSchema.EQUAL_RING_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false)) 1 else 0)
         row.put(SettingsSchema.EQUAL_RING_VERTICAL, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_VERTICAL, false)) 1 else 0)
         row.put(SettingsSchema.EQUAL_RING_DATA_CARD_END, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)) 1 else 0)
+        row.put(SettingsSchema.EQUAL_RING_SINGLE_GAP, EqualRingGeometry.clampGapDegrees(prefs.getInt(SettingsSchema.EQUAL_RING_SINGLE_GAP, EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES)))
+        row.put(SettingsSchema.EQUAL_RING_DUAL_GAP, EqualRingGeometry.clampGapDegrees(prefs.getInt(SettingsSchema.EQUAL_RING_DUAL_GAP, EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES)))
         return row.build()
     }
 
@@ -181,6 +184,14 @@ object SettingsRowSerializer {
 
     @JvmStatic fun duoSingleDotWeight(prefs: SettingsValues): Int {
         return DisplayPolicy.weight(prefs.getInt(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, 100))
+    }
+
+    @JvmStatic fun equalRingSingleGap(prefs: SettingsValues): Int {
+        return EqualRingGeometry.clampGapDegrees(prefs.getInt(SettingsSchema.EQUAL_RING_SINGLE_GAP, EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES))
+    }
+
+    @JvmStatic fun equalRingDualGap(prefs: SettingsValues): Int {
+        return EqualRingGeometry.clampGapDegrees(prefs.getInt(SettingsSchema.EQUAL_RING_DUAL_GAP, EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES))
     }
 
     @JvmStatic fun technologyScale(prefs: SettingsValues): Int {

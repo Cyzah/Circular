@@ -663,6 +663,12 @@ class StackedOverlayRenderer {
             val ringCy = trinityTop + endpointPainter.ring.centerY() * unit
             val radiusPx = EqualRingGeometry.SIGNAL_RADIUS * unit
             val strokePx = EqualRingGeometry.signalStroke(endpointPainter.signalWeight) * unit
+            val ringRenderer = endpointPainter.equalRingRenderer
+            val arcHalfSpan = if (dual && !dataOnly) {
+                EqualRingGeometry.halfSpan(true, ringRenderer.dualSignalGap())
+            } else {
+                EqualRingGeometry.halfSpan(false, ringRenderer.singleSignalGap())
+            }
             stacked.drawEqualRingElements(
                 canvas!!,
                 this.barLeft,
@@ -678,6 +684,7 @@ class StackedOverlayRenderer {
                 ringCy,
                 radiusPx,
                 strokePx,
+                arcHalfSpan,
                 hScale,
                 dual,
                 dataOnly,

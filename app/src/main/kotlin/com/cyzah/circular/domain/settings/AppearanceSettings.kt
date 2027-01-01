@@ -150,6 +150,14 @@ class AppearanceSettings private constructor(
         return snapshot.equalRingDataCardEnd()
     }
 
+    fun equalRingSingleGap(): Int {
+        return snapshot.equalRingSingleGap()
+    }
+
+    fun equalRingDualGap(): Int {
+        return snapshot.equalRingDualGap()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return snapshot.dataOnlyFor(style)
     }

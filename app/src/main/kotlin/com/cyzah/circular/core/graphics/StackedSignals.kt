@@ -10,7 +10,6 @@ import com.cyzah.circular.core.graphics.animation.EqualRingSignalMotion
 import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.animation.OpeningBatteryMorph
 import com.cyzah.circular.core.graphics.animation.SignalMotionPolicy
-import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import kotlin.math.max
@@ -338,6 +337,7 @@ class StackedSignals {
         arcCenterY: Float,
         arcRadius: Float,
         arcStroke: Float,
+        arcHalfSpan: Float,
         arcScaleX: Float,
         dual: Boolean,
         dataOnly: Boolean,
@@ -353,7 +353,6 @@ class StackedSignals {
             return
         }
         val arcExtent = EqualRingSignalMotion.arcExtent(p)
-        val arcHalfSpan = if (!dual || dataOnly) EqualRingGeometry.SINGLE_HALF_SPAN else EqualRingGeometry.DUAL_HALF_SPAN
         val fBaseline = topBaseline()
         val singleRow = this.rows == 1
         val barSpan = if (singleRow) SINGLE_ROW_SPAN else BAR_SPAN

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.data.settings.ConfigProvider
 import com.cyzah.circular.domain.settings.DisplayPolicy
 import com.cyzah.circular.domain.settings.DualStyle
@@ -31,6 +32,18 @@ internal fun IconScaleScreen(state: SettingsState) {
         IntSlider("整体尺寸", DisplayPolicy.size(state.int("size", 24)), SizePolicy.minimum(style), SizePolicy.maximum(style), suffix = " dp", onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("size", it) }) { state.setIntContinuously("size", it) }
         IntSlider("电量环粗细", ConfigProvider.ringWeight(state.prefs), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("weight_v2", it) }) { state.setIntContinuously("weight_v2", it) }
         IntSlider(if (singleDuo) "信号栏粗细" else if (equalRing) "信号环粗细" else "信号点粗细", ConfigProvider.signalWeight(state.prefs), 80, 180, 5, summary = if (singleDuo) "信号点在中间时" else null, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("signal_weight_v2", it) }) { state.setIntContinuously("signal_weight_v2", it) }
+        if (equalRing) {
+            val dualRing = state.dualSimAvailable && !state.dataOnly(DualStyle.EQUAL_RING)
+            val gapKey = if (dualRing) SettingsSchema.EQUAL_RING_DUAL_GAP else SettingsSchema.EQUAL_RING_SINGLE_GAP
+            val gapDefault = if (dualRing) EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES else EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES
+            IntSlider(
+                if (dualRing) "双卡信号环间距" else "单卡信号环间距",
+                EqualRingGeometry.clampGapDegrees(state.int(gapKey, gapDefault)),
+                EqualRingGeometry.MIN_GAP_DEGREES, EqualRingGeometry.MAX_GAP_DEGREES, suffix = "°",
+                onChangeFinished = state::flushSettings,
+                onDiscreteChange = { state.setInt(gapKey, it) },
+            ) { state.setIntContinuously(gapKey, it) }
+        }
         if (singleDuo) {
             IntSlider("信号点粗细", ConfigProvider.duoSingleDotWeight(state.prefs), 80, 180, 5, summary = "信号点在下部时", onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, it) }) { state.setIntContinuously(SettingsSchema.DUO_SINGLE_DOT_WEIGHT, it) }
         }

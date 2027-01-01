@@ -28,7 +28,18 @@ class EqualRingRenderer {
     private var readoutGlyphLeft: Float = 0f
     private var readoutGlyphTop: Float = 0f
     private var readoutHasGlyph: Boolean = false
+    private var singleGapDegrees: Float = EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES.toFloat()
+    private var dualGapDegrees: Float = EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES.toFloat()
     private val metrics = Paint.FontMetrics()
+
+    fun setSignalGaps(singleGapDegrees: Float, dualGapDegrees: Float) {
+        this.singleGapDegrees = singleGapDegrees
+        this.dualGapDegrees = dualGapDegrees
+    }
+
+    fun singleSignalGap(): Float = singleGapDegrees
+
+    fun dualSignalGap(): Float = dualGapDegrees
 
     fun draw(
         canvas: Canvas,
@@ -98,7 +109,7 @@ class EqualRingRenderer {
         arcPaint.strokeCap = Paint.Cap.ROUND
         arcPaint.strokeJoin = Paint.Join.ROUND
         arcPaint.strokeWidth = max(0.1f, stroke)
-        val half = EqualRingGeometry.halfSpan(dual)
+        val half = EqualRingGeometry.halfSpan(dual, if (dual) dualGapDegrees else singleGapDegrees)
 
         if (!dual) {
             val level = EqualRingGeometry.litCount(state.singleBars())

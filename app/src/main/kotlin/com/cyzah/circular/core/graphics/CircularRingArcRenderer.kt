@@ -5,8 +5,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.cyzah.circular.core.graphics.animation.Motion
+import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.domain.settings.DisplayPolicy
+import com.cyzah.circular.domain.settings.DualStyle
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -83,7 +85,12 @@ class CircularRingArcRenderer {
                 val visibleFill = visibleSweep * min(100, battery) / 100.0f
                 val fillSweep = sweepForVisibleProgress(visibleFill, hiddenIntervals, trackSweep)
                 if (fillSweep <= 0.0f) return
-                canvas.drawArc(ring, leftStart, fillSweep, false, this.batteryPaint)
+                val fillStart = if (geometry.style == DualStyle.EQUAL_RING) {
+                    leftStart + EqualRingGeometry.roundCapExtensionDegrees(7.5f * weight, ring.width() / 2.0f)
+                } else {
+                    leftStart
+                }
+                canvas.drawArc(ring, fillStart, fillSweep, false, this.batteryPaint)
             } else {
                 val fillSweep = trackSweep * min(100, battery) / 100.0f
                 canvas.drawArc(ring, leftStart, min(sideSweep, fillSweep), false, this.batteryPaint)

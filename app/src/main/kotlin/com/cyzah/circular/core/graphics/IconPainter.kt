@@ -507,7 +507,7 @@ class IconPainter {
         this.capsuleDual = z
     }
     fun setDuoDual(z: Boolean) { this.duoRenderer.setEnabled(z) }
-    fun setEqualRingDual(z: Boolean, vertical: Boolean = false, dataCardEnd: Boolean = false) { this.equalRingDual = z; this.equalRingVertical = vertical; this.equalRingDataCardEnd = dataCardEnd }
+    fun setEqualRingDual(z: Boolean, vertical: Boolean = false, dataCardEnd: Boolean = false, singleGap: Float = EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES.toFloat(), dualGap: Float = EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES.toFloat()) { this.equalRingDual = z; this.equalRingVertical = vertical; this.equalRingDataCardEnd = dataCardEnd; this.equalRingRenderer.setSignalGaps(singleGap, dualGap) }
     fun setDuoWifiProgress(f: Float) {
         this.duoWifiProgressValue = Motion.clamp(f)
         this.duoRenderer.setWifiProgress(this.duoWifiProgressValue)
