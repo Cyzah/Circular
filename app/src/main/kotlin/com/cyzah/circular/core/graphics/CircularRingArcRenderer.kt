@@ -8,7 +8,6 @@ import com.cyzah.circular.core.graphics.animation.Motion
 import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGeometry
 import com.cyzah.circular.domain.settings.DisplayPolicy
-import com.cyzah.circular.domain.settings.DualStyle
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -85,11 +84,9 @@ class CircularRingArcRenderer {
                 val visibleFill = visibleSweep * min(100, battery) / 100.0f
                 val fillSweep = sweepForVisibleProgress(visibleFill, hiddenIntervals, trackSweep)
                 if (fillSweep <= 0.0f) return
-                val fillStart = if (geometry.style == DualStyle.EQUAL_RING) {
-                    leftStart + EqualRingGeometry.roundCapExtensionDegrees(7.5f * weight, ring.width() / 2.0f)
-                } else {
-                    leftStart
-                }
+                val fillStart = leftStart + EqualRingGeometry.fillStartOffsetDegrees(
+                    geometry.style, topClosed, 7.5f * weight, ring.width() / 2.0f
+                )
                 canvas.drawArc(ring, fillStart, fillSweep, false, this.batteryPaint)
             } else {
                 val fillSweep = trackSweep * min(100, battery) / 100.0f
@@ -185,7 +182,13 @@ class CircularRingArcRenderer {
                 val progress = Motion.clamp(fillProgress)
                 drawPositionedRange(
                     canvas, geometry, this.batteryPaint,
-                    max(start, this.positionedLength * (1.0f - progress)), this.positionedLength
+                    max(start, this.positionedLength * (1.0f - progress)), this.positionedLength,
+                    EqualRingGeometry.fillStartOffsetDegrees(
+                        geometry.style,
+                        geometry.hasTopContentOutline() || max(0.0f, geometry.topHalfAngle) <= 0.0f,
+                        geometry.strokeWidth,
+                        geometry.radius
+                    )
                 )
             }
             if (pointVisible) {
@@ -314,7 +317,8 @@ class CircularRingArcRenderer {
         geometry: RingGeometry,
         paint: Paint,
         pathStart: Float,
-        pathEnd: Float
+        pathEnd: Float,
+        startAngleOffsetDegrees: Float = 0f
     ) {
         for (run in 0 until this.positionedRunCount) {
             val offset = run * POSITIONED_RUN_STRIDE
@@ -333,7 +337,7 @@ class CircularRingArcRenderer {
             val toSource = if (to == contourEnd) this.positionedRuns[offset + 7] else sourceAtPositionedDistance(
                 geometry, to, contourStart, contourEnd, sourceStart, sourceEnd, firstPoint, lastPoint
             )
-            drawCircularSourceRange(canvas, geometry, fromSource, toSource, paint)
+            drawCircularSourceRange(canvas, geometry, fromSource, toSource, paint, startAngleOffsetDegrees)
         }
     }
 
@@ -388,7 +392,8 @@ class CircularRingArcRenderer {
         geometry: RingGeometry,
         sourceStart: Float,
         sourceEnd: Float,
-        paint: Paint
+        paint: Paint,
+        startAngleOffsetDegrees: Float = 0f
     ) {
         if (sourceEnd <= sourceStart) return
         val radiusX = geometry.width / 2.0f
@@ -396,7 +401,10 @@ class CircularRingArcRenderer {
         if (radiusX <= 0.0f || radiusY <= 0.0f) return
         val startX = (geometry.rawPointX(sourceEnd) - geometry.centreX) / radiusX
         val startY = (geometry.rawPointY(sourceEnd) - geometry.centreY) / radiusY
-        val start = normalizeAngle(Math.toDegrees(atan2(startY.toDouble(), startX.toDouble())).toFloat())
+        val start = normalizeAngle(
+            Math.toDegrees(atan2(startY.toDouble(), startX.toDouble())).toFloat() +
+                startAngleOffsetDegrees
+        )
         // Source distance encodes angle; endpoint subtraction loses a complete revolution.
         val sweep = Math.toDegrees(((sourceEnd - sourceStart) / geometry.radius).toDouble())
             .toFloat().coerceIn(0.0f, 360.0f)

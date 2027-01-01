@@ -1,5 +1,6 @@
 package com.cyzah.circular.core.graphics.geometry
 
+import com.cyzah.circular.domain.settings.DualStyle
 import org.junit.Assert
 import org.junit.Test
 
@@ -112,6 +113,34 @@ class EqualRingGeometryTest {
         Assert.assertTrue(EqualRingGeometry.roundCapExtensionDegrees(9f, 50f) > extension)
         Assert.assertEquals(0f, EqualRingGeometry.roundCapExtensionDegrees(0f, 50f), EPSILON)
         Assert.assertEquals(0f, EqualRingGeometry.roundCapExtensionDegrees(7.5f, 0f), EPSILON)
+    }
+
+    @Test
+    fun equalRingFillStartOffsetAppliesToClosedRingOnly() {
+        val extension = EqualRingGeometry.roundCapExtensionDegrees(7.5f, 50f)
+        Assert.assertEquals(
+            extension,
+            EqualRingGeometry.fillStartOffsetDegrees(DualStyle.EQUAL_RING, true, 7.5f, 50f),
+            EPSILON
+        )
+        Assert.assertEquals(
+            0f,
+            EqualRingGeometry.fillStartOffsetDegrees(DualStyle.EQUAL_RING, false, 7.5f, 50f),
+            EPSILON
+        )
+        Assert.assertEquals(
+            0f,
+            EqualRingGeometry.fillStartOffsetDegrees(DualStyle.LAYERED, true, 7.5f, 50f),
+            EPSILON
+        )
+        Assert.assertEquals(
+            0f,
+            EqualRingGeometry.fillStartOffsetDegrees(null, true, 7.5f, 50f),
+            EPSILON
+        )
+        Assert.assertTrue(
+            EqualRingGeometry.fillStartOffsetDegrees(DualStyle.EQUAL_RING, true, 9f, 50f) > extension
+        )
     }
 
     @Test

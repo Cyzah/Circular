@@ -1,5 +1,6 @@
 package com.cyzah.circular.core.graphics.geometry
 
+import com.cyzah.circular.domain.settings.DualStyle
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
@@ -188,5 +189,19 @@ object EqualRingGeometry {
         val ratio = (strokeWidth / 2.0f) / (2.0f * radius)
         if (!ratio.isFinite() || ratio <= 0.0f || ratio >= 1.0f) return 0.0f
         return Math.toDegrees(2.0 * asin(ratio.toDouble())).toFloat()
+    }
+
+    /** Static and animated equal-ring fills must retract the round cap back to the bottom axis. */
+    @JvmStatic fun fillStartOffsetDegrees(
+        style: DualStyle?,
+        topClosed: Boolean,
+        strokeWidth: Float,
+        radius: Float
+    ): Float {
+        return if (style == DualStyle.EQUAL_RING && topClosed) {
+            roundCapExtensionDegrees(strokeWidth, radius)
+        } else {
+            0.0f
+        }
     }
 }
