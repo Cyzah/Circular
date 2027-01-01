@@ -4,6 +4,7 @@ object DualStyleAvailability {
     @JvmStatic fun allows(style: DualStyle?, dualSim: Boolean): Boolean {
         return dualSim || style == DualStyle.LAYERED || style == DualStyle.CAPSULE ||
                 style == DualStyle.DUO || style == DualStyle.EQUAL_RING
+                || style == DualStyle.STACKED_RING
     }
 
     @JvmStatic fun fallback(selected: DualStyle?, dualSim: Boolean): DualStyle? {

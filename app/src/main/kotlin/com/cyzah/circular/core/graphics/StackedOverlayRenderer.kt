@@ -12,6 +12,7 @@ import com.cyzah.circular.core.graphics.geometry.DuoLayout
 import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.StackedOverlayLayout
+import com.cyzah.circular.core.graphics.geometry.StackedRingGeometry
 import com.cyzah.circular.core.network.IconState
 import com.cyzah.circular.domain.settings.AppearanceScale
 import com.cyzah.circular.domain.settings.BatteryNumberPlacement
@@ -32,6 +33,7 @@ class StackedOverlayRenderer {
     private val bars = IntArray(2)
     private val labels = arrayOfNulls<String>(2)
     private val rowLabelWidths = FloatArray(2)
+    private val stackedRingLayout = FloatArray(StackedSignals.ELEMENTS * 4)
     private val labelFrames = arrayOf<LabelFrame>(LabelFrame(), LabelFrame())
 
     private class LabelFrame {
@@ -240,7 +242,7 @@ class StackedOverlayRenderer {
         val dual = state.dualSim()
         val dataOnly = dual && state.dataOnlyDual && (dualStyle == DualStyle.GROUPED
                 || dualStyle == DualStyle.CAPSULE || dualStyle == DualStyle.DUO
-                || dualStyle == DualStyle.EQUAL_RING)
+                || dualStyle == DualStyle.EQUAL_RING || dualStyle == DualStyle.STACKED_RING)
         this.compactEndpoint = dual && !dataOnly && dualStyle != DualStyle.CAPSULE
         if (dualStyle == DualStyle.EQUAL_RING) {
             val delta = this.morph - this.equalRingMorph
@@ -358,7 +360,11 @@ class StackedOverlayRenderer {
             target.centreY = (trinityTop
                     + (centrePainter!!.centreBaseline(state) * technologyUnit))
         }
-        if (dualStyle == DualStyle.EQUAL_RING) {
+        if (dualStyle == DualStyle.STACKED_RING) {
+            fillStackedRingTargets(
+                endpointPainter, state, target, dual, dataOnly, dataCardRow, technologyUnit
+            )
+        } else if (dualStyle == DualStyle.EQUAL_RING) {
             val ringCx = trinityLeft + endpointPainter.ring.centerX() * unit
             val ringCy = trinityTop + endpointPainter.ring.centerY() * unit
             val radiusPx = EqualRingGeometry.SIGNAL_RADIUS * unit
@@ -594,6 +600,7 @@ class StackedOverlayRenderer {
         var element = 0
         while (dual && element < StackedSignals.Companion.ELEMENTS
                 && dualStyle != DualStyle.EQUAL_RING
+                && dualStyle != DualStyle.STACKED_RING
         ) {
             val row: Int = element / StackedSignals.Companion.BARS
             val slot: Int = element % StackedSignals.Companion.BARS
@@ -613,7 +620,9 @@ class StackedOverlayRenderer {
                 ) * targetUnit))
             element++
         }
-        if (dualStyle != DualStyle.CAPSULE && dualStyle != DualStyle.EQUAL_RING) {
+        if (dualStyle != DualStyle.CAPSULE && dualStyle != DualStyle.EQUAL_RING
+            && dualStyle != DualStyle.STACKED_RING
+        ) {
             for (element in 0..<(if (dual) StackedSignals.Companion.ELEMENTS else StackedSignals.Companion.BARS)) {
                 var dx = endpointPainter.contentX(2)
                 var dy = endpointPainter.contentY(2)
@@ -747,6 +756,74 @@ class StackedOverlayRenderer {
         }
     }
 
+    private fun fillStackedRingTargets(
+        endpointPainter: IconPainter,
+        state: IconState,
+        target: StackedSignals.Target,
+        dual: Boolean,
+        dataOnly: Boolean,
+        dataCardRow: Int,
+        technologyUnit: Float
+    ) {
+        val layoutDual = dual && !dataOnly
+        val ringCx = trinityLeft + endpointPainter.ring.centerX() * unit
+        val ringCy = trinityTop + endpointPainter.ring.centerY() * unit
+        StackedSignals.ringBarLayout(
+            layoutDual,
+            StackedRingGeometry.BAR_SCALE * endpointPainter.signalWeight,
+            stackedRingLayout
+        )
+        val blockCx = ringCx + (StackedRingGeometry.signalOffsetX(layoutDual) + endpointPainter.contentX(2)) * unit
+        val blockCy = ringCy + (StackedRingGeometry.signalOffsetY(layoutDual) + endpointPainter.contentY(2)) * unit
+        val primaryLevel = if (layoutDual) {
+            state.card1Bars()
+        } else if (dual && dataOnly) {
+            if (dataCardRow == 0) state.card1Bars() else state.card2Bars()
+        } else {
+            state.singleBars()
+        }
+        val secondaryLevel = if (layoutDual) state.card2Bars() else 0
+        val singleDataRow = if (dual && dataOnly) dataCardRow else 0
+        for (element in 0 until StackedSignals.ELEMENTS) {
+            target.mergeFade[element] = false
+            val row = element / StackedSignals.BARS
+            val index = element % StackedSignals.BARS
+            val active = if (layoutDual) {
+                true
+            } else {
+                row == singleDataRow
+            }
+            if (!active) {
+                target.x[element] = blockCx
+                target.y[element] = blockCy
+                target.width[element] = 0f
+                target.height[element] = 0f
+                target.radius[element] = 0f
+                target.alpha[element] = 0f
+                continue
+            }
+            val layoutIndex = if (layoutDual) element else index
+            val base = layoutIndex * 4
+            val width = stackedRingLayout[base + 2] * unit
+            val height = stackedRingLayout[base + 3] * unit
+            target.x[element] = blockCx + stackedRingLayout[base] * unit
+            target.y[element] = blockCy + stackedRingLayout[base + 1] * unit
+            target.width[element] = width
+            target.height[element] = height
+            target.radius[element] = min(width, height) / 2f
+            val level = if (layoutDual) {
+                if (row == 0) primaryLevel else secondaryLevel
+            } else {
+                primaryLevel
+            }
+            target.alpha[element] = if (index < level) 1.0f else StackedRingGeometry.UNLIT_ALPHA
+        }
+        target.preserveRetainedDots = false
+        target.centreRow = -1
+        target.centreX = trinityLeft + (endpointPainter.ring.centerX() + endpointPainter.contentX(1)) * technologyUnit
+        target.centreY = trinityTop + endpointPainter.centreBaseline(state) * technologyUnit
+    }
+
     private fun projectEndpointHorizontally(target: StackedSignals.Target, rows: Int) {
         val scale = this.endpointHorizontalScale
         if (scale == 1f) return
@@ -783,8 +860,42 @@ class StackedOverlayRenderer {
         val contentY = endpointPainter.contentY(2)
         val dataOnly = dual && state.dataOnlyDual && (dualStyle == DualStyle.GROUPED
                 || dualStyle == DualStyle.CAPSULE || dualStyle == DualStyle.DUO
-                || dualStyle == DualStyle.EQUAL_RING)
+                || dualStyle == DualStyle.EQUAL_RING || dualStyle == DualStyle.STACKED_RING)
         val dataCardRow = if (state.mobileIsSlot0()) 0 else 1
+        if (dualStyle == DualStyle.STACKED_RING) {
+            val layoutDual = dual && !dataOnly
+            val ringCx = trinityLeft + endpointPainter.ring.centerX() * unit
+            val ringCy = trinityTop + endpointPainter.ring.centerY() * unit
+            StackedSignals.ringBarLayout(
+                layoutDual,
+                StackedRingGeometry.BAR_SCALE * endpointPainter.signalWeight,
+                stackedRingLayout
+            )
+            val blockCx = ringCx + (StackedRingGeometry.signalOffsetX(layoutDual) + contentX) * unit
+            val blockCy = ringCy + (StackedRingGeometry.signalOffsetY(layoutDual) + contentY) * unit
+            if (layoutDual) {
+                for (row in 0..1) {
+                    var top = Float.POSITIVE_INFINITY
+                    var bottom = Float.NEGATIVE_INFINITY
+                    for (i in 0..<StackedSignals.BARS) {
+                        val base = (row * StackedSignals.BARS + i) * 4
+                        val y = blockCy + stackedRingLayout[base + 1] * unit
+                        val half = stackedRingLayout[base + 3] * unit / 2f
+                        top = min(top, y - half)
+                        bottom = max(bottom, y + half)
+                    }
+                    target.rowCrossX[row] = blockCx
+                    target.rowCrossY[row] = (top + bottom) / 2f
+                    target.rowCrossWeight[row] = endpointPainter.signalWeight * unit
+                }
+            } else {
+                val row = if (dual && dataOnly) dataCardRow else 0
+                target.rowCrossX[row] = blockCx
+                target.rowCrossY[row] = blockCy
+                target.rowCrossWeight[row] = endpointPainter.signalWeight * unit
+            }
+            return
+        }
         if (dualStyle == DualStyle.EQUAL_RING) {
             val ringCx = trinityLeft + endpointPainter.ring.centerX() * unit
             val ringCy = trinityTop + endpointPainter.ring.centerY() * unit

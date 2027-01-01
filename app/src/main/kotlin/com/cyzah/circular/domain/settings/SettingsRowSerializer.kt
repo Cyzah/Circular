@@ -118,6 +118,8 @@ object SettingsRowSerializer {
         row.put(SettingsSchema.EQUAL_RING_DATA_CARD_END, if (prefs.getBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)) 1 else 0)
         row.put(SettingsSchema.EQUAL_RING_SINGLE_GAP, EqualRingGeometry.clampGapDegrees(prefs.getInt(SettingsSchema.EQUAL_RING_SINGLE_GAP, EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES)))
         row.put(SettingsSchema.EQUAL_RING_DUAL_GAP, EqualRingGeometry.clampGapDegrees(prefs.getInt(SettingsSchema.EQUAL_RING_DUAL_GAP, EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES)))
+        row.put(SettingsSchema.STACKED_RING_DUAL, if (prefs.getBoolean(SettingsSchema.STACKED_RING_DUAL, false)) 1 else 0)
+        row.put(SettingsSchema.STACKED_RING_DATA_ONLY, if (prefs.getBoolean(SettingsSchema.STACKED_RING_DATA_ONLY, false)) 1 else 0)
         return row.build()
     }
 

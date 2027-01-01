@@ -8,18 +8,29 @@ class EqualRingLayoutTest {
     @Test
     fun equalRingDefaultsKeepTheBalancedCentreStackAndExistingSliderValues() {
         val profile = StyleProfile.defaults(DualStyle.EQUAL_RING)!!
-        Assert.assertEquals(27, profile.size)
+        Assert.assertEquals(29, profile.size)
         Assert.assertEquals(80, profile.weight)
-        Assert.assertEquals(58, profile.wifiScale)
+        Assert.assertEquals(80, profile.wifiScale)
         Assert.assertEquals(110, profile.wifiWeight)
         Assert.assertEquals(50, profile.technologyScale)
         Assert.assertEquals(120, profile.technologyWeight)
-        Assert.assertTrue(profile.showPercent)
+        Assert.assertFalse(profile.showPercent)
         Assert.assertEquals(112, profile.percentScale)
         Assert.assertEquals(115, profile.percentWeight)
         Assert.assertFalse(profile.swapContents)
         Assert.assertEquals(100, profile.signalWeight)
         Assert.assertEquals(ContentOffsets.DEFAULT, profile.contentOffsets)
+    }
+
+    @Test
+    fun stackedRingDefaultsUseNinetyPercentWifiAndHidePercent() {
+        val profile = StyleProfile.defaults(DualStyle.STACKED_RING)!!
+        Assert.assertEquals(29, profile.size)
+        Assert.assertEquals(90, profile.wifiScale)
+        Assert.assertFalse(profile.showPercent)
+        Assert.assertEquals(100, profile.percentScale)
+        Assert.assertEquals(115, profile.percentWeight)
+        Assert.assertEquals(115, profile.signalWeight)
     }
 
     @Test

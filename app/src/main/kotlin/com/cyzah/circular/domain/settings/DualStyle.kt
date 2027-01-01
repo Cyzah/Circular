@@ -5,10 +5,12 @@ enum class DualStyle {
     GROUPED,
     CAPSULE,
     DUO,
-    EQUAL_RING;
+    EQUAL_RING,
+    STACKED_RING;
 
     fun allowsSwapContents(): Boolean {
-        return this != DualStyle.DUO && this != DualStyle.CAPSULE && this != DualStyle.EQUAL_RING
+        return this != DualStyle.DUO && this != DualStyle.CAPSULE
+                && this != DualStyle.EQUAL_RING && this != DualStyle.STACKED_RING
     }
 
     fun allowsShowPercent(): Boolean {
@@ -21,6 +23,19 @@ enum class DualStyle {
         }
 
         @JvmStatic fun from(grouped: Boolean, capsule: Boolean, duo: Boolean, equalRing: Boolean): DualStyle {
+            return from(grouped, capsule, duo, equalRing, false)
+        }
+
+        @JvmStatic fun from(
+            grouped: Boolean,
+            capsule: Boolean,
+            duo: Boolean,
+            equalRing: Boolean,
+            stackedRing: Boolean
+        ): DualStyle {
+            if (stackedRing) {
+                return DualStyle.STACKED_RING
+            }
             if (equalRing) {
                 return DualStyle.EQUAL_RING
             }

@@ -25,8 +25,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val dualStyleLabels = listOf("双层信号", "四点分组", "双卡胶囊", "DUO", "等分环")
-private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "DUO", "等分环")
+private val dualStyleLabels = listOf("双层信号", "四点分组", "双卡胶囊", "DUO", "等分环", "堆叠环")
+private val singleStyleLabels = listOf("简约圆环", "", "单卡胶囊", "DUO", "等分环", "堆叠环")
 
 @Composable
 internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage) -> Unit) {
@@ -57,7 +57,8 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
                 onSelect = { state.selectStyle(availableStyles[it]) },
             )
             val showSignalDisplay = state.dualSimAvailable && (style == DualStyle.GROUPED
-                    || style == DualStyle.CAPSULE || style == DualStyle.DUO || style == DualStyle.EQUAL_RING)
+                    || style == DualStyle.CAPSULE || style == DualStyle.DUO || style == DualStyle.EQUAL_RING
+                    || style == DualStyle.STACKED_RING)
             val dataOnly = state.dataOnly(style)
             AnimatedVisibility(
                 visible = showSignalDisplay,

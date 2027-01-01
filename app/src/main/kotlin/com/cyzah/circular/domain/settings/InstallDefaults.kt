@@ -37,6 +37,8 @@ object InstallDefaults {
             .putBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false)
             .putInt(SettingsSchema.EQUAL_RING_SINGLE_GAP, 14)
             .putInt(SettingsSchema.EQUAL_RING_DUAL_GAP, 15)
+            .putBoolean(SettingsSchema.STACKED_RING_DUAL, false)
+            .putBoolean(SettingsSchema.STACKED_RING_DATA_ONLY, false)
             .putBoolean(SettingsSchema.COLOUR, true)
             .putInt(SettingsSchema.CHARGE_COLOR, -0xc636c0)
             .putInt(SettingsSchema.LOW_COLOR, -0xd9da)

@@ -37,6 +37,8 @@ object SettingsSchema {
     const val EQUAL_RING_DATA_CARD_END: String = "equal_ring_data_card_end"
     const val EQUAL_RING_SINGLE_GAP: String = "equal_ring_single_gap"
     const val EQUAL_RING_DUAL_GAP: String = "equal_ring_dual_gap"
+    const val STACKED_RING_DUAL: String = "stacked_ring_dual"
+    const val STACKED_RING_DATA_ONLY: String = "stacked_ring_data_only"
     const val CHARGE_COLOR: String = "charge_color"
     const val LOW_COLOR: String = "low_color"
     const val SAVER_COLOR: String = "saver_color"
@@ -139,6 +141,8 @@ object SettingsSchema {
         add(definitions, EQUAL_RING_DATA_CARD_END, EQUAL_RING_DATA_CARD_END, Kind.BOOLEAN)
         add(definitions, EQUAL_RING_SINGLE_GAP, EQUAL_RING_SINGLE_GAP, Kind.INTEGER)
         add(definitions, EQUAL_RING_DUAL_GAP, EQUAL_RING_DUAL_GAP, Kind.INTEGER)
+        add(definitions, STACKED_RING_DUAL, STACKED_RING_DUAL, Kind.BOOLEAN)
+        add(definitions, STACKED_RING_DATA_ONLY, STACKED_RING_DATA_ONLY, Kind.BOOLEAN)
         DEFINITIONS = java.util.Collections.unmodifiableList(definitions)
         CURSOR_COLUMNS = cursorColumns(DEFINITIONS)
     }
@@ -149,6 +153,7 @@ object SettingsSchema {
             DualStyle.CAPSULE -> CAPSULE_DATA_ONLY
             DualStyle.DUO -> DUO_DATA_ONLY
             DualStyle.EQUAL_RING -> EQUAL_RING_DATA_ONLY
+            DualStyle.STACKED_RING -> STACKED_RING_DATA_ONLY
             else -> null
         }
     }

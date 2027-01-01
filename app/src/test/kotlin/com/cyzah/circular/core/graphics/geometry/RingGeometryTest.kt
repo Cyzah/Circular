@@ -104,6 +104,41 @@ class RingGeometryTest {
     }
 
     @Test
+    fun stackedTransferRingStartsAboveSignalsAndSkipsHiddenRange() {
+        val geometry = RingGeometry()
+        geometry.setCircularOpenings(DualStyle.STACKED_RING, 14f, 12f, 106f, 104f, 0f, 0f, -25f, 65f, 7.5f)
+        val radius = 46f
+        val hiddenFrom = radius * Math.toRadians(146.0).toFloat()
+        val hiddenTo = radius * Math.toRadians(174.0).toFloat()
+        geometry.setHiddenRanges(floatArrayOf(hiddenFrom, hiddenTo))
+        Assert.assertEquals(60f + radius * kotlin.math.cos(Math.toRadians(25.0)).toFloat(), geometry.startX, .01f)
+        Assert.assertEquals(58f + radius * kotlin.math.sin(Math.toRadians(25.0)).toFloat(), geometry.startY, .01f)
+        Assert.assertEquals(60f + radius * kotlin.math.cos(Math.toRadians(65.0)).toFloat(), geometry.endX, .01f)
+        Assert.assertEquals(58f + radius * kotlin.math.sin(Math.toRadians(65.0)).toFloat(), geometry.endY, .01f)
+        Assert.assertEquals(radius * Math.toRadians(292.0).toFloat(), geometry.length, .01f)
+        Assert.assertTrue(geometry.hasContentCutouts())
+        Assert.assertTrue(geometry.contourPointCount() > 4)
+        Assert.assertEquals(geometry.startX, geometry.pointX(0f), .001f)
+        Assert.assertEquals(geometry.endX, geometry.pointX(geometry.length), .001f)
+        val transfer = RingGeometry()
+        transfer.copyForTransferFrom(geometry)
+        Assert.assertEquals(geometry.length, transfer.length, .001f)
+        Assert.assertEquals(geometry.pointX(geometry.length * .5f), transfer.pointX(transfer.length * .5f), .001f)
+    }
+
+    @Test
+    fun stackedCyclicArcSliversMergeIntoOneVisibleArc() {
+        val starts = floatArrayOf(70.4f, 70.5f, 240f)
+        val ends = floatArrayOf(70.5f, 210f, 330f)
+        val count = StackedRingGeometry.mergeAdjacentVisibleArcs(starts, ends, 3)
+        Assert.assertEquals(2, count)
+        Assert.assertEquals(70.4f, starts[0], EPSILON)
+        Assert.assertEquals(210f, ends[0], EPSILON)
+        Assert.assertEquals(240f, starts[1], EPSILON)
+        Assert.assertEquals(330f, ends[1], EPSILON)
+    }
+
+    @Test
     fun layeredPathStartsRightAndEndsLeftWithFiniteLength() {
         assertCircularPath(
             DualStyle.LAYERED,

@@ -49,8 +49,14 @@ class StyleProfile @JvmOverloads constructor(
             }
             if (style == DualStyle.EQUAL_RING) {
                 return StyleProfile(
-                    27, 80, 58, 110, 50, 120, true, 112, 115, false,
+                    29, 80, 80, 110, 50, 120, false, 112, 115, false,
                     ContentOffsets.DEFAULT, 100
+                )
+            }
+            if (style == DualStyle.STACKED_RING) {
+                return StyleProfile(
+                    29, 100, 90, 110, 85, 130, false, 100, 115, false,
+                    ContentOffsets.DEFAULT, 115
                 )
             }
             return null

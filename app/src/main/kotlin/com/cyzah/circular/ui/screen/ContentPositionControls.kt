@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cyzah.circular.domain.settings.ContentOffsets
+import com.cyzah.circular.domain.settings.DualStyle
 import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.domain.settings.SettingsRowSerializer
 import com.cyzah.circular.domain.settings.StatusBarIconOffset
@@ -48,14 +49,24 @@ internal fun ContentPositionControls(state: SettingsState) {
     ExpandableSection("状态栏整图标位置", statusBarOpen, state.darkTheme, { statusBarOpen = !statusBarOpen }) {
         StatusBarIconPositionControls(state)
     }
+    val stackedRing = state.style() == DualStyle.STACKED_RING
     ExpandableSection("上部开口内容", topOpen, state.darkTheme, { topOpen = !topOpen }) {
-        ContentPositionSlot(state, "上部开口内容", "top_content_offset_x_half_px", "top_content_offset_y_half_px")
+        ContentPositionSlot(
+            state, "上部开口内容", "top_content_offset_x_half_px", "top_content_offset_y_half_px",
+            if (stackedRing) "调整左上角电量数字的位置；未开启“显示电量数字”时此功能不生效。" else null
+        )
     }
     ExpandableSection("环内内容", centerOpen, state.darkTheme, { centerOpen = !centerOpen }) {
-        ContentPositionSlot(state, "环内内容", "center_content_offset_x_half_px", "center_content_offset_y_half_px")
+        ContentPositionSlot(
+            state, "环内内容", "center_content_offset_x_half_px", "center_content_offset_y_half_px",
+            if (stackedRing) "调整环心 Wi-Fi / 网络制式的位置。" else null
+        )
     }
     ExpandableSection("下部开口内容", bottomOpen, state.darkTheme, { bottomOpen = !bottomOpen }) {
-        ContentPositionSlot(state, "下部开口内容", "bottom_content_offset_x_half_px", "bottom_content_offset_y_half_px")
+        ContentPositionSlot(
+            state, "下部开口内容", "bottom_content_offset_x_half_px", "bottom_content_offset_y_half_px",
+            if (stackedRing) "调整右下角信号栏的位置，圆环会自动重新让位。" else null
+        )
     }
     FixedBottomOpeningControls(state)
 }
@@ -149,7 +160,10 @@ private fun FixedBottomOpeningControls(state: SettingsState) {
             Toggle(
                 title = "下部开口大小固定",
                 checked = enabled,
-                summary = "只应用于普通圆环样式",
+                summary = if (style == DualStyle.STACKED_RING)
+                    "固定右下角信号栏的环开口大小"
+                else
+                    "只应用于普通圆环样式",
                 onChange = {
                     saveEditedAngle()
                     state.setBoolean(SettingsSchema.FIXED_BOTTOM_OPENING, it)
@@ -204,13 +218,30 @@ private fun openingAngleTenths(value: String): Int? {
 private fun formatAngleTenths(tenths: Int): String = "${tenths / 10}.${tenths % 10}"
 
 @Composable
-private fun ContentPositionSlot(state: SettingsState, title: String, xKey: String, yKey: String) {
+private fun ContentPositionSlot(
+    state: SettingsState,
+    title: String,
+    xKey: String,
+    yKey: String,
+    description: String? = null
+) {
     val revision = state.revision
     val values = remember(state) { SharedPreferencesSettingsStore(state.prefs) }
     fun read(key: String) = SettingsRowSerializer.contentOffset(
         values, key, key.removeSuffix("_half_px") + "_px")
     val x = remember(revision, xKey) { read(xKey) }
     val y = remember(revision, yKey) { read(yKey) }
+    if (description != null) {
+        Column(modifier = Modifier.fillMaxWidth().padding(
+            start = SettingsContentPadding, end = SettingsContentPadding, top = SettingsContentPadding
+        )) {
+            Text(
+                description,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(SettingsContentPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

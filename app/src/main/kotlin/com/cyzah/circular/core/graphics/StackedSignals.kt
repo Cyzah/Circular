@@ -748,6 +748,45 @@ class StackedSignals {
             return SINGLE_ROW_HEIGHT[max(0, min(BARS - 1, index))]
         }
 
+        /**
+         * Bar layout for the collapsed stacked-ring icon. Each element stores
+         * centreX, centreY, width and height relative to the visible bar block centre,
+         * with the control-center left padding removed and [scale] already applied.
+         */
+        @JvmStatic fun ringBarLayout(dual: Boolean, scale: Float, out: FloatArray) {
+            out.fill(0f, 0, minOf(out.size, ELEMENTS * 4))
+            if (!scale.isFinite() || scale <= 0f) return
+            if (dual) {
+                val baseline = (TOP_ROW_TOP - DEFAULT_GAP - BOTTOM_ROW_HEIGHT) / 2f
+                val midX = BAR_FIRST_X + (BAR_STEP * 1.5f)
+                for (i in 0..<BARS) {
+                    val x = ((BAR_FIRST_X + (BAR_STEP * i)) - midX) * scale
+                    val topHeight = TOP_ROW_BASE + (TOP_ROW_RISE * i)
+                    val topY = (baseline - (topHeight / 2f)) * scale
+                    val topBase = i * 4
+                    out[topBase] = x
+                    out[topBase + 1] = topY
+                    out[topBase + 2] = BAR_WIDTH * scale
+                    out[topBase + 3] = topHeight * scale
+                    val bottomBase = (BARS + i) * 4
+                    out[bottomBase] = x
+                    out[bottomBase + 1] = (baseline + DEFAULT_GAP + (BOTTOM_ROW_HEIGHT / 2f)) * scale
+                    out[bottomBase + 2] = BAR_WIDTH * scale
+                    out[bottomBase + 3] = BOTTOM_ROW_HEIGHT * scale
+                }
+            } else {
+                val midX = (SINGLE_ROW_X[0] + SINGLE_ROW_X[BARS - 1]) / 2f
+                for (i in 0..<BARS) {
+                    val height = SINGLE_ROW_HEIGHT[i]
+                    val base = i * 4
+                    out[base] = (SINGLE_ROW_X[i] - midX) * scale
+                    out[base + 1] = ((SINGLE_ROW_TOP / 2f) - (height / 2f)) * scale
+                    out[base + 2] = SINGLE_ROW_WIDTH * scale
+                    out[base + 3] = height * scale
+                }
+            }
+        }
+
         @JvmStatic fun singleRowHeight(): Float {
             return SINGLE_ROW_TOP
         }

@@ -27,11 +27,13 @@ class RingContentCutouts {
     private var active = false
     private var topContour: RingTopContour? = null
     private var topOutline = FloatArray(0)
+    private var hiddenRanges = EMPTY
 
     fun deactivate() {
         active = false
         topContour = null
         topOutline = EMPTY
+        hiddenRanges = EMPTY
     }
 
     fun topOutline(): FloatArray = topContour?.outline ?: EMPTY
@@ -93,26 +95,38 @@ class RingContentCutouts {
             ring, if (source.active) source.boxes else EMPTY,
             if (source.active) source.originalBoxes else EMPTY, source.padding,
             if (source.active) source.baseline else null, source.overlapAllowances,
-            if (source.active) source.topOutline else EMPTY
+            if (source.active) source.topOutline else EMPTY,
+            if (source.active) source.hiddenRanges else EMPTY
+        )
+    }
+
+    fun updateHiddenRanges(ring: RingGeometry, ranges: FloatArray): Boolean {
+        if (sourceRevision == ring.baseRevision() && hiddenRanges.contentEquals(ranges)) return false
+        return updatePrepared(
+            ring, boxes, originalBoxes, padding, baseline, overlapAllowances, topOutline,
+            sanitizeHidden(ring, ranges)
         )
     }
 
     private fun updatePrepared(
         ring: RingGeometry, requested: FloatArray?, originals: FloatArray?,
         pad: Float, snapshot: Baseline?, preparedAllowances: FloatArray?,
-        requestedOutline: FloatArray = topOutline
+        requestedOutline: FloatArray = topOutline,
+        hiddenOverride: FloatArray? = null
     ): Boolean {
         val values = if (requested == null) EMPTY else requested
         val originalValues = if (snapshot == null || originals == null) EMPTY else originals
         val safePadding = if (java.lang.Float.isFinite(pad)) max(0f, pad) else 0f
+        val hidden = hiddenOverride ?: hiddenRanges
         val calibrationChanged =
             baseline != snapshot || java.lang.Float.compare(padding, safePadding) != 0 || !originalBoxes.contentEquals(
                 originalValues
             )
         val outline = if (RingTopContour.valid(requestedOutline)) requestedOutline else EMPTY
         val outlineChanged = !topOutline.contentEquals(outline)
+        val hiddenChanged = !hiddenRanges.contentEquals(hidden)
         val baseChanged = sourceRevision != ring.baseRevision()
-        if (!baseChanged && !outlineChanged && !calibrationChanged && boxes.contentEquals(values)) return false
+        if (!baseChanged && !outlineChanged && !hiddenChanged && !calibrationChanged && boxes.contentEquals(values)) return false
         if (baseChanged || outlineChanged) {
             topOutline = outline.clone()
             topContour = if (outline.isEmpty()) null else RingTopContour(ring, outline)
@@ -122,6 +136,7 @@ class RingContentCutouts {
         boxes = values.clone()
         originalBoxes = originalValues.clone()
         baseline = snapshot
+        if (hiddenChanged) hiddenRanges = hidden.clone()
         if (calibrationChanged) {
             if (preparedAllowances != null && preparedAllowances.size == originalBoxes.size / 4) {
                 overlapAllowances = preparedAllowances.clone()
@@ -139,7 +154,7 @@ class RingContentCutouts {
             }
         }
         count = 0
-        active = values.size >= 4 || topContour != null
+        active = values.size >= 4 || topContour != null || hiddenRanges.isNotEmpty()
         if (!active) return true
         val boundary = ring.rawContourBoundary()
         if (boundary > 0 && boundary < ring.baseLength()) {
@@ -183,6 +198,13 @@ class RingContentCutouts {
     }
 
     private fun visible(ring: RingGeometry, at: Float): Boolean {
+        if (hiddenRanges.isNotEmpty()) {
+            var i = 0
+            while (i + 1 < hiddenRanges.size) {
+                if (at >= hiddenRanges[i] && at <= hiddenRanges[i + 1]) return false
+                i += 2
+            }
+        }
         if (topContour?.hides(at) == true) return false
         val px = ring.rawPointX(at)
         val py = ring.rawPointY(at)
@@ -467,6 +489,57 @@ class RingContentCutouts {
                 return result
             }
         }
+    }
+
+    private fun sanitizeHidden(ring: RingGeometry, ranges: FloatArray): FloatArray {
+        if (ranges.size < 2) return EMPTY
+        val limit = ring.baseLength()
+        if (!limit.isFinite() || limit <= 0f) return EMPTY
+        val count = ranges.size / 2
+        val pairs = FloatArray(count * 2)
+        var valid = 0
+        for (i in 0 until count) {
+            var start = ranges[i * 2]
+            var end = ranges[i * 2 + 1]
+            if (!start.isFinite() || !end.isFinite()) continue
+            if (start > end) {
+                val swap = start
+                start = end
+                end = swap
+            }
+            start = start.coerceIn(0f, limit)
+            end = end.coerceIn(0f, limit)
+            if (end - start <= 0.0001f) continue
+            pairs[valid * 2] = start
+            pairs[valid * 2 + 1] = end
+            valid++
+        }
+        if (valid == 0) return EMPTY
+        for (i in 1 until valid) {
+            val start = pairs[i * 2]
+            val end = pairs[i * 2 + 1]
+            var j = i - 1
+            while (j >= 0 && pairs[j * 2] > start) {
+                pairs[(j + 1) * 2] = pairs[j * 2]
+                pairs[(j + 1) * 2 + 1] = pairs[j * 2 + 1]
+                j--
+            }
+            pairs[(j + 1) * 2] = start
+            pairs[(j + 1) * 2 + 1] = end
+        }
+        var merged = 0
+        for (i in 0 until valid) {
+            val start = pairs[i * 2]
+            val end = pairs[i * 2 + 1]
+            if (merged > 0 && start <= pairs[(merged - 1) * 2 + 1] + 0.0001f) {
+                if (end > pairs[(merged - 1) * 2 + 1]) pairs[(merged - 1) * 2 + 1] = end
+            } else {
+                pairs[merged * 2] = start
+                pairs[merged * 2 + 1] = end
+                merged++
+            }
+        }
+        return pairs.copyOf(merged * 2)
     }
 
     companion object {

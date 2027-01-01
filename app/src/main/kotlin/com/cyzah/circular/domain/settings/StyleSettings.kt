@@ -18,7 +18,8 @@ class StyleSettings(private val store: Store) {
             store.getBoolean(SettingsSchema.GROUPED_DOTS, false),
             store.getBoolean(SettingsSchema.CAPSULE_DUAL, false),
             store.getBoolean(SettingsSchema.DUO_DUAL, false),
-            store.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false)
+            store.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false),
+            store.getBoolean(SettingsSchema.STACKED_RING_DUAL, false)
         )
     }
 
@@ -28,12 +29,13 @@ class StyleSettings(private val store: Store) {
         val configuredSize = DisplayPolicy.size(store.getInt(SettingsSchema.SIZE, 24))
         val size = SizePolicy.clamp(style, configuredSize)
         val swap = store.getBoolean(SettingsSchema.SWAP_CONTENTS, false)
-        if (configuredSize != size || ((style == DualStyle.DUO || style == DualStyle.EQUAL_RING) && swap)) {
+        if (configuredSize != size || ((style == DualStyle.DUO || style == DualStyle.EQUAL_RING || style == DualStyle.STACKED_RING) && swap)) {
             store.edit()!!.putInt(SettingsSchema.SIZE, size)!!
                 .putBoolean(
                     com.cyzah.circular.domain.settings.SettingsSchema.SWAP_CONTENTS,
                     style != com.cyzah.circular.domain.settings.DualStyle.DUO
-                            && style != com.cyzah.circular.domain.settings.DualStyle.EQUAL_RING && swap
+                            && style != com.cyzah.circular.domain.settings.DualStyle.EQUAL_RING
+                            && style != com.cyzah.circular.domain.settings.DualStyle.STACKED_RING && swap
                 )!!
                 .apply()
             changed = true
@@ -81,6 +83,10 @@ class StyleSettings(private val store: Store) {
                 com.cyzah.circular.domain.settings.SettingsSchema.EQUAL_RING_DUAL,
                 target == com.cyzah.circular.domain.settings.DualStyle.EQUAL_RING
             )!!
+            .putBoolean(
+                com.cyzah.circular.domain.settings.SettingsSchema.STACKED_RING_DUAL,
+                target == com.cyzah.circular.domain.settings.DualStyle.STACKED_RING
+            )!!
             .putString(profileKey(target), profile.encode())
         writeProfile(editor, profile)
         editor.apply()
@@ -116,7 +122,8 @@ class StyleSettings(private val store: Store) {
 
         private fun normalized(style: DualStyle?, profile: StyleProfile, firstVisit: Boolean): StyleProfile {
             val size = SizePolicy.clamp(style, profile.size)
-            val swap = style != DualStyle.DUO && style != DualStyle.EQUAL_RING && profile.swapContents
+            val swap = style != DualStyle.DUO && style != DualStyle.EQUAL_RING
+                    && style != DualStyle.STACKED_RING && profile.swapContents
             if (!firstVisit && size == profile.size && swap == profile.swapContents) {
                 return profile
             }

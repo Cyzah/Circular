@@ -132,6 +132,14 @@ class SessionSettings private constructor(
         return appearance.equalRingDualGap()
     }
 
+    fun stackedRingDual(): Boolean {
+        return appearance.stackedRingDual()
+    }
+
+    fun stackedRingDataOnly(): Boolean {
+        return appearance.stackedRingDataOnly()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return appearance.dataOnlyFor(style)
     }

@@ -28,10 +28,11 @@ internal fun IconScaleScreen(state: SettingsState) {
     val style = remember(state.revision) { state.style() }
     val singleDuo = style == DualStyle.DUO && (!state.dualSimAvailable || state.dataOnly(DualStyle.DUO))
     val equalRing = style == DualStyle.EQUAL_RING
+    val stackedRing = style == DualStyle.STACKED_RING
     Section("图标比例") {
         IntSlider("整体尺寸", DisplayPolicy.size(state.int("size", 24)), SizePolicy.minimum(style), SizePolicy.maximum(style), suffix = " dp", onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("size", it) }) { state.setIntContinuously("size", it) }
         IntSlider("电量环粗细", ConfigProvider.ringWeight(state.prefs), 80, 180, 5, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("weight_v2", it) }) { state.setIntContinuously("weight_v2", it) }
-        IntSlider(if (singleDuo) "信号栏粗细" else if (equalRing) "信号环粗细" else "信号点粗细", ConfigProvider.signalWeight(state.prefs), 80, 180, 5, summary = if (singleDuo) "信号点在中间时" else null, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("signal_weight_v2", it) }) { state.setIntContinuously("signal_weight_v2", it) }
+        IntSlider(if (singleDuo || stackedRing) "信号栏粗细" else if (equalRing) "信号环粗细" else "信号点粗细", ConfigProvider.signalWeight(state.prefs), 80, 180, 5, summary = if (singleDuo) "信号点在中间时" else null, onChangeFinished = state::flushSettings, onDiscreteChange = { state.setInt("signal_weight_v2", it) }) { state.setIntContinuously("signal_weight_v2", it) }
         if (equalRing) {
             val dualRing = state.dualSimAvailable && !state.dataOnly(DualStyle.EQUAL_RING)
             val gapKey = if (dualRing) SettingsSchema.EQUAL_RING_DUAL_GAP else SettingsSchema.EQUAL_RING_SINGLE_GAP

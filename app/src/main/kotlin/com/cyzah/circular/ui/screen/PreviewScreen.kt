@@ -61,6 +61,7 @@ internal fun PreviewScreen(state: SettingsState) {
                     "卡一信号（${equalRingSide(vertical, cardOneEnd)}）" to
                         "卡二信号（${equalRingSide(vertical, !cardOneEnd)}）"
                 }
+                DualStyle.STACKED_RING -> "卡一信号（上排4条）" to "卡二信号（下排4条）"
                 else -> "卡一信号（内侧三点）" to "卡二信号（外侧四点）"
             }
             IntSlider(labels.first, scene.secondaryLevel.coerceAtLeast(0), 0, 4, suffix = "/4",

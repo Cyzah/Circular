@@ -679,7 +679,8 @@ class IconSessionPainter {
             appearanceSettings(owner)!!.groupedDots(),
             appearanceSettings(owner)!!.capsuleDual(),
             appearanceSettings(owner)!!.duoDual(),
-            appearanceSettings(owner)!!.equalRingDual()
+            appearanceSettings(owner)!!.equalRingDual(),
+            appearanceSettings(owner)!!.stackedRingDual()
         )
         val density = owner.battery.getResources()
             .getDisplayMetrics().density

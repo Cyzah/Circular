@@ -134,6 +134,12 @@ class RingGeometry {
         updateCutoutEndpoints()
     }
 
+    /** Hides source-distance ranges along the raw circular contour without using box cutouts. */
+    fun setHiddenRanges(ranges: FloatArray) {
+        if (!cutouts.updateHiddenRanges(this, ranges)) return
+        updateCutoutEndpoints()
+    }
+
     fun setContentCutouts(
         movedBoxes: FloatArray?, originalBoxes: FloatArray?,
         padding: Float, referenceGeometry: RingGeometry?

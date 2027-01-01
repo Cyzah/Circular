@@ -410,6 +410,10 @@ class CircularRingArcRenderer {
             .toFloat().coerceIn(0.0f, 360.0f)
         if (sweep <= ANGLE_EPSILON) return
         this.positionedOval.set(geometry.left, geometry.top, geometry.right, geometry.bottom)
+        if (sweep >= 359.999f) {
+            canvas.drawOval(this.positionedOval, paint)
+            return
+        }
         canvas.drawArc(this.positionedOval, start, sweep, false, paint)
     }
 

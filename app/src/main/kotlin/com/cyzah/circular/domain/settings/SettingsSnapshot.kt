@@ -49,7 +49,9 @@ class SettingsSnapshot private constructor(
     private val equalRingVertical: Boolean,
     private val equalRingDataCardEnd: Boolean,
     private val equalRingSingleGap: Int,
-    private val equalRingDualGap: Int
+    private val equalRingDualGap: Int,
+    private val stackedRingDual: Boolean,
+    private val stackedRingDataOnly: Boolean
 ) {
     fun mode(): Int {
         return mode
@@ -73,6 +75,8 @@ class SettingsSnapshot private constructor(
                 && equalRingDataCardEnd == other.equalRingDataCardEnd
                 && equalRingSingleGap == other.equalRingSingleGap
                 && equalRingDualGap == other.equalRingDualGap
+                && stackedRingDual == other.stackedRingDual
+                && stackedRingDataOnly == other.stackedRingDataOnly
     }
 
     fun size(): Int {
@@ -169,8 +173,16 @@ class SettingsSnapshot private constructor(
         return equalRingDualGap
     }
 
+    fun stackedRingDual(): Boolean {
+        return stackedRingDual
+    }
+
+    fun stackedRingDataOnly(): Boolean {
+        return stackedRingDataOnly
+    }
+
     fun dualStyle(): DualStyle {
-        return DualStyle.Companion.from(groupedDots, capsuleDual, duoDual, equalRingDual)
+        return DualStyle.Companion.from(groupedDots, capsuleDual, duoDual, equalRingDual, stackedRingDual)
     }
 
     fun dataOnlyFor(style: DualStyle?): Boolean {
@@ -179,6 +191,7 @@ class SettingsSnapshot private constructor(
             DualStyle.CAPSULE -> capsuleDataOnly
             DualStyle.DUO -> duoDataOnly
             DualStyle.EQUAL_RING -> equalRingDataOnly
+            DualStyle.STACKED_RING -> stackedRingDataOnly
             else -> false
         }
     }
@@ -343,7 +356,8 @@ class SettingsSnapshot private constructor(
             val capsule = values.getBoolean(SettingsSchema.CAPSULE_DUAL, false)
             val duo = values.getBoolean(SettingsSchema.DUO_DUAL, false)
             val equalRing = values.getBoolean(SettingsSchema.EQUAL_RING_DUAL, false)
-            val style: DualStyle? = DualStyle.Companion.from(grouped, capsule, duo, equalRing)
+            val stackedRing = values.getBoolean(SettingsSchema.STACKED_RING_DUAL, false)
+            val style: DualStyle? = DualStyle.Companion.from(grouped, capsule, duo, equalRing, stackedRing)
             val activeSize = DisplayPolicy.size(values.getInt(SettingsSchema.SIZE, 24))
             val batterySize = if (style == DualStyle.DUO)
                 activeSize
@@ -441,7 +455,9 @@ class SettingsSnapshot private constructor(
                 values.getBoolean(SettingsSchema.EQUAL_RING_VERTICAL, false),
                 values.getBoolean(SettingsSchema.EQUAL_RING_DATA_CARD_END, false),
                 SettingsRowSerializer.equalRingSingleGap(values),
-                SettingsRowSerializer.equalRingDualGap(values)
+                SettingsRowSerializer.equalRingDualGap(values),
+                style == DualStyle.STACKED_RING,
+                values.getBoolean(SettingsSchema.STACKED_RING_DATA_ONLY, false)
             )
         }
 

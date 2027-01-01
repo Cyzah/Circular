@@ -158,6 +158,14 @@ class AppearanceSettings private constructor(
         return snapshot.equalRingDualGap()
     }
 
+    fun stackedRingDual(): Boolean {
+        return snapshot.stackedRingDual()
+    }
+
+    fun stackedRingDataOnly(): Boolean {
+        return snapshot.stackedRingDataOnly()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return snapshot.dataOnlyFor(style)
     }

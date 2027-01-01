@@ -46,15 +46,15 @@ class IconPainter {
     @JvmField val wifiGlyphs: WifiGlyphRenderer = WifiGlyphRenderer()
     internal val capsuleRenderer = CapsuleStyleRenderer()
     private val duoSignals = DuoSignalRenderer()
-    internal val equalRingRenderer: EqualRingRenderer = EqualRingRenderer()
-    @JvmField var equalRingDual: Boolean = false; @JvmField var equalRingVertical: Boolean = false; @JvmField var equalRingDataCardEnd: Boolean = false
+    internal val equalRingRenderer: EqualRingRenderer = EqualRingRenderer(); internal val stackedRingRenderer: StackedRingRenderer = StackedRingRenderer()
+    @JvmField var stackedRingDual: Boolean = false; @JvmField var equalRingDual: Boolean = false; @JvmField var equalRingVertical: Boolean = false; @JvmField var equalRingDataCardEnd: Boolean = false
     internal val duoRenderer: DuoStyleRenderer
     @JvmField val textPaint: StatusNumberPaint = StatusNumberPaint()
     @JvmField val networkPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     /** 制式文字的小号后缀（"5GA" 的 A、"5G+" 的 +），与 networkPaint 同色同字重  */
     @JvmField val suffixPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val technologyRenderer = TechnologyRenderer()
-    private var compactTechnology = false
+    internal var compactTechnology = false
     @JvmField var technologyWeightPercent: Int = -1
     private var batteryWeightPercent = -1
     @JvmField var percentScale: Int = 100
@@ -325,14 +325,10 @@ class IconPainter {
         return topContent.finish(RingContentOutline.TOP_CLEARANCE)
     }
     fun wifiContentSlot(state: IconState): Int {
-        return if (this.capsuleDual || (this.duoRenderer.enabled()))
-            1
-        else
-            if (this.swapContents) 0 else 1
+        return if (this.stackedRingDual || this.capsuleDual || this.duoRenderer.enabled() || !this.swapContents) 1 else 0
     }
     fun technologyContentSlot(state: IconState): Int {
-        if (this.duoRenderer.enabled()) return 2
-        return if (this.capsuleDual) 1 else if (this.swapContents) 0 else 1
+        return if (this.stackedRingDual || this.capsuleDual || (!this.duoRenderer.enabled() && !this.swapContents)) 1 else if (this.duoRenderer.enabled()) 2 else 0
     }
     fun technologyScalePercent(): Int {
         return technologyPercent
@@ -506,7 +502,7 @@ class IconPainter {
     fun setCapsuleDual(z: Boolean) {
         this.capsuleDual = z
     }
-    fun setDuoDual(z: Boolean) { this.duoRenderer.setEnabled(z) }
+    fun setDuoDual(z: Boolean) { this.duoRenderer.setEnabled(z) }; fun setStackedRingDual(z: Boolean) { this.stackedRingDual = z }
     fun setEqualRingDual(z: Boolean, vertical: Boolean = false, dataCardEnd: Boolean = false, singleGap: Float = EqualRingGeometry.DEFAULT_SINGLE_GAP_DEGREES.toFloat(), dualGap: Float = EqualRingGeometry.DEFAULT_DUAL_GAP_DEGREES.toFloat()) { this.equalRingDual = z; this.equalRingVertical = vertical; this.equalRingDataCardEnd = dataCardEnd; this.equalRingRenderer.setSignalGaps(singleGap, dualGap) }
     fun setDuoWifiProgress(f: Float) {
         this.duoWifiProgressValue = Motion.clamp(f)
@@ -541,6 +537,7 @@ class IconPainter {
             this.duoRenderer.updateRingGeometry(this, iconState)
             return
         }
+        if (this.stackedRingDual) { applyStackedRingGeometry(iconState); return }
         if (this.equalRingDual) {
             this.batteryRingGeometry.setCircularOpenings(DualStyle.EQUAL_RING, ring.left, ring.top, ring.right, ring.bottom, 0f, 0f, 0f, 0f, 7.5f * this.weight)
             return
@@ -581,6 +578,7 @@ class IconPainter {
         val savedAlign = this.textPaint.getTextAlign()
         try {
             this.textPaint.setTextAlign(Align.LEFT)
+            if (this.stackedRingDual) { this.stackedRingRenderer.readoutBounds(this, state, out, includeGlyph); return }
             if (this.equalRingDual) { this.equalRingRenderer.readoutBounds(this, state, out, includeGlyph); return }
             if (this.capsuleDual) {
                 this.capsuleRenderer.batteryReadoutBounds(this, state, out, includeGlyph)
@@ -667,6 +665,7 @@ class IconPainter {
                 - (bounds.top + bounds.bottom) / 2.0f)
     }
     fun anchorY(i: Int, iconState: IconState): Float {
+        if (this.stackedRingDual) return stackedRingAnchorY(i, iconState)
         if (this.equalRingDual) return anchorYInternal(i, iconState)
         return anchorYInternal(i, iconState) + (if (i == 1) contentY(wifiContentSlot(iconState)) else 0f)
     }
@@ -868,7 +867,7 @@ class IconPainter {
         }
     }
     internal fun currentDualStyle(): DualStyle {
-        if (this.equalRingDual) return DualStyle.EQUAL_RING
+        if (this.stackedRingDual) return DualStyle.STACKED_RING; if (this.equalRingDual) return DualStyle.EQUAL_RING
         if (this.capsuleDual) return DualStyle.CAPSULE
         if (this.duoRenderer.enabled()) {
             return DualStyle.DUO
@@ -919,7 +918,7 @@ class IconPainter {
         }
     }
     fun centreBaseline(iconState: IconState): Float {
-        if (this.equalRingDual) {
+        if (this.stackedRingDual) return stackedRingCentreBaseline(); if (this.equalRingDual) {
             this.compactTechnology = false
             this.networkPaint.setTextSize(AppearanceScale.technologyTextSize(this.technologyPercent))
             this.networkPaint.getFontMetrics(this.textMetrics)
@@ -942,7 +941,7 @@ class IconPainter {
                 + contentY(technologyContentSlot(iconState)))
     }
     fun centreTextSize(): Float {
-        if (this.equalRingDual) return AppearanceScale.technologyTextSize(this.technologyPercent)
+        if (this.stackedRingDual || this.equalRingDual) return AppearanceScale.technologyTextSize(this.technologyPercent)
         return this.networkPaint.getTextSize()
     }
     fun duoTechnologyTextSize(state: IconState): Float {
@@ -1035,19 +1034,18 @@ class IconPainter {
     fun regularWifiScale(): Float {
         return this.wifiScale
     }
-    fun wifiReadoutCentreX(state: IconState): Float {
-        if (this.equalRingDual) return this.ring.centerX()
-        return if (this.capsuleDual) capsuleTextX(state) else 60.0f + contentX(wifiContentSlot(state))
+    fun wifiReadoutCentreX(state: IconState): Float { return if (this.stackedRingDual) stackedRingWifiCentreX()
+        else if (this.equalRingDual) this.ring.centerX()
+        else if (this.capsuleDual) capsuleTextX(state) else 60.0f + contentX(wifiContentSlot(state))
     }
-    fun wifiReadoutCentreY(state: IconState): Float {
+    fun wifiReadoutCentreY(state: IconState): Float { if (this.stackedRingDual) return stackedRingWifiCentreY()
         if (this.equalRingDual) return if (this.showPercent) EqualRingGeometry.wifiEyebrowY(this.ring.centerY()) else this.ring.centerY()
         if (this.swapContents) prepareNetworkHeader(state)
         return (WifiEndpointGeometry.centreY(
             currentDualStyle(), state.iconDualSim(), this.swapContents, this.showPercent, normalWifiY(), this.headerY, this.wifiGlyphs.bounds().centerY(), this.wifiScale
         ) + contentY(wifiContentSlot(state)))
     }
-    fun wifiReadoutScale(state: IconState): Float {
-        if (this.equalRingDual) return this.wifiScale
+    fun wifiReadoutScale(state: IconState): Float { if (this.stackedRingDual || this.equalRingDual) return this.wifiScale
         return if (this.capsuleDual) capsuleWifiScale(state) else this.wifiScale
     }
     fun wifiGlyphLevel(state: IconState): Int {
@@ -1172,11 +1170,8 @@ class IconPainter {
             val iBatteryTint = DisplayPolicy.batteryTint(
                 iconState.battery, iconState.charging, iconState.powerSave, iconState.performanceMode, z, i, this.lowBatteryThreshold, this.chargeColor, this.lowColor, this.saverColor, this.performanceColor
             )
-            if (this.equalRingDual) {
-                if ((i2 and 1) != 0) {
-                    updateBatteryRingGeometry(iconState)
-                    equalRingRenderer.draw(canvas2, this, iconState, iBatteryTint, i, i2)
-                }
+            if (this.stackedRingDual || this.equalRingDual) {
+                if ((i2 and 1) != 0) { if (this.stackedRingDual) { this.compactTechnology = false; stackedRingRenderer.draw(canvas2, this, iconState, iBatteryTint, i, i2) } else { updateBatteryRingGeometry(iconState); equalRingRenderer.draw(canvas2, this, iconState, iBatteryTint, i, i2) } }
                 return
             }
             if (this.capsuleDual) {

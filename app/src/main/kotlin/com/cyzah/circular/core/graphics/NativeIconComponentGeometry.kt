@@ -5,6 +5,7 @@ import com.cyzah.circular.core.graphics.geometry.DuoLayout
 import com.cyzah.circular.core.graphics.geometry.EqualRingGeometry
 import com.cyzah.circular.core.graphics.geometry.IconGeometry
 import com.cyzah.circular.core.graphics.geometry.RingGapPolicy
+import com.cyzah.circular.core.graphics.geometry.StackedRingGeometry
 import com.cyzah.circular.core.network.IconState
 import kotlin.math.max
 
@@ -94,6 +95,11 @@ internal object NativeIconComponentGeometry {
         val centreY: Float
         val scale: Float
         when {
+            stackedRingDual -> {
+                centreX = ring.centerX() + contentX(1)
+                centreY = ring.centerY() + StackedRingGeometry.WIFI_DY + contentY(1)
+                scale = wifiScale
+            }
             equalRingDual -> {
                 centreX = ring.centerX()
                 centreY = if (showPercent) EqualRingGeometry.wifiEyebrowY(ring.centerY()) else ring.centerY()
@@ -142,6 +148,54 @@ internal object NativeIconComponentGeometry {
         var included = false
         val offsetX = contentX(2)
         val offsetY = contentY(2)
+        if (stackedRingDual) {
+            val cx = ring.centerX()
+            val cy = ring.centerY()
+            val layoutDual = state.iconDualSim()
+            val blockCx = cx + StackedRingGeometry.signalOffsetX(layoutDual) + offsetX
+            val blockCy = cy + StackedRingGeometry.signalOffsetY(layoutDual) + offsetY
+            val layout = FloatArray(StackedSignals.ELEMENTS * 4)
+            StackedSignals.ringBarLayout(
+                layoutDual,
+                StackedRingGeometry.BAR_SCALE * signalWeight,
+                layout
+            )
+            val rows = if (layoutDual) StackedSignals.ROWS else 1
+            val dataCardRow = if (state.mobileIsSlot0()) 0 else 1
+            for (row in 0 until rows) {
+                if (layoutDual && cardIndex >= 0 && cardIndex != row) continue
+                var rowTop = Float.POSITIVE_INFINITY
+                var rowBottom = Float.NEGATIVE_INFINITY
+                var widest = 0f
+                for (i in 0..<StackedSignals.BARS) {
+                    val base = (row * StackedSignals.BARS + i) * 4
+                    val w = layout[base + 2]
+                    val h = layout[base + 3]
+                    if (w <= 0f || h <= 0f) continue
+                    val x = blockCx + layout[base]
+                    val y = blockCy + layout[base + 1]
+                    included = includeInk(
+                        out, x - w / 2f, y - h / 2f, x + w / 2f, y + h / 2f, included
+                    )
+                    rowTop = minOf(rowTop, y - h / 2f)
+                    rowBottom = maxOf(rowBottom, y + h / 2f)
+                    widest = max(widest, max(w, h))
+                }
+                val cross = if (layoutDual) {
+                    if (row == 0) state.card1Cross() else state.card2Cross()
+                } else if (state.dualSim() && state.dataOnlyDual) {
+                    if (dataCardRow == 0) state.card1Cross() else state.card2Cross()
+                } else {
+                    state.showMobileCross()
+                }
+                if (cross && rowTop.isFinite() && rowBottom.isFinite()) {
+                    included = includeCross(
+                        painter, out, blockCx, (rowTop + rowBottom) / 2f, widest / 2f, included
+                    )
+                }
+            }
+            return@with included && finiteRect(out)
+        }
         if (equalRingDual) {
             val cx = ring.centerX()
             val cy = ring.centerY()

@@ -11,7 +11,7 @@ object AppearanceProjectionOracle {
         "technologyWeight", "wifiScale", "technologyScale", "percentScale", "percentWeight",
         "swapContents", "keepMergedShade", "stackedShade", "groupedDots", "capsuleDual", "duoDual",
         "equalRingDual", "equalRingDataOnly", "equalRingVertical", "equalRingDataCardEnd",
-        "equalRingSingleGap", "equalRingDualGap",
+        "equalRingSingleGap", "equalRingDualGap", "stackedRingDual", "stackedRingDataOnly",
         "chargeColor", "lowColor", "saverColor", "performanceColor", "lowBatteryThreshold",
         "showPercent", "coloured", "dualStyle", "batteryNumberPlacement"
     )
@@ -29,6 +29,8 @@ object AppearanceProjectionOracle {
         values.values.put("equal_ring_data_card_end", false)
         values.values.put("equal_ring_single_gap", 20)
         values.values.put("equal_ring_dual_gap", 22)
+        values.values.put("stacked_ring_dual", style == DualStyle.STACKED_RING)
+        values.values.put("stacked_ring_data_only", false)
         values.values.put("keep_merged_shade", keep)
         values.values.put("stacked_shade", true)
         values.values.put("swap_contents", true)
@@ -81,6 +83,7 @@ object AppearanceProjectionOracle {
             if (cc) 125 else if (legacy) 100 else 155, true, keep, true, style == DualStyle.GROUPED,
             style == DualStyle.CAPSULE, style == DualStyle.DUO,
             style == DualStyle.EQUAL_RING, false, false, false, 20, 22,
+            style == DualStyle.STACKED_RING, false,
             -0xeeddcd, -0xddccbc, -0xccbbab, -0xbbaa9a, 17,
             false,
             false, style, BatteryNumberPlacement.from(placement)
