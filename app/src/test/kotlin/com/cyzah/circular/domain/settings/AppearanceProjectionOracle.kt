@@ -10,7 +10,7 @@ object AppearanceProjectionOracle {
         "mode", "size", "batterySize", "weight", "signalWeight", "duoSingleDotWeight", "wifiWeight",
         "technologyWeight", "wifiScale", "technologyScale", "percentScale", "percentWeight",
         "swapContents", "keepMergedShade", "stackedShade", "groupedDots", "capsuleDual", "duoDual",
-        "equalRingDual", "equalRingDataOnly",
+        "equalRingDual", "equalRingDataOnly", "equalRingVertical",
         "chargeColor", "lowColor", "saverColor", "performanceColor", "lowBatteryThreshold",
         "showPercent", "coloured", "dualStyle", "batteryNumberPlacement"
     )
@@ -24,6 +24,7 @@ object AppearanceProjectionOracle {
         values.values.put("duo_dual", style == DualStyle.DUO)
         values.values.put("equal_ring_dual", style == DualStyle.EQUAL_RING)
         values.values.put("equal_ring_data_only", false)
+        values.values.put("equal_ring_vertical", false)
         values.values.put("keep_merged_shade", keep)
         values.values.put("stacked_shade", true)
         values.values.put("swap_contents", true)
@@ -75,7 +76,7 @@ object AppearanceProjectionOracle {
             if (cc) 105 else if (legacy) 100 else 80,
             if (cc) 125 else if (legacy) 100 else 155, true, keep, true, style == DualStyle.GROUPED,
             style == DualStyle.CAPSULE, style == DualStyle.DUO,
-            style == DualStyle.EQUAL_RING, false,
+            style == DualStyle.EQUAL_RING, false, false,
             -0xeeddcd, -0xddccbc, -0xccbbab, -0xbbaa9a, 17,
             false,
             false, style, BatteryNumberPlacement.from(placement)

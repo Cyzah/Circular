@@ -343,6 +343,7 @@ class StackedOverlayRenderer {
             val radiusPx = EqualRingGeometry.SIGNAL_RADIUS * unit
             val strokePx = EqualRingGeometry.signalStroke(endpointPainter.signalWeight) * unit
             val seedRadius = strokePx / 2.0f
+            val vertical = endpointPainter.equalRingVertical
             target.mergeFade.fill(false)
             if (!dual) {
                 val level = EqualRingGeometry.litCount(state.singleBars())
@@ -382,7 +383,7 @@ class StackedOverlayRenderer {
             } else {
                 val primaryLevel = EqualRingGeometry.litCount(state.card1Bars())
                 val secondaryLevel = EqualRingGeometry.litCount(state.card2Bars())
-                val primary = EqualRingGeometry.segmentCenters(true, false)
+                val primary = EqualRingGeometry.segmentCenters(true, false, vertical)
                 for (i in 0..<StackedSignals.BARS) {
                     val angle = primary[i]
                     target.x[i] = ringCx + EqualRingGeometry.pointX(0.0f, radiusPx, angle)
@@ -390,7 +391,7 @@ class StackedOverlayRenderer {
                     target.radius[i] = seedRadius
                     target.alpha[i] = if (i < primaryLevel) 1.0f else EqualRingGeometry.UNLIT_ALPHA
                 }
-                val secondary = EqualRingGeometry.segmentCenters(true, true)
+                val secondary = EqualRingGeometry.segmentCenters(true, true, vertical)
                 for (i in 0..<StackedSignals.BARS) {
                     val element = StackedSignals.BARS + i
                     val angle = secondary[i]
@@ -676,7 +677,8 @@ class StackedOverlayRenderer {
                 hScale,
                 dual,
                 dataOnly,
-                dataCardRow
+                dataCardRow,
+                endpointPainter.equalRingVertical
             )
         } else {
             stacked.drawElements(
@@ -736,6 +738,8 @@ class StackedOverlayRenderer {
             val ringCx = trinityLeft + endpointPainter.ring.centerX() * unit
             val ringCy = trinityTop + endpointPainter.ring.centerY() * unit
             val radius = EqualRingGeometry.SIGNAL_RADIUS * unit
+            val vertical = endpointPainter.equalRingVertical
+            val crossDual = dual && !dataOnly
             for (row in 0 until rows) {
                 if (dataOnly && row != dataCardRow) {
                     target.rowCrossX[row] = 0f
@@ -743,20 +747,9 @@ class StackedOverlayRenderer {
                     target.rowCrossWeight[row] = 0f
                     continue
                 }
-                when {
-                    !dual || dataOnly -> {
-                        target.rowCrossX[row] = ringCx
-                        target.rowCrossY[row] = ringCy + radius
-                    }
-                    row == 0 -> {
-                        target.rowCrossX[row] = ringCx - radius
-                        target.rowCrossY[row] = ringCy
-                    }
-                    else -> {
-                        target.rowCrossX[row] = ringCx + radius
-                        target.rowCrossY[row] = ringCy
-                    }
-                }
+                val angle = EqualRingGeometry.crossAngle(crossDual, vertical, row == 1)
+                target.rowCrossX[row] = ringCx + EqualRingGeometry.pointX(0f, radius, angle)
+                target.rowCrossY[row] = ringCy + EqualRingGeometry.pointY(0f, radius, angle)
                 target.rowCrossWeight[row] = endpointPainter.signalWeight * unit
             }
             return

@@ -35,9 +35,12 @@ object EqualRingGeometry {
     val SINGLE_CENTERS: FloatArray = floatArrayOf(135.0f, 225.0f, 315.0f, 45.0f)
     const val SINGLE_HALF_SPAN: Float = 38.0f
 
-    /** Dual SIM: left half fills bottom -> top clockwise; right half bottom -> top counter-clockwise. */
+    /** Dual SIM left/right: left half fills bottom -> top clockwise; right half bottom -> top counter-clockwise. */
     val DUAL_PRIMARY_CENTERS: FloatArray = floatArrayOf(112.5f, 157.5f, 202.5f, 247.5f)
     val DUAL_SECONDARY_CENTERS: FloatArray = floatArrayOf(67.5f, 22.5f, 337.5f, 292.5f)
+    /** Dual SIM top/bottom: top four (card one) fill left -> right; bottom four (card two) fill left -> right. */
+    val DUAL_VERTICAL_PRIMARY_CENTERS: FloatArray = floatArrayOf(202.5f, 247.5f, 292.5f, 337.5f)
+    val DUAL_VERTICAL_SECONDARY_CENTERS: FloatArray = floatArrayOf(157.5f, 112.5f, 67.5f, 22.5f)
     const val DUAL_HALF_SPAN: Float = 15.0f
 
     @JvmStatic fun signalStroke(signalWeight: Float): Float {
@@ -56,11 +59,25 @@ object EqualRingGeometry {
         return centerY + DIGITS_DY
     }
 
-    @JvmStatic fun segmentCenters(dual: Boolean, secondary: Boolean): FloatArray {
+    @JvmStatic fun segmentCenters(dual: Boolean, secondary: Boolean, vertical: Boolean = false): FloatArray {
         if (!dual) {
             return SINGLE_CENTERS
         }
+        if (vertical) {
+            return if (secondary) DUAL_VERTICAL_SECONDARY_CENTERS else DUAL_VERTICAL_PRIMARY_CENTERS
+        }
         return if (secondary) DUAL_SECONDARY_CENTERS else DUAL_PRIMARY_CENTERS
+    }
+
+    /** Angle of the no-service cross gap for one card: bottom for single, left/right or top/bottom for dual. */
+    @JvmStatic fun crossAngle(dual: Boolean, vertical: Boolean, secondary: Boolean): Float {
+        if (!dual) {
+            return 90.0f
+        }
+        if (vertical) {
+            return if (secondary) 90.0f else 270.0f
+        }
+        return if (secondary) 0.0f else 180.0f
     }
 
     @JvmStatic fun halfSpan(dual: Boolean): Float {
@@ -88,9 +105,16 @@ object EqualRingGeometry {
      * Bounds of the 4 arcs belonging to one card, including stroke width. Used by
      * [com.cyzah.circular.core.graphics.NativeIconComponentGeometry].
      */
-    @JvmStatic fun arcBounds(dual: Boolean, secondary: Boolean, centerX: Float, centerY: Float, stroke: Float): FloatArray {
+    @JvmStatic fun arcBounds(
+        dual: Boolean,
+        secondary: Boolean,
+        centerX: Float,
+        centerY: Float,
+        stroke: Float,
+        vertical: Boolean = false
+    ): FloatArray {
         val out = FloatArray(4)
-        val centers = segmentCenters(dual, secondary)
+        val centers = segmentCenters(dual, secondary, vertical)
         val half = halfSpan(dual)
         val halfStroke = stroke / 2.0f
         var left = Float.MAX_VALUE

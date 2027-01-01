@@ -48,6 +48,42 @@ class EqualRingGeometryTest {
     }
 
     @Test
+    fun verticalDualCardsFillLeftToRightOnTopAndBottomHalves() {
+        val top = EqualRingGeometry.segmentCenters(true, false, true)
+        val bottom = EqualRingGeometry.segmentCenters(true, true, true)
+        Assert.assertArrayEquals(floatArrayOf(202.5f, 247.5f, 292.5f, 337.5f), top, EPSILON)
+        Assert.assertArrayEquals(floatArrayOf(157.5f, 112.5f, 67.5f, 22.5f), bottom, EPSILON)
+        for (i in 0..3) {
+            val topX = EqualRingGeometry.pointX(0f, EqualRingGeometry.SIGNAL_RADIUS, top[i])
+            val topY = EqualRingGeometry.pointY(0f, EqualRingGeometry.SIGNAL_RADIUS, top[i])
+            val bottomX = EqualRingGeometry.pointX(0f, EqualRingGeometry.SIGNAL_RADIUS, bottom[i])
+            val bottomY = EqualRingGeometry.pointY(0f, EqualRingGeometry.SIGNAL_RADIUS, bottom[i])
+            Assert.assertTrue("top card stays above the ring centre", topY < 0f)
+            Assert.assertTrue("bottom card stays below the ring centre", bottomY > 0f)
+            if (i > 0) {
+                val previousTopX = EqualRingGeometry.pointX(0f, EqualRingGeometry.SIGNAL_RADIUS, top[i - 1])
+                val previousBottomX = EqualRingGeometry.pointX(0f, EqualRingGeometry.SIGNAL_RADIUS, bottom[i - 1])
+                Assert.assertTrue("top card lights left to right", topX > previousTopX)
+                Assert.assertTrue("bottom card lights left to right", bottomX > previousBottomX)
+            }
+        }
+        val topBounds = EqualRingGeometry.arcBounds(true, false, 60f, 58f, 5.8f, true)
+        val bottomBounds = EqualRingGeometry.arcBounds(true, true, 60f, 58f, 5.8f, true)
+        Assert.assertTrue("top card occupies the upper half", topBounds[3] < 58f)
+        Assert.assertTrue("bottom card occupies the lower half", bottomBounds[1] > 58f)
+    }
+
+    @Test
+    fun crossAnglesFollowSingleAndDualArrangement() {
+        Assert.assertEquals(90f, EqualRingGeometry.crossAngle(false, false, false), EPSILON)
+        Assert.assertEquals(90f, EqualRingGeometry.crossAngle(false, true, false), EPSILON)
+        Assert.assertEquals(180f, EqualRingGeometry.crossAngle(true, false, false), EPSILON)
+        Assert.assertEquals(0f, EqualRingGeometry.crossAngle(true, false, true), EPSILON)
+        Assert.assertEquals(270f, EqualRingGeometry.crossAngle(true, true, false), EPSILON)
+        Assert.assertEquals(90f, EqualRingGeometry.crossAngle(true, true, true), EPSILON)
+    }
+
+    @Test
     fun signalStrokeAndAlphaFollowConfiguredWeightAndSoftenSecondaryCard() {
         Assert.assertEquals(5.8f, EqualRingGeometry.signalStroke(1.2f), EPSILON)
         Assert.assertEquals(4.8333f, EqualRingGeometry.signalStroke(1.0f), 0.001f)

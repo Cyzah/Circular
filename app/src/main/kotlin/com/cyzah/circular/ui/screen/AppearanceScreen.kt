@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.cyzah.circular.core.network.SystemUiTechnologyLabels
 import com.cyzah.circular.domain.settings.DualStyle
 import com.cyzah.circular.domain.settings.DualStyleAvailability
+import com.cyzah.circular.domain.settings.SettingsSchema
 import com.cyzah.circular.ui.components.CircularIcons
 import com.cyzah.circular.ui.state.SettingsState
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,19 @@ internal fun AppearanceScreen(state: SettingsState, onSubpage: (SettingsSubpage)
                     selected = if (dataOnly) 0 else 1,
                     darkTheme = state.darkTheme,
                 ) { index -> state.setSignalDataOnly(style, index == 0) }
+            }
+            val showEqualRingLayout = showSignalDisplay && style == DualStyle.EQUAL_RING && !dataOnly
+            AnimatedVisibility(
+                visible = showEqualRingLayout,
+                enter = fadeIn(tween(220)) + expandVertically(tween(260)),
+                exit = fadeOut(tween(180)) + shrinkVertically(tween(220)),
+            ) {
+                ChoicePreference(
+                    title = "信号环排布",
+                    options = listOf("左右排布", "上下排布"),
+                    selected = if (state.bool(SettingsSchema.EQUAL_RING_VERTICAL, false)) 1 else 0,
+                    darkTheme = state.darkTheme,
+                ) { index -> state.setBoolean(SettingsSchema.EQUAL_RING_VERTICAL, index == 1) }
             }
         }
     }

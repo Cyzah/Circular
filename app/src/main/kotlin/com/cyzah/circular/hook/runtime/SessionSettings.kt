@@ -116,6 +116,10 @@ class SessionSettings private constructor(
         return appearance.equalRingDataOnly()
     }
 
+    fun equalRingVertical(): Boolean {
+        return appearance.equalRingVertical()
+    }
+
     fun dataOnlyFor(style: DualStyle?): Boolean {
         return appearance.dataOnlyFor(style)
     }

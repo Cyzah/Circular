@@ -39,6 +39,7 @@ class SettingsSnapshotTest {
         Assert.assertFalse(snapshot.showChargeGlyph())
         Assert.assertFalse(snapshot.equalRingDual())
         Assert.assertFalse(snapshot.equalRingDataOnly())
+        Assert.assertFalse(snapshot.equalRingVertical())
         Assert.assertEquals(
             BatteryNumberPlacement.OUTSIDE,
             snapshot.batteryNumberPlacement()
@@ -167,6 +168,11 @@ class SettingsSnapshotTest {
         val dual = SettingsSnapshot.from(MapValues(values))
         Assert.assertFalse(dual.dataOnly())
         Assert.assertFalse(equalRing.sameAppearanceAs(dual))
+
+        values[SettingsSchema.EQUAL_RING_VERTICAL] = true
+        val vertical = SettingsSnapshot.from(MapValues(values))
+        Assert.assertTrue(vertical.equalRingVertical())
+        Assert.assertFalse(dual.sameAppearanceAs(vertical))
     }
 
     @Test

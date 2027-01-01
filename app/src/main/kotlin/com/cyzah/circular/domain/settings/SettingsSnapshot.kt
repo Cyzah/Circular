@@ -45,7 +45,8 @@ class SettingsSnapshot private constructor(
     private val capsuleDataOnly: Boolean,
     private val duoDataOnly: Boolean,
     private val equalRingDual: Boolean,
-    private val equalRingDataOnly: Boolean
+    private val equalRingDataOnly: Boolean,
+    private val equalRingVertical: Boolean
 ) {
     fun mode(): Int {
         return mode
@@ -65,6 +66,7 @@ class SettingsSnapshot private constructor(
                 && duoDataOnly == other.duoDataOnly
                 && equalRingDual == other.equalRingDual
                 && equalRingDataOnly == other.equalRingDataOnly
+                && equalRingVertical == other.equalRingVertical
     }
 
     fun size(): Int {
@@ -143,6 +145,10 @@ class SettingsSnapshot private constructor(
 
     fun equalRingDataOnly(): Boolean {
         return equalRingDataOnly
+    }
+
+    fun equalRingVertical(): Boolean {
+        return equalRingVertical
     }
 
     fun dualStyle(): DualStyle {
@@ -413,7 +419,8 @@ class SettingsSnapshot private constructor(
                 values.getBoolean(SettingsSchema.CAPSULE_DATA_ONLY, false),
                 values.getBoolean(SettingsSchema.DUO_DATA_ONLY, false),
                 style == DualStyle.EQUAL_RING,
-                values.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false)
+                values.getBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false),
+                values.getBoolean(SettingsSchema.EQUAL_RING_VERTICAL, false)
             )
         }
 

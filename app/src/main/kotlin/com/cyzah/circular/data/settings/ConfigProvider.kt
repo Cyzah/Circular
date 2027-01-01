@@ -212,6 +212,7 @@ class ConfigProvider : ContentProvider() {
             if (SettingsSchema.CAPSULE_DUAL == str
                 || SettingsSchema.EQUAL_RING_DUAL == str
                 || SettingsSchema.EQUAL_RING_DATA_ONLY == str
+                || SettingsSchema.EQUAL_RING_VERTICAL == str
             ) {
                 return if (sharedPreferencesPrefs.getBoolean(str, false)) "1" else "0"
             }

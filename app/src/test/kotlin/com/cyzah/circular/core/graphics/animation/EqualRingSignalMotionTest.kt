@@ -64,6 +64,14 @@ class EqualRingSignalMotionTest {
         // Data-only dual collapses into the single-card four segments on the data card's row.
         Assert.assertEquals(135f, EqualRingSignalMotion.arcAngle(true, true, 1, 1, 0), EPSILON)
         Assert.assertTrue(EqualRingSignalMotion.arcAngle(true, true, 1, 0, 0).isNaN())
+
+        // Vertically arranged dual lays card one on top and card two on bottom.
+        Assert.assertEquals(202.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 0, 0, true), EPSILON)
+        Assert.assertEquals(337.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 0, 3, true), EPSILON)
+        Assert.assertEquals(157.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 0, true), EPSILON)
+        Assert.assertEquals(22.5f, EqualRingSignalMotion.arcAngle(true, false, 0, 1, 3, true), EPSILON)
+        Assert.assertEquals(135f, EqualRingSignalMotion.arcAngle(true, true, 1, 1, 0, true), EPSILON)
+        Assert.assertTrue(EqualRingSignalMotion.arcAngle(true, true, 1, 0, 0, true).isNaN())
     }
 
     @Test

@@ -33,6 +33,7 @@ object InstallDefaults {
             .putBoolean(SettingsSchema.DUO_DUAL, true)
             .putBoolean(SettingsSchema.EQUAL_RING_DUAL, false)
             .putBoolean(SettingsSchema.EQUAL_RING_DATA_ONLY, false)
+            .putBoolean(SettingsSchema.EQUAL_RING_VERTICAL, false)
             .putBoolean(SettingsSchema.COLOUR, true)
             .putInt(SettingsSchema.CHARGE_COLOR, -0xc636c0)
             .putInt(SettingsSchema.LOW_COLOR, -0xd9da)

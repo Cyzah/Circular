@@ -45,18 +45,21 @@ object EqualRingSignalMotion {
         return Motion.mix(source, destination, grow(progress))
     }
 
-    @JvmStatic fun arcAngle(dual: Boolean, dataOnly: Boolean, dataCardRow: Int, row: Int, slot: Int): Float {
+    @JvmStatic fun arcAngle(
+        dual: Boolean,
+        dataOnly: Boolean,
+        dataCardRow: Int,
+        row: Int,
+        slot: Int,
+        vertical: Boolean = false
+    ): Float {
         if (!dual) {
             return EqualRingGeometry.SINGLE_CENTERS[slot]
         }
         if (dataOnly) {
             return if (row == dataCardRow) EqualRingGeometry.SINGLE_CENTERS[slot] else Float.NaN
         }
-        return if (row == 0) {
-            EqualRingGeometry.DUAL_PRIMARY_CENTERS[slot]
-        } else {
-            EqualRingGeometry.DUAL_SECONDARY_CENTERS[slot]
-        }
+        return EqualRingGeometry.segmentCenters(true, row == 1, vertical)[slot]
     }
 
     private fun smooth(value: Float, start: Float, end: Float): Float {

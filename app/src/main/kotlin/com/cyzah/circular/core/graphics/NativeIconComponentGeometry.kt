@@ -147,26 +147,45 @@ internal object NativeIconComponentGeometry {
             val cy = ring.centerY()
             val stroke = EqualRingGeometry.signalStroke(signalWeight)
             val radius = EqualRingGeometry.SIGNAL_RADIUS
+            val vertical = equalRingVertical
             if (!state.iconDualSim()) {
                 val bounds = EqualRingGeometry.arcBounds(false, false, cx, cy, stroke)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.showMobileCross()) {
-                    included = includeCross(painter, out, cx, cy + radius, stroke / 2f, included)
+                    val angle = EqualRingGeometry.crossAngle(false, vertical, false)
+                    included = includeCross(
+                        painter, out,
+                        EqualRingGeometry.pointX(cx, radius, angle),
+                        EqualRingGeometry.pointY(cy, radius, angle),
+                        stroke / 2f, included
+                    )
                 }
                 return@with included && finiteRect(out)
             }
             if (cardIndex == -1 || cardIndex == 0) {
-                val bounds = EqualRingGeometry.arcBounds(true, false, cx, cy, stroke)
+                val bounds = EqualRingGeometry.arcBounds(true, false, cx, cy, stroke, vertical)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.card1Cross()) {
-                    included = includeCross(painter, out, cx - radius, cy, stroke / 2f, included)
+                    val angle = EqualRingGeometry.crossAngle(true, vertical, false)
+                    included = includeCross(
+                        painter, out,
+                        EqualRingGeometry.pointX(cx, radius, angle),
+                        EqualRingGeometry.pointY(cy, radius, angle),
+                        stroke / 2f, included
+                    )
                 }
             }
             if (cardIndex == -1 || cardIndex == 1) {
-                val bounds = EqualRingGeometry.arcBounds(true, true, cx, cy, stroke)
+                val bounds = EqualRingGeometry.arcBounds(true, true, cx, cy, stroke, vertical)
                 included = includeInk(out, bounds[0], bounds[1], bounds[2], bounds[3], included)
                 if (state.card2Cross()) {
-                    included = includeCross(painter, out, cx + radius, cy, stroke / 2f, included)
+                    val angle = EqualRingGeometry.crossAngle(true, vertical, true)
+                    included = includeCross(
+                        painter, out,
+                        EqualRingGeometry.pointX(cx, radius, angle),
+                        EqualRingGeometry.pointY(cy, radius, angle),
+                        stroke / 2f, included
+                    )
                 }
             }
             return@with included && finiteRect(out)
