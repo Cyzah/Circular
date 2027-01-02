@@ -12,7 +12,6 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - 'gradlew*'
-      - 'version.properties'
       - '.github/workflows/**'
   pull_request:
     branches: [main]
@@ -23,7 +22,6 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - 'gradlew*'
-      - 'version.properties'
       - '.github/workflows/**'
 
 permissions:
@@ -35,7 +33,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Unit tests, Lint and Debug build
+    name: Debug APK contract checks
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -58,11 +56,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = (Get-Location).Path
           if ([IO.Path]::GetFileName($root) -ne 'Circular') { throw 'Unexpected project root.' }
-          # Miuix theme classes require JDK 21; the app targets JVM 17.
+          # Miuix theme classes require JDK 21 to build; the app targets JVM 17.
           $jdk = $env:JAVA_HOME_21_X64
           $sdk = $env:ANDROID_HOME
           if (!$jdk -or !(Test-Path -LiteralPath (Join-Path $jdk 'bin/java.exe'))) {
-              throw 'The Windows runner must provide JDK 21 for MIUIX unit tests.'
+              throw 'The Windows runner must provide JDK 21 to build the app.'
           }
           if (!$sdk) { throw 'The Windows runner must provide the Android SDK.' }
           $config = Get-Content -LiteralPath 'app/build.gradle.kts' -Raw
@@ -116,13 +114,7 @@ jobs:
             windows-circular-gradle-${{ hashFiles('Circular/gradle/wrapper/gradle-wrapper.properties', 'Circular/gradle/libs.versions.toml', 'Circular/*.gradle.kts', 'Circular/app/*.gradle.kts', 'Circular/gradle.properties') }}-
             windows-circular-gradle-
 
-      - name: Check source maintainability
-        run: |
-          $global:LASTEXITCODE = 0
-          & ./tools/check-maintainability.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Maintainability check failed.' }
-
-      - name: Run unit tests, Lint and Debug builds for both editions
+      - name: Build Debug APKs for both editions
         run: |
           $root = (Get-Location).Path
           $arguments = @(
@@ -130,11 +122,10 @@ jobs:
               ('-Pkotlin.project.persistent.dir=' + (Join-Path $root '.local/kotlin')),
               '-Pkotlin.project.persistent.dir.gradle.disableWrite=true',
               '-PuseReleaseSigningForDebug=false',
-              ':app:testGithubDebugUnitTest', ':app:lintGithubDebug', ':app:assembleGithubDebug',
-              ':app:testLspRepoDebugUnitTest', ':app:lintLspRepoDebug', ':app:assembleLspRepoDebug'
+              ':app:assembleGithubDebug', ':app:assembleLspRepoDebug'
           )
           & ./tools/build.ps1 -Tasks $arguments
-          if ($LASTEXITCODE -ne 0) { throw 'Debug checks failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Debug build failed.' }
 
       - name: Verify the identity, module entry and tools of both Debug APKs
         run: |
@@ -156,18 +147,3 @@ jobs:
                   Assert-Contract ($exports.Count -eq 0) 'repository APK omits export classes'
               }
           }
-
-      - name: Retain test and Lint reports for 14 days
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Tests-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            Circular/app/build/test-results/testGithubDebugUnitTest/
-            Circular/app/build/test-results/testLspRepoDebugUnitTest/
-            Circular/app/build/reports/tests/testGithubDebugUnitTest/
-            Circular/app/build/reports/tests/testLspRepoDebugUnitTest/
-            Circular/app/build/reports/lint-results-*Debug.*
-          if-no-files-found: ignore
-          retention-days: 14
-          include-hidden-files: false

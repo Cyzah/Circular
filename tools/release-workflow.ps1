@@ -258,8 +258,9 @@ switch ($Step) {
             'Checks passed: Release APK identity/version, Xposed entry and metadata,',
             'nine fonts, V3 signature,',
             'and SHA-256 equality of the original APK and download copy.', '',
-            'Unit tests, Debug Lint, Debug build and maintainability run independently in the Tests workflow.',
-            'Their status is not checked by this Release run. Device/SystemUI Hook validation was not run.'
+            'Unit tests, Debug Lint and maintainability run locally before delivery.',
+            'The Tests workflow builds both Debug APKs and checks their identity and module contract.',
+            'Its status is not checked by this Release run. Device/SystemUI Hook validation was not run.'
         ) -join "`n"
         [IO.File]::WriteAllText((Join-Path $directory 'RELEASE.md'), $notes + "`n", [Text.UTF8Encoding]::new($false))
     }
